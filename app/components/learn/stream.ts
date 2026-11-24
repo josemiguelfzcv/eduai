@@ -36,9 +36,17 @@ export async function postStream(
   const decoder = new TextDecoder()
   let text = ''
   for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    text += decoder.decode(value, { stream: true })
+    let chunk: ReadableStreamReadResult<Uint8Array>
+    try {
+      chunk = await reader.read()
+    } catch (err) {
+      // The server ends the stream in an error when the answer stopped before it was finished (cut off by the
+      // output limit, or the call failed). Nothing was saved, so the reader sees what happened and can retry.
+      if (signal?.aborted) throw err
+      throw new ApiError('Lyceo stopped before finishing this, so it wasn’t saved. Try again.', 502)
+    }
+    if (chunk.done) break
+    text += decoder.decode(chunk.value, { stream: true })
     onText(text)
   }
   text += decoder.decode()

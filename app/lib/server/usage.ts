@@ -54,6 +54,8 @@ export type UsageEvent = {
   seconds?: number
   /** True when the result came from our own cache and cost nothing. */
   cached?: boolean
+  /** Why the model stopped, as the SDK reports it ("stop" when the answer is complete, "length" when cut off). */
+  finishReason?: string
   /** The Supabase user id. Only a short one-way hash of it is logged. */
   userId?: string | null
 }

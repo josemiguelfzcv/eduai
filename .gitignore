@@ -41,3 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 bench/out/
+
+# The teaching benchmark's materials, runs, caches and spending ledger: private, never committed.
+bench/private/

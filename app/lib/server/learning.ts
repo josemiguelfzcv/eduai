@@ -6,31 +6,17 @@ import type { Facet } from '../mastery'
 import type { GeneratedQuestion } from '../questions'
 import type { PageText, ProposedIdea } from '../skill-map'
 import type { PlannedQuestion } from '../study'
-import { MAX_SOURCE_CHARS, tracked } from './ai'
+import { tracked } from './ai'
+import { explanationRequest, pagesForPrompt, skillBlock, TUTOR, type ExplanationInput, type SkillContext } from './prompts'
+
+export { pagesForPrompt, type SkillContext }
 
 // The model calls of the learning loop: the skill map of a material, the questions of a Quick Check, and the
 // explanation and new problem after a wrong answer. Every call goes through tracked(), so it's reserved against the
-// daily limits first and its cost is recorded against the study session.
+// daily limits first and its cost is recorded against the study session. The explanation's prompt is built in
+// prompts.ts, which the teaching benchmark shares.
 
 const MODEL = process.env.LYCEO_MODEL || 'claude-sonnet-4-6'
-
-const TUTOR = `You are Theo, the tutor inside Lyceo. You teach from the student's own course material: their slides and notes. Write in clear, friendly English for a college student, even when the material is in another language. Math goes in LaTeX between single dollar signs, like $P(A \\mid B)$. Never use a dollar sign for money; write USD. Plain text only: no markdown, no asterisks or underscores for emphasis, no headings, no bullet lists.`
-
-/** Pages with their numbers, cut to the source limit. Pages past the limit are left out and say so. */
-export function pagesForPrompt(pages: PageText[], limit = MAX_SOURCE_CHARS) {
-  let used = 0
-  const parts: string[] = []
-  for (const p of pages) {
-    const block = `--- Page ${p.n} ---\n${p.text}`
-    if (used + block.length > limit) {
-      parts.push(`--- Pages ${p.n} to ${pages[pages.length - 1].n} were left out (too long) ---`)
-      break
-    }
-    parts.push(block)
-    used += block.length
-  }
-  return parts.join('\n\n')
-}
 
 // ---------- the skill map ----------
 
@@ -131,20 +117,6 @@ const FACET_TEXT: Record<Facet, string> = {
   application: 'application: use the idea in a new, realistic situation',
 }
 
-export type SkillContext = {
-  id: number
-  name: string
-  objective: string | null
-  excerpts: { materialId: number; page: number; text: string; quote: string | null }[]
-}
-
-function skillBlock(s: SkillContext) {
-  const excerpts = s.excerpts
-    .map((e) => `  [page ${e.page}]${e.quote ? ` key sentence: "${e.quote}"` : ''}\n  ${e.text.replace(/\n/g, '\n  ')}`)
-    .join('\n')
-  return `Skill ${s.id}: ${s.name}${s.objective ? `\nGoal: ${s.objective}` : ''}\nFrom the student's material:\n${excerpts || '  (no page text)'}`
-}
-
 const QUESTION_RULES = (graded: boolean) => `Question rules:
 - Write your own problems. Test the idea, not the wording of the slides.${graded ? '\n- This material is from a graded assignment: never reproduce, solve or closely paraphrase its problems.' : ''}
 - choice: 4 options, exactly one right, wrong options built from real misconceptions. Prefer number or choice when the idea allows it, so the answer can be checked exactly.
@@ -189,50 +161,8 @@ ${opts.plan.map((p, i) => `${i + 1}. Skill ${p.skillId}, ${DIFFICULTY[p.difficul
 
 // ---------- teaching ----------
 
-const explanationSchema = z.object({
-  explanation: z
-    .string()
-    .describe(
-      'At most 80 words in 3 to 5 short sentences, starting from what their answer shows. No new question, no list',
-    ),
-  page: z.number().nullable().describe('The page of the material the explanation draws on'),
-  quote: z.string().describe('6 to 25 consecutive words copied exactly from that page, or empty'),
-  inMaterial: z.boolean().describe('False if the idea does not appear in the material excerpts at all'),
-})
-
-export async function writeExplanation(opts: {
-  skill: SkillContext
-  question: { prompt: string; choices?: string[] }
-  answer: string
-  verdict: 'incorrect' | 'partial'
-  mistake: string | null
-  solution: string
-  round: 1 | 2
-  userId: string
-  studySessionId: number
-}) {
-  const angle =
-    opts.round === 1
-      ? 'Explain the idea from the mistake their answer shows.'
-      : 'This is the second explanation: the first one did not land. Take a different angle: a short worked example with concrete numbers.'
-  const verdictLine =
-    opts.verdict === 'partial'
-      ? 'The answer was partly right: say in one sentence what was right, then explain the part that was missing.'
-      : 'The answer was wrong (or the student did not know). Do not scold; start from what they likely thought.'
-  const system = `${TUTOR}
-
-A student just missed a question in a Quick Check. Write a short explanation that teaches the idea, grounded in their own material.
-- ${verdictLine}
-- ${angle}
-- Use the material's own terms and notation. Cite the page you draw on and copy a short quote from it exactly.
-- If the idea is not in the excerpts, say so plainly in the explanation ("Your slides don't cover this directly, so...") and set inMaterial to false.
-- Don't pose a new question: a new problem comes right after, written separately.`
-  const prompt = `${skillBlock(opts.skill)}
-
-Question: ${opts.question.prompt}
-${opts.question.choices?.length ? `Choices: ${opts.question.choices.map((c, i) => `${'ABCDE'[i]}. ${c}`).join(' | ')}\n` : ''}Student's answer: <answer>${opts.answer.slice(0, 1500)}</answer>
-${opts.mistake ? `The grader's note on the mistake: ${opts.mistake}\n` : ''}Worked solution: ${opts.solution}`
-  const maxOutputTokens = 600
+export async function writeExplanation(opts: ExplanationInput & { userId: string; studySessionId: number }) {
+  const { system, prompt, maxOutputTokens, schema } = explanationRequest(opts)
   const { output } = await tracked(
     'explain',
     MODEL,
@@ -244,7 +174,7 @@ ${opts.mistake ? `The grader's note on the mistake: ${opts.mistake}\n` : ''}Work
         system,
         prompt,
         maxOutputTokens,
-        output: Output.object({ schema: explanationSchema }),
+        output: Output.object({ schema }),
       }),
   )
   return output

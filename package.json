@@ -17,7 +17,8 @@
     "db:migrate:staging": "node scripts/db/migrate.mjs --i-am-on-staging",
     "db:server-role": "node scripts/db/server-role.mjs",
     "check:staging": "node --conditions=react-server --import tsx scripts/check-staging.ts",
-    "cleanup:deletions": "node --conditions=react-server --import tsx scripts/cleanup-deletions.ts"
+    "cleanup:deletions": "node --conditions=react-server --import tsx scripts/cleanup-deletions.ts",
+    "bench:teach": "node --conditions=react-server --import tsx bench/teach/cli.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.66",
@@ -44,6 +45,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@ai-sdk/openai": "3.0.145",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

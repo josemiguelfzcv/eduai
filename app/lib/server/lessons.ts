@@ -2,16 +2,13 @@ import 'server-only'
 import { anthropic } from '@ai-sdk/anthropic'
 import { generateText, Output, streamText } from 'ai'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { z } from 'zod'
 import { STATE_LABEL } from '../mastery'
-import type { PageText } from '../skill-map'
 import type { LectureSummary, LectureView, LessonMessage, MaterialRole } from '../views'
 import { cleanOutline, type OutlineSection, type ReadingAnchor } from '../written-lesson'
-import { describeStudent, MAX_SOURCE_CHARS, tracked, trackedTextStream } from './ai'
+import { tracked, trackedTextStream } from './ai'
 import { HttpError } from './auth'
 import { loadLearning, materialInfos, materialPages } from './learning-data'
-import { pagesForPrompt } from './learning'
-import { normalizeMajor } from '../learning-styles'
+import { outlineRequest, sectionPages, sectionRequest, studentNotesText, TEACHER } from './prompts'
 
 // The written lesson of each lecture, and Ask Lyceo beside it. The outline is planned once from the lecture's pages
 // and skill map; each section is written when the student reaches it and kept; Ask Lyceo answers with the section,
@@ -219,45 +216,10 @@ export async function lectureView(
 
 async function studentNotes(db: SupabaseClient, userId: string, skills: LectureView['skills']) {
   const { data: profile } = await db.from('users').select('career, learning_style').eq('id', userId).maybeSingle()
-  const about = describeStudent({
-    styleId: profile?.learning_style ?? null,
-    major: normalizeMajor(profile?.career),
-    pace: 'steady',
-    focusConcepts: [],
-  })
-  const memory = skills.length
-    ? `What their answers so far show, skill by skill (use it to decide where to slow down; never quote it):\n${skills
-        .map((s) => `- ${s.name}: ${s.label}. ${s.reason}`)
-        .join('\n')}`
-    : ''
-  return [about, memory].filter(Boolean).join('\n\n')
+  return studentNotesText(profile ? { career: profile.career, learningStyle: profile.learning_style } : null, skills)
 }
 
-const TEACHER = `You are Lyceo, a university tutor who teaches from the student's own lecture material. Write in clear, warm, precise English for a college student, even when the material is in another language. Math goes in LaTeX: inline between single dollar signs, like $M_X(t)$, and displayed equations on their own lines between $$ and $$. Never use a dollar sign for money; write USD.`
-
-const FORMAT = `Format (it is rendered, so follow it exactly):
-- Paragraphs separated by blank lines. **Bold** for a term the first time it is defined; *italic* sparingly.
-- Displayed math: a line with $$, the equation, a line with $$ (or $$ ... $$ on one line).
-- Lists with "- " or "1. ".
-- Boxes: a line ":::definition Title", then its content, then a line ":::". Kinds: definition, theorem, example, note (a common mistake or a warning).
-- Inside an example box, end with ":::takeaways" (2 to 4 short bullet points), closed by its own ":::" before the example's ":::".
-- "### Subheading" for a sub-part. Never "#" or "##".
-- Cite the lecture's pages in parentheses where you draw on them, like (p. 12).`
-
 // ---------- the outline ----------
-
-const outlineSchema = z.object({
-  sections: z.array(
-    z.object({
-      title: z.string().describe('A short heading, like a textbook section: "The exponential distribution"'),
-      goal: z.string().describe('One sentence: what the student will be able to do after it'),
-      kind: z.enum(['foundations', 'concept', 'derivation', 'example', 'practice', 'summary']),
-      skillIds: z.array(z.number()).describe('The ids of the skills this section teaches'),
-      pages: z.array(z.number()).describe('The lecture pages it draws on'),
-      minutes: z.number().describe('Reading time, 3 to 12'),
-    }),
-  ),
-})
 
 /** Plans the written lesson of a mapped lecture once; later calls return the same lesson. */
 export async function ensureLesson(db: SupabaseClient, userId: string, materialId: number) {
@@ -288,29 +250,18 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
           )) as DbResult<{ id: number; name: string; objective: string | null; status: string }[]>,
       ).filter((s) => s.status === 'active')
     : []
-  const skillList = skillRows
-    .map((s) => {
-      const where = located.find((x) => x.skill_id === s.id)?.locator.pages ?? []
-      return `- id ${s.id}: ${s.name}${s.objective ? `. Goal: ${s.objective}` : ''}${where.length ? ` (pages ${where.join(', ')})` : ''}`
-    })
-    .join('\n')
-
-  const system = `${TEACHER}
-
-Plan the written lesson that teaches this lecture to a student, in order. Between 3 and 8 sections:
-- Start with the foundations the lecture builds on, if it assumes any.
-- Then the lecture's ideas in a teachable order, each with its derivation where there is one, and worked examples.
-- End with a short section that ties the ideas together.
-Every skill below should be taught by at least one section. Only plan what the material supports.${m.policy === 'graded' ? '\nThis material is a graded assignment: plan lessons on the ideas it practices; never on solving its problems.' : ''}`
-  const prompt = `Course: ${course.data?.name ?? 'Course'}
-Lecture: ${m.title}
-
-Skills mapped in this lecture:
-${skillList || '(none)'}
-
-The lecture:
-${pagesForPrompt(pages)}`
-  const maxOutputTokens = 2000
+  const { system, prompt, maxOutputTokens, schema } = outlineRequest({
+    courseName: course.data?.name,
+    lectureTitle: m.title,
+    skills: skillRows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      objective: s.objective,
+      pages: located.find((x) => x.skill_id === s.id)?.locator.pages ?? [],
+    })),
+    pages,
+    graded: m.policy === 'graded',
+  })
   const { output } = await tracked(
     'lesson-outline',
     MODEL,
@@ -322,7 +273,7 @@ ${pagesForPrompt(pages)}`
         system,
         prompt,
         maxOutputTokens,
-        output: Output.object({ schema: outlineSchema }),
+        output: Output.object({ schema }),
       }),
   )
   const outline = cleanOutline(output.sections, {
@@ -337,16 +288,6 @@ ${pagesForPrompt(pages)}`
     .single()
   if (inserted.error?.code === '23505') return (await lessonOf(db, materialId))!
   return must(inserted as DbResult<LessonRow>)
-}
-
-/** The pages a section draws on, with a page of context on each side, cut to `limit` characters. */
-function sectionPages(pages: PageText[], wanted: number[], limit: number) {
-  if (!wanted.length) return pagesForPrompt(pages, limit)
-  const keep = new Set(wanted.flatMap((n) => [n - 1, n, n + 1]))
-  return pagesForPrompt(
-    pages.filter((p) => keep.has(p.n)),
-    limit,
-  )
 }
 
 // ---------- a section ----------
@@ -383,35 +324,16 @@ export async function writeSection(
   const skills = view.skills.filter((s) => section.skillIds.includes(s.id))
   const previous = index > 0 ? view.lesson?.sections[lesson.outline[index - 1].id] : undefined
   const notes = await studentNotes(db, userId, skills)
-  const system = `${TEACHER}
-
-You are writing one section of a thorough written lesson. Teach it the way an excellent professor's notes would:
-- Build from what the student already has. Define every term before using it.
-- Derive results step by step, showing the algebra a student would need and saying why each step holds. Do not skip steps that the lecture skips; fill them in.
-- Work at least one example with numbers through to the end, when the idea allows it.
-- Point out the mistake students most often make with this idea.
-- Use the lecture's notation and stay faithful to what it says; where you go beyond it, say so.
-- Length: as long as the section needs, usually 600 to 1600 words. No summary of what you are about to do, no closing questions: practice comes separately.${m.policy === 'graded' ? '\n- This material is a graded assignment: teach the ideas with your own examples, and never solve or restate its problems.' : ''}
-
-${FORMAT}
-
-${notes}`
-  const outline = lesson.outline
-    .map((s, i) => `${i + 1}. ${s.title}${s.id === sectionId ? '   <- write this one' : ''}`)
-    .join('\n')
-  const prompt = `Lecture: ${m.title}
-The lesson's sections:
-${outline}
-
-This section: ${section.title}
-Its goal: ${section.goal}
-${skills.length ? `Skills it teaches: ${skills.map((s) => s.name).join('; ')}` : ''}
-${previous ? `\nThe end of the previous section, to continue from:\n${previous.slice(-1500)}\n` : ''}
-The lecture's pages for this section:
-${sectionPages(pages, section.pages, Math.min(MAX_SOURCE_CHARS, 40_000))}
-
-Write the section's content now (not its title, which is shown above it).`
-  const maxOutputTokens = 5000
+  const { system, prompt, maxOutputTokens } = sectionRequest({
+    lectureTitle: m.title,
+    outline: lesson.outline,
+    sectionId,
+    skillNames: skills.map((s) => s.name),
+    previous,
+    pages,
+    notes,
+    graded: m.policy === 'graded',
+  })
 
   return trackedTextStream({
     task: 'lesson-section',

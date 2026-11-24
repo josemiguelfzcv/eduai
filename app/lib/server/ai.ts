@@ -5,7 +5,10 @@ import { z } from 'zod'
 import type { Lesson, Personalization, Segment } from '../lesson'
 import { getStyle } from '../learning-styles'
 import { estimateClaudeUsd, reserveUsage, settleUsage } from './budget'
+import { describeStudent, MAX_SOURCE_CHARS } from './prompts'
 import { recordUsage, tokensFromSdk } from './usage'
+
+export { describeStudent, MAX_SOURCE_CHARS }
 
 const MODEL_ID = process.env.LYCEO_MODEL || 'claude-sonnet-4-6'
 /** Grading can move to a different model once the benchmark shows it's as good (see bench/). */
@@ -46,9 +49,6 @@ export async function tracked<T extends { usage: Parameters<typeof tokensFromSdk
   }
 }
 
-/** Longest slice of source material sent to the model (about 20k tokens). */
-export const MAX_SOURCE_CHARS = 80_000
-
 const THEO = `You are Theo, the tutor inside Lyceo. You're in your early twenties, warm, encouraging and a little funny, and you explain things the way the best TA does in office hours. You teach from the student's own course material and don't wander off into tangents.`
 
 const LESSON_RULES = `The lesson is delivered in segments. In each segment a text-to-speech voice reads the narration while short notes appear on a chalkboard, and then the student answers one check question.
@@ -68,27 +68,6 @@ Check question:
 - It tests the segment's main idea, not trivia. Include a short ideal answer.
 
 Always write in English, even when the material is in another language.`
-
-const PACE_RULES: Record<Personalization['pace'], string> = {
-  gentle:
-    'This student has been missing check-ins lately. Use smaller steps and 6 to 8 segments, open each segment with a one-sentence recap, and keep each check question to a single idea.',
-  steady: 'Use a normal pace: 4 to 7 segments depending on how much material there is.',
-  brisk:
-    'This student gets most check-ins right on the first try. Move briskly with 4 to 6 segments, skip the obvious, and make check questions apply the idea to a new case.',
-}
-
-export function describeStudent(p: Personalization) {
-  const style = getStyle(p.styleId)
-  const lines = [
-    p.major ? `- Major: ${p.major}. Use examples from this field when they fit naturally.` : null,
-    style ? `- How they like to learn: ${style.teach}` : null,
-    `- Pace: ${PACE_RULES[p.pace]}`,
-    p.focusConcepts.length
-      ? `- Concepts they needed help with recently: ${p.focusConcepts.join('; ')}. If any of these come up in this material, slow down and explain them from a fresh angle. Otherwise ignore this.`
-      : null,
-  ].filter(Boolean)
-  return `About this student:\n${lines.join('\n')}`
-}
 
 const segmentSchema = z.object({
   concept: z.string().describe('Name of the concept, 2 to 6 words'),
@@ -272,11 +251,24 @@ Student's answer: <answer>${answer}</answer>`
   }
 }
 
+/** The model stopped before finishing its answer (it hit the output limit, a filter, or stopped for another reason). */
+export class IncompleteAnswerError extends Error {
+  constructor(
+    readonly task: string,
+    readonly finishReason: string,
+  ) {
+    super(`${task} stopped before it was finished (finish reason: ${finishReason})`)
+    this.name = 'IncompleteAnswerError'
+  }
+}
+
 /**
  * A model call whose text streams to the browser as it's written (a lesson section, an Ask Lyceo answer), with the
  * same guard as tracked(): reserved against the daily limits before it starts, settled with its real cost after.
- * `onDone` runs with the whole text before the stream closes, so what was shown is saved; a call that fails or is
- * cut off saves nothing.
+ * `onDone` runs with the whole text before the stream closes, so what was shown is saved. It runs only when the
+ * model's own finish reason says the answer is complete ("stop"): an answer cut off by the output limit (or stopped
+ * for any other reason) is never saved as if it were whole. Its tokens are still settled at their real cost, and the
+ * stream ends in an error so the browser shows it didn't finish. A call that fails saves nothing either.
  */
 export async function trackedTextStream(opts: {
   task: string
@@ -290,6 +282,7 @@ export async function trackedTextStream(opts: {
   ) => {
     textStream: AsyncIterable<string>
     usage: PromiseLike<Parameters<typeof tokensFromSdk>[0]>
+    finishReason: PromiseLike<string>
   }
   onDone: (text: string) => Promise<void>
 }): Promise<Response> {
@@ -320,29 +313,37 @@ export async function trackedTextStream(opts: {
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       let text = ''
+      let settled = false
       try {
         for await (const chunk of result.textStream) {
           text += chunk
           controller.enqueue(encoder.encode(chunk))
         }
         if (failure || !text.trim()) throw failure ?? new Error('The model returned no text')
-        const tokens = tokensFromSdk(await result.usage)
+        const [usage, finishReason] = await Promise.all([result.usage, result.finishReason])
+        const tokens = tokensFromSdk(usage)
+        const complete = finishReason === 'stop'
         const latencyMs = Date.now() - started
         const record = recordUsage({
           task: opts.task,
           provider: 'anthropic',
           model: opts.model,
           latencyMs,
-          ok: true,
+          ok: complete,
           tokens,
+          finishReason,
           userId: opts.userId,
         })
-        await settleUsage(reservation, { ok: true, costUsd: record.costUsd, tokens, latencyMs })
+        // The tokens were generated either way, so they are charged at their real cost.
+        settled = true
+        await settleUsage(reservation, { ok: complete, costUsd: record.costUsd, tokens, latencyMs })
+        if (!complete) throw new IncompleteAnswerError(opts.task, finishReason)
         await opts.onDone(text)
         controller.close()
       } catch (err) {
-        await fail()
-        console.error(`${opts.task} stream failed`, err)
+        if (!settled) await fail()
+        if (err instanceof IncompleteAnswerError) console.warn(`${err.message}; not saved`)
+        else console.error(`${opts.task} stream failed`, err)
         controller.error(err)
       }
     },

@@ -1,0 +1,122 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { SampleChecks, Verdict } from './checks'
+import type { Ledger } from './ledger'
+import type { CallRecord } from './models'
+import type { Sample } from './pipeline'
+import { MODELS, PRICING } from './pricing'
+
+// The run's private report: tokens and cost per call, per sample and per step, the automatic checks, and every call
+// that didn't finish. It names conditions and models, so read it after rating the blind samples.
+
+const usd = (n: number) => `USD ${n.toFixed(4)}`
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+
+export function writeReport(opts: {
+  dir: string
+  runId: string
+  mode: 'dry' | 'paid'
+  phase: string
+  ledger: Ledger
+  records: CallRecord[]
+  samples: Sample[]
+  checks: Map<string, SampleChecks>
+  verdicts: Map<string, { verdict: Verdict | null; model: string | null }>
+  notes: string[]
+}) {
+  const bySample = (s: Sample) => opts.records.filter((r) => r.callId.startsWith(`${s.key}/`))
+  const tokens = (rs: CallRecord[]) => ({
+    input: sum(rs.map((r) => r.tokens?.input ?? 0)),
+    cacheRead: sum(rs.map((r) => r.tokens?.cacheRead ?? 0)),
+    cacheWrite: sum(rs.map((r) => r.tokens?.cacheWrite ?? 0)),
+    output: sum(rs.map((r) => r.tokens?.output ?? 0)),
+    reasoning: sum(rs.map((r) => r.tokens?.reasoning ?? 0)),
+  })
+  const charged = (rs: CallRecord[]) => sum(rs.map((r) => (r.costUsd === null ? r.worstUsd : r.costUsd)))
+  const sampleRows = opts.samples.map((s) => {
+    const rs = bySample(s)
+    const t = tokens(rs)
+    return `| ${s.materialId} | ${s.condition} | ${s.model} | ${rs.length} | ${t.input} | ${t.cacheRead} | ${t.cacheWrite} | ${t.output} | ${t.reasoning} | ${usd(charged(rs))} | ${rs.filter((r) => r.status === 'truncated').length} | ${s.status} |`
+  })
+  const steps = [...new Set(opts.records.map((r) => r.step))]
+  const stepRows = steps.map((step) => {
+    const rs = opts.records.filter((r) => r.step === step)
+    return `| ${step} | ${new Set(rs.map((r) => r.callId)).size} | ${rs.length} | ${tokens(rs).output} | ${usd(charged(rs))} |`
+  })
+  const checkRows = opts.samples.map((s) => {
+    const c = opts.checks.get(s.key)!
+    const v = opts.verdicts.get(s.key)?.verdict
+    const major = v ? v.errors.filter((e) => e.severity === 'major').length : '–'
+    const minor = v ? v.errors.filter((e) => e.severity === 'minor').length : '–'
+    return `| ${s.materialId} | ${s.condition} | ${s.model} | ${c.words.lesson} / ${c.words.explanations} | ${c.formulas.errors.length} of ${c.formulas.total} | ${c.citations.missingPages.join(', ') || '–'} | ${c.quotes.notOnPage.length} of ${c.quotes.total} | ${c.facts.filter((f) => f.found).length} of ${c.facts.length} | ${major} / ${minor} |`
+  })
+  const unfinished = opts.records.filter((r) => r.status !== 'ok')
+  const runCharged = sum(opts.ledger.runEntries.map((e) => e.chargedUsd))
+  const models = [...new Set(opts.records.map((r) => r.model))]
+  const md = `# Teaching benchmark ${opts.runId}
+
+${opts.mode === 'dry' ? '**Dry run.** Every model answer came from a fake provider; tokens and costs are simulated and say nothing about real costs.\n\n' : ''}- Phase: ${opts.phase}
+- Models called: ${models.map((m) => `${m} (${MODELS[m]?.name ?? '?'})`).join(', ')}
+- Prices verified ${PRICING.verifiedOn}: ${PRICING.sources.anthropic}, ${PRICING.sources.openai}
+- Charged in this run: ${usd(runCharged)}. Charged in this ledger, all runs: ${usd(opts.ledger.spentUsd)} of the USD ${opts.ledger.capUsd.toFixed(2)} cap.
+${opts.notes.map((n) => `- ${n}`).join('\n')}
+
+## Cost by sample
+
+| Material | Condition | Model | Attempts | Input | Cache read | Cache write | Output | of which reasoning | Charged | Cut off | Sample |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+${sampleRows.join('\n')}
+
+Page transcriptions (condition D) and mathematical checks are counted by step below, not per sample.
+
+## Cost by step
+
+| Step | Calls | Attempts | Output tokens | Charged |
+| --- | --- | --- | --- | --- |
+${stepRows.join('\n')}
+
+## Checks by sample
+
+| Material | Condition | Model | Words (lesson / explanations) | Formulas that don't render | Missing cited pages | Quotes not on their page | Required facts found | Checker errors (major / minor) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+${checkRows.join('\n')}
+
+## Calls that didn't finish normally
+
+${unfinished.length ? unfinished.map((r) => `- ${r.callId} (attempt ${r.attempt}): ${r.status}${r.finishReason ? `, finish reason ${r.finishReason}` : ''}${r.error ? `, ${r.error}` : ''}`).join('\n') : 'None.'}
+
+## How costs were counted
+
+- Each call's cost comes from the provider's own usage block: plain input, cache reads, cache writes and output tokens (reasoning tokens are part of output) at the verified prices.
+- Before each attempt, its worst case (all input at the dearest rate it could be billed, plus every output token allowed) was reserved against the cap; a call that could pass the cap was not sent.
+- Retries are separate attempts, each reserved and settled. Error responses (HTTP errors) generate nothing and are not billed. An attempt with no response at all is charged at its worst case.
+- A usage block that couldn't be priced with certainty (another tier or model, unknown fields that change the price) stops the run after charging the worst case.
+`
+  writeFileSync(join(opts.dir, 'report.md'), md)
+  writeFileSync(
+    join(opts.dir, 'summary.json'),
+    JSON.stringify(
+      {
+        runId: opts.runId,
+        mode: opts.mode,
+        phase: opts.phase,
+        pricingVerifiedOn: PRICING.verifiedOn,
+        chargedThisRunUsd: runCharged,
+        chargedLedgerUsd: opts.ledger.spentUsd,
+        capUsd: opts.ledger.capUsd,
+        samples: opts.samples.map((s) => ({
+          key: s.key,
+          status: s.status,
+          problems: s.problems,
+          chargedUsd: charged(bySample(s)),
+          tokens: tokens(bySample(s)),
+          checks: opts.checks.get(s.key),
+          checkerErrors: opts.verdicts.get(s.key)?.verdict?.errors.length ?? null,
+        })),
+      },
+      null,
+      2,
+    ),
+  )
+  return { runCharged }
+}

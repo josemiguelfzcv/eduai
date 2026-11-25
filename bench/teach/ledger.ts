@@ -1,84 +1,210 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-// The spending ledger. Before a call is sent its worst-case cost is reserved; if spent plus reserved plus that worst
-// case would pass the cap, the call is refused. After the call the reservation is settled with the real cost read
-// from the provider's usage. When the real cost can't be measured, the worst case is charged instead. Every entry
-// is appended to a file, so a paid ledger counts all spending across runs and a crash loses nothing.
+// The spending ledger. Before a call is sent its worst-case cost is reserved, and the reservation is written to the
+// file first; a call that could pass the limits is refused. After the call the reservation is settled with the real
+// cost read from the provider's usage; a cost that couldn't be measured is charged at the worst case. A reservation
+// that was never settled (the run crashed or was stopped mid-call, and the provider may still have billed it) is
+// charged at its worst case for good. A paid ledger therefore counts all spending across runs, and a crash can only
+// make it count more, never less. A lock keeps two paid runs from spending against it at once, and a ledger that
+// can't be read in full stops everything (fail closed) instead of being counted as less.
+//
+// Two limits apply: the cap of the whole experiment (all runs in this ledger) and, optionally, the cap of one run.
+// A safety margin under the experiment's cap is never reserved, so a single call whose cost exceeded its estimate
+// can't take the total past the cap.
 
 export type LedgerEntry = {
   at: string
   run: string
+  /** The reservation this entry opens or closes. */
+  rid: string
   callId: string
   model: string
   step: string
   attempt: number
-  /** ok, truncated, invalid-output, failed, error-response, no-response, unmeasured, refused */
+  /** reserved (a call about to be sent), then its outcome: ok, truncated, invalid-output, error-response,
+   * no-response, unmeasured, over-reserve; or refused (never sent). */
   status: string
   worstUsd: number
   /** The real cost, or null when it couldn't be measured. */
   costUsd: number | null
-  /** What counts against the cap: the real cost, or the worst case when the real cost is unknown. */
+  /** What counts against the cap: the real cost, or the worst case when the real cost is unknown. 0 for a
+   * reservation, which is counted at its worst case only while it stays unsettled. */
   chargedUsd: number
   note?: string
 }
 
 export class BudgetExceededError extends Error {}
+export class LedgerError extends Error {}
 
-export type Reservation = { callId: string; attempt: number; model: string; step: string; worstUsd: number; open: boolean }
+export type Reservation = { rid: string; callId: string; attempt: number; model: string; step: string; worstUsd: number; open: boolean }
+
+export type LedgerLimits = {
+  /** The most the experiment may spend in this ledger, across all runs. */
+  capUsd: number
+  /** Kept free under the cap; never reserved. */
+  marginUsd?: number
+  /** The most this run may spend. */
+  runCapUsd?: number
+}
+
+function parseEntries(file: string): LedgerEntry[] {
+  const lines = readFileSync(file, 'utf8').split('\n')
+  return lines.flatMap((line, i) => {
+    if (!line.trim()) return []
+    let e: LedgerEntry
+    try {
+      e = JSON.parse(line) as LedgerEntry
+    } catch {
+      throw new LedgerError(
+        `Line ${i + 1} of ${file} is not readable, so the spending so far is unknown. Nothing was run. Inspect the file (a crash can leave a half-written last line) and fix or remove that line by hand.`,
+      )
+    }
+    const money = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0
+    if (!money(e.chargedUsd) || !money(e.worstUsd) || typeof e.run !== 'string' || typeof e.rid !== 'string' || typeof e.status !== 'string')
+      throw new LedgerError(`Line ${i + 1} of ${file} is not a complete ledger entry. Nothing was run.`)
+    return [e]
+  })
+}
+
+/**
+ * What each entry counts against the cap: settlements their charge, and reservations never settled their worst case
+ * (an interrupted call, or, seen from outside, one in progress).
+ */
+export function effectiveCharges(entries: readonly LedgerEntry[]) {
+  const closed = new Set(entries.filter((e) => e.status !== 'reserved').map((e) => e.rid))
+  return entries.flatMap((e) =>
+    e.status !== 'reserved' ? [{ entry: e, usd: e.chargedUsd, unsettled: false }] : closed.has(e.rid) ? [] : [{ entry: e, usd: e.worstUsd, unsettled: true }],
+  )
+}
 
 export class Ledger {
   private entries: LedgerEntry[] = []
-  private reserved = 0
+  private lockFile: string | null = null
+  private seq = 0
+  private open = new Map<string, Reservation>()
+  readonly capUsd: number
+  readonly marginUsd: number
+  readonly runCapUsd: number
 
   constructor(
     readonly file: string,
-    readonly capUsd: number,
+    limits: LedgerLimits,
     readonly run: string,
+    opts: { lock?: boolean } = {},
   ) {
-    if (!(capUsd > 0)) throw new Error('The budget cap must be a positive number of US dollars')
-    if (existsSync(file))
-      this.entries = readFileSync(file, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as LedgerEntry)
-    else mkdirSync(dirname(file), { recursive: true })
+    if (!(limits.capUsd > 0)) throw new Error('The budget cap must be a positive number of US dollars')
+    this.capUsd = limits.capUsd
+    this.marginUsd = limits.marginUsd ?? 0
+    this.runCapUsd = limits.runCapUsd ?? Infinity
+    if (!(this.marginUsd >= 0 && this.marginUsd < this.capUsd)) throw new Error('The safety margin must be under the cap')
+    if (!(this.runCapUsd > 0)) throw new Error('A run budget must be a positive number of US dollars')
+    mkdirSync(dirname(file), { recursive: true })
+    if (opts.lock) this.acquireLock()
+    try {
+      if (existsSync(file)) this.entries = parseEntries(file)
+    } catch (err) {
+      this.release()
+      throw err
+    }
   }
 
-  /** Everything charged in this ledger so far, across runs. */
+  /** One paid run at a time: a second process would not see the first one's reservations. */
+  private acquireLock() {
+    const lock = `${this.file}.lock`
+    if (existsSync(lock)) {
+      let held: { pid?: number; run?: string; at?: string } = {}
+      try {
+        held = JSON.parse(readFileSync(lock, 'utf8') || '{}')
+      } catch {
+        // unreadable: treated as held by a live process below
+      }
+      let alive = typeof held.pid !== 'number'
+      if (typeof held.pid === 'number')
+        try {
+          process.kill(held.pid, 0)
+          alive = true
+        } catch (e) {
+          // EPERM: the process exists but belongs to someone else.
+          alive = (e as NodeJS.ErrnoException).code === 'EPERM'
+        }
+      if (alive)
+        throw new LedgerError(
+          `Another run (${held.run ?? 'unknown'}, process ${held.pid ?? 'unknown'}, started ${held.at ?? 'at an unknown time'}) is using the ledger. Wait for it to finish; if no run is going on, delete ${lock}.`,
+        )
+      rmSync(lock) // left by a run that crashed
+    }
+    try {
+      writeFileSync(lock, JSON.stringify({ pid: process.pid, run: this.run, at: new Date().toISOString() }), { flag: 'wx' })
+    } catch {
+      throw new LedgerError(`Another run took the ledger at the same moment (${lock}). Nothing was run.`)
+    }
+    this.lockFile = lock
+  }
+
+  release() {
+    if (this.lockFile && existsSync(this.lockFile)) rmSync(this.lockFile)
+    this.lockFile = null
+  }
+
+  private charges(entries: readonly LedgerEntry[]) {
+    // Reservations this process holds open are counted as reserved, not spent.
+    return effectiveCharges(entries).filter((c) => !(c.unsettled && this.open.has(c.entry.rid)))
+  }
+  /** Everything charged in this ledger so far, across runs (unsettled reservations of other runs at their worst case). */
   get spentUsd() {
-    return this.entries.reduce((s, e) => s + e.chargedUsd, 0)
+    return this.charges(this.entries).reduce((s, c) => s + c.usd, 0)
   }
+  /** What this run's calls in flight could still cost. */
   get reservedUsd() {
-    return this.reserved
+    return [...this.open.values()].reduce((s, r) => s + r.worstUsd, 0)
   }
-  get remainingUsd() {
-    return this.capUsd - this.spentUsd - this.reserved
+  /** Charged by this run so far. */
+  get runSpentUsd() {
+    return this.charges(this.runEntries).reduce((s, c) => s + c.usd, 0)
   }
   /** Entries of this run only. */
   get runEntries() {
     return this.entries.filter((e) => e.run === this.run)
   }
+  /** All entries, for reports. */
+  get allEntries(): readonly LedgerEntry[] {
+    return this.entries
+  }
+  /** What can still be reserved, under both limits. */
+  get availableUsd() {
+    return Math.min(this.capUsd - this.marginUsd - this.spentUsd - this.reservedUsd, this.runCapUsd - this.runSpentUsd - this.reservedUsd)
+  }
 
-  reserve(r: Omit<Reservation, 'open'>): Reservation {
-    if (!(r.worstUsd >= 0)) throw new Error(`Bad worst-case cost for ${r.callId}`)
-    if (this.spentUsd + this.reserved + r.worstUsd > this.capUsd + 1e-9) {
-      this.append({ ...r, status: 'refused', costUsd: 0, chargedUsd: 0, note: 'over the budget cap' })
+  /** Whether `usd` more could be reserved now (to decide, before starting a sample, that it can be finished). */
+  canAfford(usd: number) {
+    return usd <= this.availableUsd + 1e-9
+  }
+
+  reserve(r: Omit<Reservation, 'open' | 'rid'>): Reservation {
+    if (!(r.worstUsd >= 0) || !Number.isFinite(r.worstUsd)) throw new Error(`Bad worst-case cost for ${r.callId}`)
+    const rid = `${this.run}#${++this.seq}`
+    if (!this.canAfford(r.worstUsd)) {
+      this.append({ ...r, rid, status: 'refused', costUsd: 0, chargedUsd: 0, note: 'over the budget' })
       throw new BudgetExceededError(
-        `Stopping before ${r.callId}: its worst case (USD ${r.worstUsd.toFixed(4)}) would pass the cap of USD ${this.capUsd.toFixed(2)} (spent USD ${this.spentUsd.toFixed(4)}).`,
+        `Stopping before ${r.callId}: its worst case (USD ${r.worstUsd.toFixed(4)}) doesn't fit in what remains (USD ${Math.max(0, this.availableUsd).toFixed(4)} of the USD ${this.capUsd.toFixed(2)} cap, keeping USD ${this.marginUsd.toFixed(2)} in reserve).`,
       )
     }
-    this.reserved += r.worstUsd
-    return { ...r, open: true }
+    // Written before the call is sent, so a crash mid-call leaves it charged at its worst case.
+    this.append({ ...r, rid, status: 'reserved', costUsd: null, chargedUsd: 0 })
+    const reservation = { ...r, rid, open: true }
+    this.open.set(rid, reservation)
+    return reservation
   }
 
   /** Closes a reservation. A null cost (unmeasured) is charged at the reserved worst case. */
   settle(r: Reservation, outcome: { status: string; costUsd: number | null; note?: string }) {
-    if (!r.open) throw new Error(`Reservation ${r.callId} #${r.attempt} was already settled`)
-    r.open = false
-    this.reserved -= r.worstUsd
+    if (!r.open || !this.open.has(r.rid)) throw new Error(`Reservation ${r.callId} #${r.attempt} was already settled`)
+    if (outcome.status === 'reserved' || outcome.status === 'refused') throw new Error(`"${outcome.status}" is not an outcome`)
+    if (outcome.costUsd !== null && !(outcome.costUsd >= 0 && Number.isFinite(outcome.costUsd))) throw new Error(`Bad cost for ${r.callId}`)
     const chargedUsd = outcome.costUsd === null ? r.worstUsd : outcome.costUsd
-    return this.append({
+    const entry = this.append({
+      rid: r.rid,
       callId: r.callId,
       attempt: r.attempt,
       model: r.model,
@@ -89,12 +215,41 @@ export class Ledger {
       chargedUsd,
       note: outcome.note,
     })
+    r.open = false
+    this.open.delete(r.rid)
+    return entry
   }
 
   private append(e: Omit<LedgerEntry, 'at' | 'run'>) {
     const entry: LedgerEntry = { at: new Date().toISOString(), run: this.run, ...e }
-    this.entries.push(entry)
     appendFileSync(this.file, `${JSON.stringify(entry)}\n`)
+    this.entries.push(entry)
     return entry
+  }
+}
+
+/** Spending so far, for the "ledger" command: totals by run, model and step. */
+export function ledgerSummary(entries: readonly LedgerEntry[]) {
+  const charges = effectiveCharges(entries).filter((c) => c.entry.status !== 'refused')
+  const group = (key: (e: LedgerEntry) => string) => {
+    const out = new Map<string, { calls: number; usd: number }>()
+    for (const c of charges) {
+      const k = key(c.entry)
+      const g = out.get(k) ?? { calls: 0, usd: 0 }
+      g.calls++
+      g.usd += c.usd
+      out.set(k, g)
+    }
+    return [...out.entries()].sort((a, b) => b[1].usd - a[1].usd)
+  }
+  return {
+    totalUsd: charges.reduce((s, c) => s + c.usd, 0),
+    byRun: group((e) => e.run),
+    byModel: group((e) => e.model),
+    byStep: group((e) => e.step),
+    /** Calls charged at their worst case because their real cost couldn't be read. */
+    unmeasured: charges.filter((c) => !c.unsettled && c.entry.costUsd === null).length,
+    /** Reservations never settled: calls interrupted mid-flight (or still in flight), charged at their worst case. */
+    unsettled: charges.filter((c) => c.unsettled).length,
   }
 }

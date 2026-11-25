@@ -1,16 +1,16 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createOpenAI } from '@ai-sdk/openai'
 import { APICallError, generateText, NoObjectGeneratedError, Output, type LanguageModel, type ModelMessage } from 'ai'
-import type { z } from 'zod'
+import { z } from 'zod'
 import type { Ledger } from './ledger'
-import { anthropicCost, openaiCost, priceOf, UnmeasuredUsageError, worstCaseUsd, type Priced, type TokenCount } from './pricing'
+import { anthropicCost, openaiCost, outputRoom, priceOf, UnmeasuredUsageError, worstCaseUsd, type Priced, type TokenCount } from './pricing'
 
 // One model call with its accounting: reserve the worst case, call with the SDK's own retries turned off (so no
 // attempt goes unrecorded), price the provider's raw usage, settle. Retries happen here, each one reserved and
 // settled on its own. The call's finish reason is reported as the provider gave it; a cut-off answer is never
 // passed on as complete.
 
-export type Step = 'transcribe' | 'outline' | 'section' | 'explanation' | 'verify'
+export type Step = 'smoke' | 'transcribe' | 'outline' | 'section' | 'explanation' | 'verify'
 
 export type ModelRequest = {
   callId: string
@@ -31,7 +31,7 @@ export type CallRecord = {
   step: Step
   model: string
   attempt: number
-  status: CallStatus | 'error-response' | 'no-response' | 'unmeasured'
+  status: CallStatus | 'error-response' | 'no-response' | 'unmeasured' | 'over-reserve'
   finishReason?: string
   rawFinishReason?: string
   tokens?: TokenCount
@@ -40,6 +40,8 @@ export type CallRecord = {
   latencyMs: number
   notes: string[]
   error?: string
+  /** A reasoning model's visible answer was longer than its condition allows (see outputRoom). */
+  overLimit?: { visible: number; limit: number }
 }
 export type CallResult = {
   callId: string
@@ -87,24 +89,36 @@ type SdkResult = {
   finishReason: string
   rawFinishReason?: string
   usage: { raw?: unknown }
-  response?: { modelId?: string }
+  response?: { modelId?: string; body?: unknown }
   providerMetadata?: Record<string, Record<string, unknown> | undefined>
 }
 
 function price(model: string, maxOutputTokens: number, result: Pick<SdkResult, 'usage' | 'response' | 'providerMetadata'>): Priced {
   const responseModel = result.response?.modelId
+  const body = result.response?.body && typeof result.response.body === 'object' ? (result.response.body as Record<string, unknown>) : undefined
   return priceOf(model).provider === 'anthropic'
     ? anthropicCost(model, result.usage.raw, { responseModel, maxOutputTokens })
     : openaiCost(model, result.usage.raw, {
-        serviceTier: result.providerMetadata?.openai?.serviceTier,
+        // An answer that didn't fit its schema comes back without provider metadata, but with the raw response,
+        // which names the tier it was served on. Without either, the call can't be priced and the run stops.
+        serviceTier: result.providerMetadata?.openai?.serviceTier ?? body?.service_tier,
         responseModel,
         maxOutputTokens,
       })
 }
 
+export function schemaChars(schema: z.ZodType) {
+  try {
+    return JSON.stringify(z.toJSONSchema(schema)).length
+  } catch {
+    return 8000
+  }
+}
+
 export async function callModel(req: ModelRequest, ctx: CallContext): Promise<CallResult> {
   const maxAttempts = ctx.attempts ?? 3
   const sleep = ctx.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
+  const room = outputRoom(req.model, req.maxOutputTokens)
   const size = {
     promptChars:
       req.system.length +
@@ -118,8 +132,10 @@ export async function callModel(req: ModelRequest, ctx: CallContext): Promise<Ca
         0,
       ),
     images: req.images ?? 0,
-    maxOutputTokens: req.maxOutputTokens,
+    maxOutputTokens: room,
   }
+  // A structured answer sends its JSON schema along with the prompt, so the schema counts toward the worst case.
+  if (req.schema) size.promptChars += schemaChars(req.schema)
   let charged = 0
   let lastError = ''
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -133,7 +149,7 @@ export async function callModel(req: ModelRequest, ctx: CallContext): Promise<Ca
         model: ctx.modelFor(req.model),
         system: req.system,
         ...(req.messages ? { messages: req.messages } : { prompt: req.prompt ?? '' }),
-        maxOutputTokens: req.maxOutputTokens,
+        maxOutputTokens: room,
         maxRetries: 0,
         abortSignal: AbortSignal.timeout(ctx.timeoutMs ?? 10 * 60_000),
         providerOptions: providerOptions(req.model) as never,
@@ -143,7 +159,7 @@ export async function callModel(req: ModelRequest, ctx: CallContext): Promise<Ca
       const latencyMs = Date.now() - started
       if (NoObjectGeneratedError.isInstance(err)) {
         // The call finished but its answer wasn't valid JSON for the schema: the tokens were billed.
-        return settleFinished(req, ctx, base, reservation, latencyMs, charged, {
+        return settleFinished(req, room, ctx, base, reservation, latencyMs, charged, {
           text: err.text ?? '',
           finishReason: err.finishReason ?? 'unknown',
           usage: (err.usage ?? {}) as { raw?: unknown },
@@ -194,7 +210,7 @@ export async function callModel(req: ModelRequest, ctx: CallContext): Promise<Ca
       }
     }
     // The SDK's result keeps its fields behind getters, so they are read one by one (a spread would drop them).
-    return settleFinished(req, ctx, base, reservation, Date.now() - started, charged, {
+    return settleFinished(req, room, ctx, base, reservation, Date.now() - started, charged, {
       text: result.text,
       finishReason: result.finishReason,
       rawFinishReason: result.rawFinishReason,
@@ -210,6 +226,7 @@ export async function callModel(req: ModelRequest, ctx: CallContext): Promise<Ca
 
 function settleFinished(
   req: ModelRequest,
+  room: number,
   ctx: CallContext,
   base: Omit<CallRecord, 'status' | 'costUsd' | 'latencyMs' | 'notes'>,
   reservation: ReturnType<Ledger['reserve']>,
@@ -219,20 +236,31 @@ function settleFinished(
 ): CallResult {
   let priced: Priced
   try {
-    priced = price(req.model, req.maxOutputTokens, result)
+    priced = price(req.model, room, result)
   } catch (err) {
     if (!(err instanceof UnmeasuredUsageError)) throw err
     ctx.ledger.settle(reservation, { status: 'unmeasured', costUsd: null, note: err.message })
     ctx.record({ ...base, status: 'unmeasured', costUsd: null, latencyMs, notes: [err.message], finishReason: result.finishReason })
     throw new StopRunError(`Stopped: ${err.message}. It was charged at its worst case.`)
   }
+  if (priced.usd > reservation.worstUsd + 1e-9) {
+    // The reservation was meant to be an upper bound. If a real cost passed it, the bound is wrong somewhere, and
+    // the cap can no longer be trusted to hold: charge the real cost and stop.
+    const note = `real cost USD ${priced.usd.toFixed(6)} exceeded its reserved worst case USD ${reservation.worstUsd.toFixed(6)}`
+    ctx.ledger.settle(reservation, { status: 'over-reserve', costUsd: priced.usd, note })
+    ctx.record({ ...base, status: 'over-reserve', finishReason: result.finishReason, tokens: priced.tokens, costUsd: priced.usd, latencyMs, notes: [note] })
+    throw new StopRunError(`Stopped: ${note}.`)
+  }
   const finishReason = result.finishReason
   const status: CallStatus =
     finishReason === 'length' ? 'truncated' : result.invalid ? 'invalid-output' : finishReason === 'stop' ? 'ok' : 'failed'
+  const visible = priced.tokens.output - priced.tokens.reasoning
+  const overLimit = room > req.maxOutputTokens && visible > req.maxOutputTokens ? { visible, limit: req.maxOutputTokens } : undefined
+  const notes = [...priced.notes, ...(overLimit ? [`visible answer of ${visible} tokens, above the ${req.maxOutputTokens} its condition allows`] : [])]
   const entry = ctx.ledger.settle(reservation, {
     status,
     costUsd: Math.max(priced.usd, 0),
-    note: [...priced.notes, priced.stop].filter(Boolean).join('; ') || undefined,
+    note: [...notes, priced.stop].filter(Boolean).join('; ') || undefined,
   })
   ctx.record({
     ...base,
@@ -242,7 +270,8 @@ function settleFinished(
     tokens: priced.tokens,
     costUsd: priced.usd,
     latencyMs,
-    notes: priced.notes,
+    notes,
+    ...(overLimit ? { overLimit } : {}),
   })
   if (priced.stop) throw new StopRunError(`Stopped: ${priced.stop}.`)
   return {

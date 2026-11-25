@@ -26,7 +26,7 @@ export const CRITERIA = [
 ] as const
 export type Criterion = (typeof CRITERIA)[number][0]
 
-export type KeyEntry = { material: string; label: string; condition: string; model: string; sampleKey: string }
+export type KeyEntry = { material: string; label: string; condition: string; model: string; replicate: number; sampleKey: string }
 
 function seededShuffle<T>(items: T[], seed: string) {
   let h = parseInt(createHash('sha256').update(seed).digest('hex').slice(0, 8), 16)
@@ -160,7 +160,7 @@ export function writeBlindReview(opts: {
     order.forEach((sample, i) => {
       const label = `Sample ${i + 1}`
       const file = `sample-${i + 1}`
-      key.push({ material: material.manifest.id, label, condition: sample.condition, model: sample.model, sampleKey: sample.key })
+      key.push({ material: material.manifest.id, label, condition: sample.condition, model: sample.model, replicate: sample.replicate, sampleKey: sample.key })
       writeFileSync(join(folder, `${file}.html`), page(`${material.manifest.title}: ${label}`, sampleHtml(sample, material, label), '../assets'))
       const v = opts.verdicts.get(sample.key)
       writeFileSync(
@@ -229,18 +229,30 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim()))
 }
 
-export type ScoreRow = { group: string; samples: number; mean: Record<Criterion, number | null>; headline: number | null; words: number }
+export type ScoreRow = {
+  group: string
+  samples: number
+  mean: Record<Criterion, number | null>
+  headline: number | null
+  words: number
+  /** Repetitions: the average gap between the best and worst headline of the same configuration on the same material. */
+  spread: number | null
+}
+export type ScoreBy = 'condition' | 'model' | 'config'
 
 /**
- * Joins the filled ratings with the key and averages them per condition (or per model). The headline is the mean
- * of Correct, Builds understanding and Transfer: what a student would understand. Words are reported beside it so
- * a longer sample that isn't better can be seen as such.
+ * Joins the filled ratings with the key and averages them per condition, per model, or per configuration (a condition
+ * on a model). The headline is the mean of Correct, Builds understanding and Transfer: what a student would
+ * understand. Words are reported beside it so a longer sample that isn't better can be seen as such, and the spread
+ * between repetitions of the same configuration on the same material shows how much of a gap is luck.
  */
-export function scoreRatings(ratingsCsv: string, key: KeyEntry[], checks: Map<string, SampleChecks>, by: 'condition' | 'model') {
+export function scoreRatings(ratingsCsv: string, key: KeyEntry[], checks: Map<string, SampleChecks>, by: ScoreBy) {
   const [header, ...rows] = parseCsv(ratingsCsv)
   const col = (name: string) => header.indexOf(name)
   if (col('material') < 0 || col('sample') < 0) throw new Error('ratings.csv needs the material and sample columns')
-  const groups = new Map<string, { scores: Record<string, number[]>; words: number[]; samples: number }>()
+  const groupOf = (k: KeyEntry) => (by === 'config' ? `${k.condition} · ${k.model}` : k[by])
+  type Group = { scores: Record<string, number[]>; words: number[]; samples: number; headlines: Map<string, number[]> }
+  const groups = new Map<string, Group>()
   const problems: string[] = []
   for (const r of rows) {
     const entry = key.find((k) => k.material === r[col('material')] && k.label === r[col('sample')])
@@ -248,8 +260,9 @@ export function scoreRatings(ratingsCsv: string, key: KeyEntry[], checks: Map<st
       problems.push(`no key for ${r[col('material')]} / ${r[col('sample')]}`)
       continue
     }
-    const g = groups.get(entry[by]) ?? { scores: {}, words: [], samples: 0 }
+    const g: Group = groups.get(groupOf(entry)) ?? { scores: {}, words: [], samples: 0, headlines: new Map() }
     g.samples++
+    const parts: number[] = []
     for (const [id] of CRITERIA) {
       const raw = r[col(id)]?.trim()
       if (!raw) continue
@@ -259,10 +272,15 @@ export function scoreRatings(ratingsCsv: string, key: KeyEntry[], checks: Map<st
         continue
       }
       ;(g.scores[id] ??= []).push(v)
+      if (id === 'correct' || id === 'understanding' || id === 'transfer') parts.push(v)
+    }
+    if (parts.length === 3) {
+      const cell = `${entry.material}|${entry.condition}|${entry.model}`
+      g.headlines.set(cell, [...(g.headlines.get(cell) ?? []), parts.reduce((a, b) => a + b, 0) / 3])
     }
     const c = checks.get(entry.sampleKey)
     if (c) g.words.push(c.words.lesson + c.words.explanations)
-    groups.set(entry[by], g)
+    groups.set(groupOf(entry), g)
   }
   const mean = (xs: number[] | undefined) => (xs?.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
   const table: ScoreRow[] = [...groups.entries()].map(([group, g]) => {
@@ -274,6 +292,7 @@ export function scoreRatings(ratingsCsv: string, key: KeyEntry[], checks: Map<st
       mean: m,
       headline: parts.length === 3 ? parts.reduce((a, b) => a + b, 0) / 3 : null,
       words: Math.round(mean(g.words) ?? 0),
+      spread: mean([...g.headlines.values()].filter((h) => h.length > 1).map((h) => Math.max(...h) - Math.min(...h))),
     }
   })
   table.sort((a, b) => (b.headline ?? -1) - (a.headline ?? -1))

@@ -134,6 +134,16 @@ export function inputTokens(model: string, size: Omit<CallSize, 'maxOutputTokens
 }
 
 /**
+ * The output limit a call is sent with. A reasoning model's reasoning counts toward its output limit, so with the
+ * limit a condition sets for a visible answer it could run out of room before it writes as much as a Claude model may.
+ * Reasoning models get the condition's limit for the answer plus as much again and 4,000 tokens for reasoning; an
+ * answer longer than the condition allows is flagged in the report.
+ */
+export function outputRoom(model: string, limit: number) {
+  return priceOf(model).reasoning ? 2 * limit + 4000 : limit
+}
+
+/**
  * The most a call can cost: every input token at the most expensive way it can be billed, and every output token
  * the call allows (reasoning included, since it counts toward the output limit).
  */

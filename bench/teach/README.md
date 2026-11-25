@@ -13,18 +13,24 @@ sends today.
 | C | Structured deep teaching: a plan with concepts, prerequisites, notation and common mistakes. Each section sees that plan, a digest of what earlier sections taught, the whole previous section and the student's recorded mistakes. Explanations diagnose the mistake, build on the lesson section and work an example. |
 | D | C, with every page whose meaning the text layer loses (equations, tables, figures, scans) transcribed from its image. Transcriptions are cached and reused. |
 
-## Two phases, one change at a time
+## Three phases, one change at a time
 
-1. **Phase `conditions`**: A, B, C and D with the model fixed (Sonnet 4.6, today's model).
-2. **Phase `models`**: the best condition from phase 1 with each candidate: Sonnet 4.6, Sonnet 5.5, Opus 5.5, GPT-6.2 Sol. Use `--reuse <phase-1 run>` so the Sonnet 4.6 sample isn't generated (and paid) twice. D's page transcriptions stay on the phase-1 model, so only the teaching model changes.
+1. **`conditions`**: A, B, C and D with the model fixed (Sonnet 4.6, today's model).
+2. **`models`**: the best condition from phase 1 with each candidate: Sonnet 4.6, Sonnet 5.5, Opus 5.5, GPT-6.2 Sol.
+   Use `--reuse <phase-1 run>` so the Sonnet 4.6 sample isn't generated (and paid) twice. D's page transcriptions
+   stay on the phase-1 model, so only the teaching model changes. `--baseline A` also runs today's Lyceo on every
+   model, after the main condition, to see whether the better teaching holds on each of them.
+3. **`repeat`**: more samples of the strongest configurations, to see how consistent they are:
+   `--pairs C:claude-opus-5-5,C:gpt-6.2-sol --reuse <run> --reuse <run>`. New samples are numbered after the ones the
+   reused runs hold, and the earlier samples are shown again beside them, so all of them are rated in one sitting.
 
-The runner refuses a phase that varies both at once.
+The runner refuses a phase that varies the condition and the model at once.
 
 ## Privacy
 
 - Materials, runs, caches and the spending ledger live in `bench/private/`, which git ignores. A test fails if anything there is ever tracked.
 - Paid runs refuse to start in CI: this repository is public, and so are its workflow logs and artifacts.
-- OpenAI calls are sent with `store: false`. Nothing is uploaded anywhere else.
+- The lectures are sent to Anthropic and OpenAI. OpenAI calls are sent with `store: false`. Nothing is uploaded anywhere else. Use only material you may send to both.
 - The blind review folder holds no condition or model names; the key is written outside it (`key/key.json`).
 
 ## Materials
@@ -58,29 +64,52 @@ One folder per lecture in `bench/private/materials/<id>/`: the PDF and a `materi
 `source` must be `authorized-private` (material you are authorized to use, kept private) or `synthetic`. Skills,
 the student's record and the wrong answers are fixed per material, so they are the same in every condition.
 
+## Budget
+
+The whole experiment may spend at most **USD 20**, across every paid run, counted in `bench/private/ledger.jsonl`.
+That ceiling is a constant in `cli.ts` (`EXPERIMENT_CEILING_USD`); no command-line flag can raise it, and a larger
+budget needs a new approval and a change there. USD 0.50 of it is never reserved, so one call that cost more than
+its estimate still can't take the total past USD 20. `--run-budget` gives a single run a smaller share.
+
 ## Commands
 
 ```bash
-npm run bench:teach -- plan --materials bench/private/materials          # cost of phase 1, no calls
-npm run bench:teach -- plan --phase models --condition C --models claude-sonnet-5-5,claude-opus-5-5,gpt-6.2-sol
-npm run bench:teach -- dry                                                # everything, with fake providers
-ANTHROPIC_API_KEY=… OPENAI_API_KEY=… npm run bench:teach -- check-models  # free availability check
-ANTHROPIC_API_KEY=… OPENAI_API_KEY=… npm run bench:teach -- run --phase conditions --model claude-sonnet-4-6 --budget 15 --confirm-paid
-ANTHROPIC_API_KEY=… OPENAI_API_KEY=… npm run bench:teach -- run --phase models --condition C --budget 15 --confirm-paid --reuse bench/private/runs/<phase-1 run>
-npm run bench:teach -- score --run bench/private/runs/<run> --by condition
+npm run bench:teach -- plan                     # cost of phase 1 on the materials, no calls
+npm run bench:teach -- plan --phase models --condition C --reuse bench/private/runs/<phase-1 run>
+npm run bench:teach -- dry                      # all three phases with fake providers; no real API is called
+npm run bench:teach -- check-models             # free availability check (needs the keys)
+npm run bench:teach -- smoke --confirm-paid     # two tiny calls per model, about a cent in all
+npm run bench:teach -- run --phase conditions --run-budget 9 --confirm-paid
+npm run bench:teach -- run --phase models --condition C --reuse bench/private/runs/<phase-1 run> --run-budget 10 --confirm-paid
+npm run bench:teach -- run --phase repeat --pairs C:claude-opus-5-5,C:gpt-6.2-sol --reuse <phase-1 run> --reuse <phase-2 run> --confirm-paid
+npm run bench:teach -- ledger                   # spent so far, by run, model and step
+npm run bench:teach -- score --run bench/private/runs/<run> --by condition   # or model, or config
 ```
 
-A paid run checks, before any call: `--confirm-paid`, not in CI, prices verified within 14 days, every needed model
-available to the keys (free metadata endpoints), private output folder ignored by git, and a cap of at most USD 15
-unless `--approved-above-15` is given. The cap covers all paid runs together (`bench/private/ledger.jsonl`).
+The keys are read from `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in the shell that runs the command.
+
+A paid run checks, before any call: `--confirm-paid`, not in CI, no flag trying to change the ceiling, prices verified
+within 14 days, a passing smoke test of every model it will call (plain and structured answers) from the last 7 days,
+every model available to the keys (free metadata endpoints), the private output folder ignored by git, no other
+paid run using the ledger, and an expected cost within what is available.
 
 ## How cost is counted (fail closed)
 
 - Prices live in `pricing.ts` with their sources and the date they were verified. A model without a verified price can't be called.
-- Before every attempt, its worst case is reserved: all input at the dearest rate it could be billed, every output token allowed (reasoning included), and 1.1x for US-only routing on Claude. A call that could pass the cap is not sent.
-- After the call, the cost is computed from the provider's raw usage block: plain input, cache reads, cache writes by lifetime, and output (Claude's thinking and OpenAI's reasoning are part of output).
+- Before every attempt, its worst case is reserved and written to the ledger: all input (the JSON schema of a structured answer included) at the dearest rate it could be billed, every output token allowed (reasoning included), and 1.1x for US-only routing on Claude. A call that could pass a limit is not sent.
+- After the call, the cost is computed from the provider's raw usage block: plain input, cache reads, cache writes by lifetime, and output (Claude's thinking and OpenAI's reasoning are part of output). The settlement is written next to the reservation.
+- A reservation that is never settled (a crash, or a run stopped mid-call, which the provider may still bill) stays charged at its worst case.
 - The SDK's own retries are off. Each retry is its own reserved and settled attempt. Error responses aren't billed; an attempt with no response at all is charged at its worst case.
-- The run stops (after charging the worst case) on anything it can't price with certainty: another service tier, a different model in the response, fallback or advisor steps, server tools, unknown routing, or more output than allowed.
+- The run stops (after charging the worst case) on anything it can't price with certainty: another service tier, a different model in the response, fallback or advisor steps, server tools, unknown routing, or more output than allowed. It also stops if a real cost ever passes the worst case reserved for it.
+- A ledger that can't be read in full stops everything; only one paid run can use it at a time.
+- A sample starts only if its ceiling with a usual plan (6 sections, everything at its limit, its check included) fits in what is left, and continues past its plan only if the rest still fits for the plan's real length. A run that reaches its budget leaves finished, checked samples, not half-written ones.
+
+## Reasoning models
+
+GPT-6.2 Sol always reasons, and its reasoning counts toward the output limit. With a condition's limit it could run
+out of room where a Claude model wouldn't, so it is sent with twice the condition's limit plus 4,000 tokens; its worst
+case covers all of it. If its visible answer is ever longer than the condition allows, the report lists it. The
+Claude models run without extended thinking, as Lyceo does today.
 
 ## Truncation
 
@@ -94,7 +123,8 @@ reason is "stop".
 Each run writes `review/index.html` (open it in a browser), one page per sample rendered like the app renders a
 lesson, a page of automatic checks per sample (read after rating), and `review/ratings.csv`. Score each criterion 1
 to 5; the headline is the mean of Correct, Builds understanding and Transfer. Word counts are reported beside the
-scores so a longer sample that isn't better shows as such. `report.md` has tokens and cost per sample and per step;
+scores so a longer sample that isn't better shows as such. `score --by config` also reports the spread between
+repetitions of the same configuration on the same material. `report.md` has tokens and cost per sample and per step;
 it names conditions and models, so read it after rating.
 
 The mathematical check is a model from the other provider (GPT-6.2 Sol checks Claude samples; Claude Opus 5.5 checks

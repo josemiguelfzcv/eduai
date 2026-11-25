@@ -29,6 +29,8 @@ export type Sample = {
   materialId: string
   condition: ConditionId
   model: string
+  /** 1 for the first sample of a configuration; repetitions to measure consistency are 2, 3, ... */
+  replicate: number
   status: 'complete' | 'incomplete' | 'failed'
   plan: Plan | null
   sections: SampleSection[]
@@ -36,11 +38,22 @@ export type Sample = {
   /** Pages read from their image (D). */
   transcribedPages: number[]
   problems: string[]
+  /** Set when the sample was dropped after its plan because the rest might not fit in the budget. */
+  abandoned?: string
 }
+
+export const sampleKey = (material: string, condition: ConditionId, model: string, replicate: number) =>
+  `${material}/${condition}/${model}/r${replicate}`
 
 export type PageReading = { pages: PageText[]; risks: PageRisk[]; transcribed: number[]; problems: string[] }
 
 const RENDER_LONG_EDGE = 1400
+
+/** Where the transcription of one page by one model is kept, so it is paid for once. */
+export function transcriptionCacheFile(material: Material, page: number, model: string, cacheDir: string) {
+  const digest = createHash('sha256').update(material.pdf).digest('hex').slice(0, 16)
+  return join(cacheDir, `${digest}-p${page}-${model}-${TRANSCRIBE_VERSION}-${RENDER_LONG_EDGE}.json`)
+}
 
 /**
  * The pages a condition reads. Without multimodal reading, the pages as Lyceo reads them. With it (D), each page at
@@ -57,11 +70,10 @@ export async function readPages(
   const problems: string[] = []
   if (risky.length > opts.maxPages)
     problems.push(`${risky.length} pages need transcribing; only the first ${opts.maxPages} were (raise --max-transcribed-pages)`)
-  const digest = createHash('sha256').update(material.pdf).digest('hex').slice(0, 16)
   mkdirSync(opts.cacheDir, { recursive: true })
   const replaced = new Map<number, string>()
   for (const r of risky.slice(0, opts.maxPages)) {
-    const cacheFile = join(opts.cacheDir, `${digest}-p${r.n}-${opts.model}-${TRANSCRIBE_VERSION}-${RENDER_LONG_EDGE}.json`)
+    const cacheFile = transcriptionCacheFile(material, r.n, opts.model, opts.cacheDir)
     if (existsSync(cacheFile)) {
       replaced.set(r.n, (JSON.parse(readFileSync(cacheFile, 'utf8')) as { text: string }).text)
       continue
@@ -101,17 +113,21 @@ export async function runSample(o: {
   material: Material
   condition: ConditionId
   model: string
+  replicate: number
   reading: PageReading
   call: Call
+  /** Asked once the plan is written: whether the rest of the sample can still be paid for. */
+  canFinish?: (plan: Plan) => boolean
 }): Promise<Sample> {
   const condition = CONDITIONS[o.condition]
   const input = lessonInput(o.material, o.reading.pages)
-  const prefix = `${o.material.manifest.id}/${o.condition}/${o.model}`
+  const prefix = sampleKey(o.material.manifest.id, o.condition, o.model, o.replicate)
   const sample: Sample = {
     key: prefix,
     materialId: o.material.manifest.id,
     condition: o.condition,
     model: o.model,
+    replicate: o.replicate,
     status: 'failed',
     plan: null,
     sections: [],
@@ -131,6 +147,10 @@ export async function runSample(o: {
     return sample
   }
   sample.plan = plan
+  if (o.canFinish && !o.canFinish(plan)) {
+    sample.abandoned = `its plan has ${plan.outline.length} sections, and the rest of the sample might not fit in what remains`
+    return sample
+  }
   const written = new Map<string, string>()
   for (const section of plan.outline) {
     const req = condition.section(input, plan, section.id, written)

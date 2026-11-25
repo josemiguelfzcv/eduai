@@ -121,6 +121,10 @@ function answerFor(system: string, prompt: string, structured: boolean, provider
     const object = { explanation, page, quote, inMaterial: true }
     return { text: JSON.stringify(object), object }
   }
+  if (system.includes('Answer in the requested format')) {
+    const object = { answer: true }
+    return { text: JSON.stringify(object), object }
+  }
   return { text: 'OK' }
 }
 
@@ -191,11 +195,13 @@ export function fakeProviders() {
       const answer = answerFor(system, prompt, structured, 'openai')
       const max = Number(body.max_output_tokens)
       const visible = Math.ceil(answer.text.length / CHARS_PER_TOKEN)
-      const reasoning = Math.ceil(visible * 0.3)
+      // It reasons before it answers, about 30% on top of the answer, and the reasoning counts toward the limit.
+      let reasoning = Math.ceil(visible * 0.3)
       let text = answer.text
       let out = visible + reasoning
       let incomplete: Json | null = null
       if (out > max) {
+        reasoning = Math.min(reasoning, max)
         text = text.slice(0, Math.floor((max - reasoning) * CHARS_PER_TOKEN))
         out = max
         incomplete = { reason: 'max_output_tokens' }

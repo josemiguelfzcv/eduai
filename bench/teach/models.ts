@@ -81,12 +81,18 @@ export function modelClients(opts: { anthropicKey?: string; openaiKey?: string; 
 
 /**
  * Thinking effort, set explicitly so it is part of every sample's fingerprint and can't drift with a provider's
- * default. Each is the provider's documented default for that model; Sonnet 4.6 gets none, as Lyceo sends none today.
+ * default. Each is the provider's documented default for that model, so no model is tuned up or down for this
+ * comparison (the same word means different amounts of thinking on different models anyway); Sonnet 4.6 gets none,
+ * as Lyceo sends none today. Every thinking model also gets the same extra output room (outputRoom), and the cost
+ * of its thinking is counted in full.
  */
 export const EFFORT: Record<string, 'low' | 'medium' | 'high'> = {
   'claude-sonnet-5-5': 'high',
   'claude-opus-5-5': 'medium',
+  'claude-haiku-5-5': 'medium',
   'gpt-6.2-sol': 'medium',
+  'gpt-6.1-terra': 'medium',
+  'gpt-6-luna': 'medium',
 }
 
 /** Request options per provider: Standard tier and no stored responses on OpenAI, so materials stay private. */

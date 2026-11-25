@@ -20,7 +20,8 @@ import { cleanOutline, parseSection, type Block, type OutlineSection } from '../
 // The four teaching conditions. Each builds the same three kinds of request (plan the lesson, write a section,
 // explain after a wrong answer) from the same source material, student and model.
 //
-//   A  Lyceo today: the app's own prompt builders (app/lib/server/prompts.ts), called exactly as the app calls them.
+//   A  Current teaching architecture: the app's own prompt builders (app/lib/server/prompts.ts), called exactly as the
+//      app calls them. On Sonnet 4.6 it is Lyceo in production; on another model, today's architecture on that model.
 //   B  A with only the length limits removed: the word caps and the output-token caps of sections and explanations.
 //      Every edit is an exact replacement of the app's wording; if the app's wording changes, B refuses to build
 //      rather than silently test something else.
@@ -128,12 +129,12 @@ export function replaceOnce(text: string, from: string, to: string, where: strin
   return text.slice(0, at) + to + text.slice(at + from.length)
 }
 
-// ---------- A: Lyceo today ----------
+// ---------- A: the current teaching architecture ----------
 
 const A: Condition = {
   id: 'A',
-  name: 'Lyceo today',
-  change: 'The app’s own prompts and limits, unchanged.',
+  name: 'Current teaching architecture',
+  change: 'The app’s own prompts and limits, unchanged. With claude-sonnet-4-6 this is Lyceo in production today; with any other model, today’s architecture on that model.',
   multimodal: false,
   outline: (input) =>
     outlineRequest({
@@ -188,7 +189,7 @@ export const B_LIMITS = { section: { from: 5000, to: 8000 }, explanation: { from
 const B: Condition = {
   ...A,
   id: 'B',
-  name: 'Lyceo without length limits',
+  name: 'Current architecture without length limits',
   change:
     'Same prompts as A, except the word limits of sections and explanations are removed and their output-token limits raised (sections 5,000 → 8,000; explanations 600 → 2,000).',
   section: (input, plan, sectionId, written) => {

@@ -10,9 +10,9 @@ import { loadMaterials, manifestSchema, syntheticMaterial, type Material } from 
 import { privatePath } from './privacy'
 import { callModel, checkModels, modelClients, type CallRecord } from './models'
 import { lyceoPages, syntheticPdf } from './pdf'
-import { cachedReading, transcriptionCacheFile } from './pipeline'
-import { estimateRun, LIKELY_FACTOR, type Cell } from './plan'
-import { assertPricingFresh, CANDIDATES, MODELS, PRICING, priceOf } from './pricing'
+import { cachedReading, transcriptionCacheFile, type SampleUsage } from './pipeline'
+import { estimateRun, LIKELY_FACTOR, type Cell, type EstimateLine } from './plan'
+import { assertPricingFresh, CANDIDATES, COMPARED, FIXED_MODEL, MODELS, PRICING, priceOf, PRODUCTION_MODEL, type Provider } from './pricing'
 import { readKey, scoreRatings, type ScoreBy } from './review'
 import { cellsOf, previewReuse, readRun, runExperiment, validatePhase, type Phase } from './runner'
 
@@ -22,8 +22,8 @@ import { cellsOf, previewReuse, readRun, runExperiment, validatePhase, type Phas
 //   npm run bench:teach -- dry
 //   npm run bench:teach -- check-models
 //   npm run bench:teach -- smoke --confirm-paid
-//   npm run bench:teach -- run   --phase conditions --run-budget 10 --confirm-paid
-//   npm run bench:teach -- run   --phase models --condition D [--baseline A] --reuse RUN --run-budget 15 --confirm-paid
+//   npm run bench:teach -- run   --phase conditions --run-budget 11 --confirm-paid      (A-D on Sonnet 5.5, plus A on Sonnet 4.6)
+//   npm run bench:teach -- run   --phase models --condition D --reuse RUN --run-budget 12 --confirm-paid
 //   npm run bench:teach -- run   --phase repeat --pairs D:claude-opus-5-5,D:gpt-6.2-sol --reuse RUN --reuse RUN2 --confirm-paid
 //   npm run bench:teach -- ledger
 //   npm run bench:teach -- score --run DIR [--by condition|model|config]
@@ -48,6 +48,20 @@ const CACHE = join(PRIVATE, 'cache')
 export const EXPERIMENT_CEILING_USD = 25
 /** Kept free under the ceiling, so one call whose real cost beat its estimate still can't take the total past it. */
 export const SAFETY_MARGIN_USD = 0.5
+/**
+ * The spend limits set on the providers' side for the benchmark's own keys (the "Lyceo Benchmark" workspace in the
+ * Claude Console and project in OpenAI). The harness keeps its count for each provider under that limit less
+ * PROVIDER_RESERVE_USD, so a provider never refuses a call halfway through a sample. Change these only together with
+ * the limits in the consoles; like the ceiling, no flag can change them.
+ */
+export const PROVIDER_LIMITS_USD: Record<Provider, number> = { anthropic: 18, openai: 7 }
+export const PROVIDER_RESERVE_USD = 0.25
+/** The limits every paid ledger is opened with. */
+export const LIMITS = {
+  capUsd: EXPERIMENT_CEILING_USD,
+  marginUsd: SAFETY_MARGIN_USD,
+  providerCapsUsd: Object.fromEntries(Object.entries(PROVIDER_LIMITS_USD).map(([p, usd]) => [p, usd - PROVIDER_RESERVE_USD])) as Record<Provider, number>,
+}
 /** How recent a passing smoke test of every needed model must be before a paid run. */
 const SMOKE_MAX_AGE_DAYS = 7
 
@@ -76,6 +90,21 @@ const str = (v: Args[string] | undefined, fallback: string) => {
   return typeof x === 'string' ? x : fallback
 }
 const money = (n: number) => `USD ${n.toFixed(2)}`
+const PROVIDER_NAMES: Record<Provider, string> = { anthropic: 'Anthropic', openai: 'OpenAI' }
+const providerLimitsText = () =>
+  (Object.entries(PROVIDER_LIMITS_USD) as [Provider, number][]).map(([p, usd]) => `${money(usd)} for ${PROVIDER_NAMES[p]}`).join(' and ')
+/** Expected cost of these estimate lines, by provider. */
+function expectedByProvider(lines: EstimateLine[]) {
+  const out: Partial<Record<Provider, number>> = {}
+  for (const l of lines) out[priceOf(l.model).provider] = (out[priceOf(l.model).provider] ?? 0) + l.expectedUsd
+  return out
+}
+/** "Anthropic USD 6.10 (USD 17.75 left under its limit), OpenAI ...", for this ledger. */
+function providerLines(expected: Partial<Record<Provider, number>>, view: Ledger | null) {
+  return (Object.keys(PROVIDER_LIMITS_USD) as Provider[])
+    .map((p) => `${PROVIDER_NAMES[p]} ${money(expected[p] ?? 0)} (${money(view ? view.availableFor(p) : LIMITS.providerCapsUsd[p])} left under its ${money(PROVIDER_LIMITS_USD[p])} limit, less ${money(PROVIDER_RESERVE_USD)})`)
+    .join('; ')
+}
 
 /** A made-up lecture of a given size, for estimates before the real materials are chosen. */
 async function assumedLecture(pages: number, chars: number, risky: number, id = 'assumed-lecture'): Promise<Material> {
@@ -99,10 +128,12 @@ async function assumedLecture(pages: number, chars: number, risky: number, id = 
   return { manifest, pdf, pages: await lyceoPages(pdf) }
 }
 
-function phaseOptions(a: Args) {
+export function phaseOptions(a: Args) {
   const phase = str(a.phase, 'conditions') as Phase
   const conditions = (phase === 'conditions' ? (list(a.conditions).length ? list(a.conditions) : CONDITION_IDS) : phase === 'models' ? [str(a.condition, '')] : []) as ConditionId[]
-  const models = phase === 'conditions' ? [str(a.model, 'claude-sonnet-4-6')] : phase === 'models' ? (list(a.models).length ? list(a.models) : [...CANDIDATES]) : []
+  const models = phase === 'conditions' ? [str(a.model, FIXED_MODEL)] : phase === 'models' ? (list(a.models).length ? list(a.models) : [...COMPARED]) : []
+  // Phase "conditions" also measures Lyceo as it runs in production (A on its model), unless that is the fixed model.
+  const production = phase === 'conditions' && str(a.production, PRODUCTION_MODEL) !== 'none' ? str(a.production, PRODUCTION_MODEL) : undefined
   const pairs = list(a.pairs).map((p) => {
     const [condition, model] = p.split(':')
     return { condition: condition as ConditionId, model }
@@ -112,6 +143,7 @@ function phaseOptions(a: Args) {
     conditions,
     models,
     baseline: typeof one(a.baseline) === 'string' ? (str(a.baseline, '') as ConditionId) : undefined,
+    production: production && production !== models[0] ? production : undefined,
     pairs,
     replicates: Number(str(a.replicates, '1')),
     firstReplicate: a['first-replicate'] ? Number(str(a['first-replicate'], '2')) : undefined,
@@ -143,7 +175,7 @@ function neededModels(cells: Cell[], o: { transcribeModel: string; verifier: str
   return [...needed]
 }
 
-const paidLedgerView = () => new Ledger(PAID_LEDGER, { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }, 'view')
+const paidLedgerView = () => new Ledger(PAID_LEDGER, LIMITS, 'view')
 
 async function materialsFor(a: Args) {
   if (a['assume-pages']) {
@@ -204,6 +236,7 @@ async function plan(a: Args) {
   )
   console.log(`Prices verified ${PRICING.verifiedOn}. Models needed: ${neededModels(cells, o).join(', ')}.`)
   const view = existsSync(PAID_LEDGER) ? paidLedgerView() : null
+  console.log(`Expected by provider: ${providerLines(expectedByProvider(est.lines), view)}.`)
   const short = uncountedRuns(view?.allEntries ?? [], PAID_RUNS)
   if (view) console.log(`Spent so far: ${money(view.spentUsd)} of ${money(EXPERIMENT_CEILING_USD)}; available now ${money(view.availableUsd)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).`)
   else if (!short.length) console.log(`Nothing spent yet. Available: ${money(EXPERIMENT_CEILING_USD - SAFETY_MARGIN_USD)} of ${money(EXPERIMENT_CEILING_USD)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).`)
@@ -215,8 +248,10 @@ async function plan(a: Args) {
 
 
 export function paidPreflight(a: Args) {
-  if (Object.keys(a).some((k) => /budget|approved|cap|ceiling/.test(k) && k !== 'run-budget'))
-    throw new Error(`The experiment's ceiling is fixed at ${money(EXPERIMENT_CEILING_USD)} in bench/teach/cli.ts and can't be changed from the command line. Use --run-budget to give one run a smaller share.`)
+  if (Object.keys(a).some((k) => /budget|approved|cap|ceiling|limit/.test(k) && k !== 'run-budget'))
+    throw new Error(
+      `The experiment's ceiling is fixed at ${money(EXPERIMENT_CEILING_USD)}, and the providers' limits at ${providerLimitsText()}, in bench/teach/cli.ts; they can't be changed from the command line. Use --run-budget to give one run a smaller share.`,
+    )
   if (a['confirm-paid'] !== true) throw new Error('A paid call needs --confirm-paid. Run "plan" first to see its cost.')
   if (process.env.GITHUB_ACTIONS || process.env.CI)
     throw new Error('Paid runs are refused in CI: this repository is public, and its workflow logs and artifacts are too.')
@@ -249,7 +284,7 @@ export async function smoke(
   }
   const ledger = new Ledger(
     opts.ledgerFile ?? PAID_LEDGER,
-    { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD },
+    LIMITS,
     `${new Date().toISOString().replace(/[:.]/g, '-')}-smoke`,
     { lock: !opts.fetch },
   )
@@ -287,7 +322,7 @@ export async function smoke(
 
 /** A paid run needs a passing smoke test of every model it will call, from the last week. */
 export function assertSmokeTested(models: string[], ledgerFile = PAID_LEDGER) {
-  const view = new Ledger(ledgerFile, { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }, 'view')
+  const view = new Ledger(ledgerFile, LIMITS, 'view')
   const since = Date.now() - SMOKE_MAX_AGE_DAYS * 86_400_000
   const passed = (model: string, kind: string) =>
     view.allEntries.some((e) => e.step === 'smoke' && e.callId === `smoke/${model}/${kind}` && e.status === 'ok' && e.costUsd !== null && Date.parse(e.at) >= since)
@@ -320,13 +355,19 @@ async function run(a: Args) {
   const room = Math.min(view.availableUsd, runCap ?? Infinity)
   console.log(`Expected cost: ${money(est.expectedUsd)} (every limit hit: ${money(est.ceilingUsd)}). Available: ${money(room)}; counted so far ${money(view.spentUsd)} of ${money(EXPERIMENT_CEILING_USD)}.`)
   if (est.expectedUsd > room) throw new Error('The expected cost is more than what is available; nothing was run. Narrow the run, or give it a larger --run-budget within the ceiling.')
+  for (const [p, usd] of Object.entries(expectedByProvider(est.lines)) as [Provider, number][])
+    if (usd > view.availableFor(p))
+      throw new Error(
+        `The expected cost for ${PROVIDER_NAMES[p]} (${money(usd)}) is more than what is left under its limit (${money(view.availableFor(p))}); nothing was run. Narrow the run.`,
+      )
+  console.log(`Expected by provider: ${providerLines(expectedByProvider(est.lines), view)}.`)
   const result = await runExperiment({
     mode: 'paid',
     ...o,
     materials,
     outDir: PAID_RUNS,
     ledgerFile: PAID_LEDGER,
-    limits: { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD, runCapUsd: runCap },
+    limits: { ...LIMITS, runCapUsd: runCap },
     cacheDir: CACHE,
     keys,
     reuseDirs,
@@ -355,14 +396,14 @@ async function dry(a: Args) {
   const fake = fakeProviders()
   const keys = { anthropicKey: 'dry-run', openaiKey: 'dry-run' }
   const ledgerFile = join(outDir, `ledger-${Date.now()}.jsonl`)
-  const limits = { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }
+  const limits = LIMITS
   const common = { mode: 'dry' as const, materials, outDir, cacheDir: join(outDir, 'cache'), limits, keys, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'auto', ledgerFile }
   console.log('Smoke test (fake):')
   await smoke(a, { fetch: fake.fetch, ledgerFile, keys })
   assertSmokeTested([...CANDIDATES], ledgerFile)
-  const conditions = await runExperiment({ ...common, phase: 'conditions', conditions: CONDITION_IDS, models: ['claude-sonnet-4-6'], replicates: 1 })
+  const conditions = await runExperiment({ ...common, phase: 'conditions', conditions: CONDITION_IDS, models: [FIXED_MODEL], production: PRODUCTION_MODEL, replicates: 1 })
   finish(conditions)
-  const models = await runExperiment({ ...common, phase: 'models', conditions: ['D'], baseline: 'A', models: [...CANDIDATES], replicates: 1, reuseDirs: [conditions.runDir] })
+  const models = await runExperiment({ ...common, phase: 'models', conditions: ['D'], baseline: 'A', models: [...COMPARED], replicates: 1, reuseDirs: [conditions.runDir] })
   finish(models)
   const repeat = await runExperiment({
     ...common,
@@ -385,21 +426,27 @@ async function score(a: Args) {
   const dir = privatePath(str(a.run, ''), { what: 'The run to score', allowTemp: true })
   if (!existsSync(join(dir, 'key', 'key.json'))) throw new Error('Give the run folder with --run')
   const ratings = readFileSync(str(a.ratings, join(dir, 'review', 'ratings.csv')), 'utf8')
-  const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')) as { samples: { key: string; checks: SampleChecks }[] }
+  const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')) as { samples: { key: string; checks: SampleChecks; usage?: SampleUsage | null }[] }
   const checks = new Map(summary.samples.map((s) => [s.key, s.checks]))
+  const usage = new Map(summary.samples.map((s) => [s.key, s.usage ?? null]))
   const by = str(a.by, 'condition') as ScoreBy
-  const { table, problems } = scoreRatings(ratings, readKey(join(dir, 'key', 'key.json')), checks, by)
+  const { table, problems } = scoreRatings(ratings, readKey(join(dir, 'key', 'key.json')), checks, by, usage)
   const f = (x: number | null) => (x === null ? '–' : x.toFixed(2))
+  const cents = (x: number | null) => (x === null ? '–' : `${(x * 100).toFixed(x < 0.01 ? 3 : 1)}¢`)
+  const sec = (x: number | null) => (x === null ? '–' : `${x.toFixed(1)} s`)
   const md = [
-    `| ${by} | Samples | Headline (correct, understanding, transfer) | Correct | Understanding | Transfer | Derivations | Examples | Mistakes | Faithful | Economy | Words | Spread between repetitions |`,
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    `| ${by} | Samples | Headline (correct, understanding, error correction, transfer) | Correct | Understanding | Error correction | Transfer | Derivations | Examples | Faithful | Economy | Words | Cost per sample | Cost per explanation | Section time | Explanation time | Spread between repetitions |`,
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...table.map(
       (r) =>
-        `| ${r.group} | ${r.samples} | ${f(r.headline)} | ${f(r.mean.correct)} | ${f(r.mean.understanding)} | ${f(r.mean.transfer)} | ${f(r.mean.derivations)} | ${f(r.mean.examples)} | ${f(r.mean.misconceptions)} | ${f(r.mean.faithful)} | ${f(r.mean.economy)} | ${r.words} | ${f(r.spread)} |`,
+        `| ${r.group} | ${r.samples} | ${f(r.headline)} | ${f(r.mean.correct)} | ${f(r.mean.understanding)} | ${f(r.mean.misconceptions)} | ${f(r.mean.transfer)} | ${f(r.mean.derivations)} | ${f(r.mean.examples)} | ${f(r.mean.faithful)} | ${f(r.mean.economy)} | ${r.words} | ${cents(r.usd)} | ${cents(r.explanationUsd)} | ${sec(r.sectionSeconds)} | ${sec(r.explanationSeconds)} | ${f(r.spread)} |`,
     ),
   ].join('\n')
-  writeFileSync(join(dir, `scores-by-${by}.md`), `${md}\n${problems.length ? `\nProblems:\n${problems.map((p) => `- ${p}`).join('\n')}\n` : ''}`)
+  const note =
+    'Cost is the counted cost of a sample’s own calls (its check apart), from the run that made it; times are medians of whole answers. An explanation after a wrong answer is the benchmark’s closest stand-in for a short interactive answer such as Ask Lyceo’s.'
+  writeFileSync(join(dir, `scores-by-${by}.md`), `${md}\n\n${note}\n${problems.length ? `\nProblems:\n${problems.map((p) => `- ${p}`).join('\n')}\n` : ''}`)
   console.log(md)
+  console.log(`\n${note}`)
   if (problems.length) console.log(`\n${problems.join('\n')}`)
 }
 
@@ -414,7 +461,7 @@ function ledger(a: Args) {
         : `No spending recorded yet. Ceiling ${money(EXPERIMENT_CEILING_USD)}.`,
     )
   }
-  const view = new Ledger(file, { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }, 'view')
+  const view = new Ledger(file, LIMITS, 'view')
   const s = ledgerSummary(view.allEntries)
   console.log(
     `Counted ${money(s.totalUsd)} of ${money(EXPERIMENT_CEILING_USD)}; available ${money(view.availableUsd)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).` +
@@ -429,7 +476,10 @@ function ledger(a: Args) {
   }
   for (const [title, rows] of [['By provider (compare with each provider’s usage page)', [...byProvider]], ['By run', s.byRun], ['By model', s.byModel], ['By step', s.byStep]] as const) {
     console.log(`\n${title}:`)
-    for (const [k, g] of rows) console.log(`  ${k.padEnd(48)} ${String(g.calls).padStart(4)} calls  ${money(g.usd)}`)
+    for (const [k, g] of rows)
+      console.log(
+        `  ${k.padEnd(48)} ${String(g.calls).padStart(4)} calls  ${money(g.usd)}${k in PROVIDER_LIMITS_USD ? `  (limit ${money(PROVIDER_LIMITS_USD[k as Provider])}; ${money(view.availableFor(k as Provider))} left to the harness)` : ''}`,
+      )
   }
   console.log('\nThese are the harness’s own figures from the usage the providers reported, at the prices in bench/teach/pricing.ts. Each provider’s bill is the final word.')
   const short = file === PAID_LEDGER ? uncountedRuns(view.allEntries, PAID_RUNS) : []

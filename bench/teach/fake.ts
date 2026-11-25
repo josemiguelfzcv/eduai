@@ -152,13 +152,17 @@ export function fakeProviders() {
         overloadedOnce = true
         return json(529, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded (simulated)' } })
       }
-      // Like the real 5.5 models: they always think (adaptive), reject forced tool use and disabled thinking, and their
-      // thinking counts toward max_tokens.
-      const thinks = /claude-(?:sonnet|opus)-5-5/.test(String(body.model))
+      // Like the real 5.5 models: they think by default (adaptive), their thinking counts toward max_tokens, and they
+      // reject sampling parameters. Sonnet and Opus 5.5 also reject forced tool use and disabled thinking; Haiku 5.5
+      // accepts both.
+      const thinks = /claude-(?:sonnet|opus|haiku)-5-5/.test(String(body.model))
+      const strict = /claude-(?:sonnet|opus)-5-5/.test(String(body.model))
       const choice = (body.tool_choice as Json | undefined)?.type
-      if (thinks && (choice === 'tool' || choice === 'any'))
+      if (thinks && ['temperature', 'top_p', 'top_k'].some((k) => body[k] !== undefined))
+        return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'temperature, top_p and top_k are not supported for this model.' } })
+      if (strict && (choice === 'tool' || choice === 'any'))
         return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'tool_choice: type "tool" and "any" are not supported for this model.' } })
-      if (thinks && (body.thinking as Json | undefined)?.type === 'disabled')
+      if (strict && (body.thinking as Json | undefined)?.type === 'disabled')
         return json(400, { type: 'error', error: { type: 'invalid_request_error', message: '"thinking.type.disabled" is not supported for this model.' } })
       const tool = ((body.tools as Json[]) ?? []).find((t) => t.name === 'json')
       const structured = Boolean(tool) || Boolean((body.output_config as Json | undefined)?.format)

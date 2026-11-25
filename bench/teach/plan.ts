@@ -108,9 +108,21 @@ export function sampleCeiling(o: { material: Material; pages: PageText[]; cell: 
     o.verifier
       ? worst(o.verifier, 60_000 + sections * last.maxOutputTokens * CHARS_PER_OUTPUT_TOKEN + explanationChars + 4000 + VERDICT_SCHEMA_CHARS, VERIFY_LIMIT)
       : 0
+  /** The sample's own calls after its plan (its check apart), for a plan of this many sections. */
+  const afterPlanTeachingUsd = (sections: number) => sections * sectionUsd + explanationsUsd
   /** Everything after the plan, for a plan of this many sections. */
-  const afterPlanUsd = (sections: number) => sections * sectionUsd + explanationsUsd + verifyUsd(sections)
-  return { outlineUsd, sectionUsd, explanationsUsd, verifyUsd, afterPlanUsd, totalUsd: (sections: number) => outlineUsd + afterPlanUsd(sections) }
+  const afterPlanUsd = (sections: number) => afterPlanTeachingUsd(sections) + verifyUsd(sections)
+  return {
+    outlineUsd,
+    sectionUsd,
+    explanationsUsd,
+    verifyUsd,
+    afterPlanUsd,
+    afterPlanTeachingUsd,
+    /** The sample's own calls, on its model's provider; its check (verifyUsd) is on the checker's. */
+    teachingUsd: (sections: number) => outlineUsd + afterPlanTeachingUsd(sections),
+    totalUsd: (sections: number) => outlineUsd + afterPlanUsd(sections),
+  }
 }
 
 /** The most one sample (with its mathematical check) can cost, with a plan of `sections` sections (at most 12). */
@@ -240,10 +252,17 @@ export function sampleExpected(o: { material: Material; pages: PageText[]; sourc
   }
   const [outlineLine, sectionLine, explanationLine, verifyLine] = lines
   const perSection = sectionLine.expectedUsd / EXPECTED_SECTIONS
+  const afterPlanTeachingUsd = (n: number) => n * perSection + explanationLine.expectedUsd
+  const afterPlanCheckUsd = (n: number) => (verifyLine?.expectedUsd ?? 0) * Math.max(1, n / EXPECTED_SECTIONS)
   return {
     lines,
     totalUsd: lines.reduce((s, l) => s + l.expectedUsd, 0),
-    afterPlanUsd: (n: number) => n * perSection + explanationLine.expectedUsd + (verifyLine?.expectedUsd ?? 0) * Math.max(1, n / EXPECTED_SECTIONS),
+    /** Its own calls (on its model's provider) and its check (on the checker's). */
+    teachingUsd: outlineLine.expectedUsd + sectionLine.expectedUsd + explanationLine.expectedUsd,
+    checkUsd: verifyLine?.expectedUsd ?? 0,
+    afterPlanUsd: (n: number) => afterPlanTeachingUsd(n) + afterPlanCheckUsd(n),
+    afterPlanTeachingUsd,
+    afterPlanCheckUsd,
     outlineUsd: outlineLine.expectedUsd,
   }
 }

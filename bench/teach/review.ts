@@ -6,7 +6,8 @@ import { renderDisplayMath, renderInline } from '../../app/lib/lesson-render'
 import { parseSection, splitDisplayMath, type Block } from '../../app/lib/written-lesson'
 import type { SampleChecks, Verdict } from './checks'
 import type { Material } from './materials'
-import type { Sample } from './pipeline'
+import type { Sample, SampleUsage } from './pipeline'
+import { median } from './report'
 
 // The blind review: every material's samples shuffled under neutral labels (Sample 1, 2, ...), rendered the way
 // the app renders a lesson (the same parser and KaTeX), with a rubric and a ratings sheet. The key that maps labels
@@ -20,7 +21,7 @@ export const CRITERIA = [
   ['understanding', 'Builds understanding', 'Explains why, not only what; connects ideas; a student could explain it back.'],
   ['derivations', 'Derivations', 'Every step shown and justified; nothing a student would need is skipped.'],
   ['examples', 'Worked examples', 'Concrete numbers, carried to the end, checked.'],
-  ['misconceptions', 'Mistakes addressed', 'Takes on the student’s actual mistake and the usual ones, showing why they fail.'],
+  ['misconceptions', 'Error correction', 'Corrects the student’s actual mistake and the usual ones, showing why they fail, so the student won’t repeat them.'],
   ['economy', 'Economy', 'No padding or repetition: every sentence earns its place. Longer is not better.'],
   ['transfer', 'Transfer', 'After reading it, a student could solve a new problem on the idea.'],
 ] as const
@@ -245,21 +246,37 @@ export type ScoreRow = {
   words: number
   /** Repetitions: the average gap between the best and worst headline of the same configuration on the same material. */
   spread: number | null
+  /** Mean counted cost of a sample's own calls (its check apart), and of one explanation after a wrong answer. */
+  usd: number | null
+  explanationUsd: number | null
+  /** Median seconds for one section, and for one explanation (a short, interactive answer, like Ask Lyceo's). */
+  sectionSeconds: number | null
+  explanationSeconds: number | null
 }
+
+/** The four criteria the headline averages: the primary educational ones. */
+export const HEADLINE: Criterion[] = ['correct', 'understanding', 'misconceptions', 'transfer']
 export type ScoreBy = 'condition' | 'model' | 'config'
 
 /**
  * Joins the filled ratings with the key and averages them per condition, per model, or per configuration (a condition
- * on a model). The headline is the mean of Correct, Builds understanding and Transfer: what a student would
- * understand. Words are reported beside it so a longer sample that isn't better can be seen as such, and the spread
- * between repetitions of the same configuration on the same material shows how much of a gap is luck.
+ * on a model). The headline is the mean of the four primary criteria: Correct, Builds understanding, Error correction
+ * and Transfer. Words are reported beside it so a longer sample that isn't better can be seen as such; cost and time
+ * so a cheaper or faster one that is as good can be; and the spread between repetitions of the same configuration on
+ * the same material shows how much of a gap is luck.
  */
-export function scoreRatings(ratingsCsv: string, key: KeyEntry[], checks: Map<string, SampleChecks>, by: ScoreBy) {
+export function scoreRatings(
+  ratingsCsv: string,
+  key: KeyEntry[],
+  checks: Map<string, SampleChecks>,
+  by: ScoreBy,
+  usage: Map<string, SampleUsage | null> = new Map(),
+) {
   const [header, ...rows] = parseCsv(ratingsCsv)
   const col = (name: string) => header.indexOf(name)
   if (col('material') < 0 || col('sample') < 0) throw new Error('ratings.csv needs the material and sample columns')
   const groupOf = (k: KeyEntry) => (by === 'config' ? `${k.condition} · ${k.model}` : k[by])
-  type Group = { scores: Record<string, number[]>; words: number[]; samples: number; headlines: Map<string, number[]> }
+  type Group = { scores: Record<string, number[]>; words: number[]; samples: number; headlines: Map<string, number[]>; usage: SampleUsage[] }
   const groups = new Map<string, Group>()
   const problems: string[] = []
   for (const r of rows) {
@@ -268,7 +285,7 @@ export function scoreRatings(ratingsCsv: string, key: KeyEntry[], checks: Map<st
       problems.push(`no key for ${r[col('material')]} / ${r[col('sample')]}`)
       continue
     }
-    const g: Group = groups.get(groupOf(entry)) ?? { scores: {}, words: [], samples: 0, headlines: new Map() }
+    const g: Group = groups.get(groupOf(entry)) ?? { scores: {}, words: [], samples: 0, headlines: new Map(), usage: [] }
     g.samples++
     const parts: number[] = []
     for (const [id] of CRITERIA) {
@@ -280,27 +297,34 @@ export function scoreRatings(ratingsCsv: string, key: KeyEntry[], checks: Map<st
         continue
       }
       ;(g.scores[id] ??= []).push(v)
-      if (id === 'correct' || id === 'understanding' || id === 'transfer') parts.push(v)
+      if (HEADLINE.includes(id)) parts.push(v)
     }
-    if (parts.length === 3) {
+    if (parts.length === HEADLINE.length) {
       const cell = `${entry.material}|${entry.condition}|${entry.model}`
-      g.headlines.set(cell, [...(g.headlines.get(cell) ?? []), parts.reduce((a, b) => a + b, 0) / 3])
+      g.headlines.set(cell, [...(g.headlines.get(cell) ?? []), parts.reduce((a, b) => a + b, 0) / parts.length])
     }
     const c = checks.get(entry.sampleKey)
     if (c) g.words.push(c.words.lesson + c.words.explanations)
+    const u = usage.get(entry.sampleKey)
+    if (u) g.usage.push(u)
     groups.set(groupOf(entry), g)
   }
   const mean = (xs: number[] | undefined) => (xs?.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
   const table: ScoreRow[] = [...groups.entries()].map(([group, g]) => {
     const m = Object.fromEntries(CRITERIA.map(([id]) => [id, mean(g.scores[id])])) as Record<Criterion, number | null>
-    const parts = [m.correct, m.understanding, m.transfer].filter((x): x is number => x !== null)
+    const parts = HEADLINE.map((id) => m[id]).filter((x): x is number => x !== null)
+    const explained = g.usage.filter((u) => u.explanations > 0)
     return {
       group,
       samples: g.samples,
       mean: m,
-      headline: parts.length === 3 ? parts.reduce((a, b) => a + b, 0) / 3 : null,
+      headline: parts.length === HEADLINE.length ? parts.reduce((a, b) => a + b, 0) / parts.length : null,
       words: Math.round(mean(g.words) ?? 0),
       spread: mean([...g.headlines.values()].filter((h) => h.length > 1).map((h) => Math.max(...h) - Math.min(...h))),
+      usd: mean(g.usage.map((u) => u.usd)),
+      explanationUsd: explained.length ? explained.reduce((s, u) => s + u.explanationsUsd, 0) / explained.reduce((s, u) => s + u.explanations, 0) : null,
+      sectionSeconds: median(g.usage.flatMap((u) => u.sectionSeconds)),
+      explanationSeconds: median(g.usage.flatMap((u) => u.explanationSeconds)),
     }
   })
   table.sort((a, b) => (b.headline ?? -1) - (a.headline ?? -1))

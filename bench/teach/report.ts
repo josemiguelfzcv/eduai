@@ -3,14 +3,40 @@ import { join } from 'node:path'
 import type { SampleChecks, Verdict } from './checks'
 import type { Ledger } from './ledger'
 import type { CallRecord } from './models'
-import type { Sample } from './pipeline'
-import { MODELS, PRICING } from './pricing'
+import type { Sample, SampleUsage } from './pipeline'
+import { MODELS, PRICING, type Provider } from './pricing'
 
 // The run's private report: tokens and cost per call, per sample and per step, the automatic checks, and every call
 // that didn't finish. It names conditions and models, so read it after rating the blind samples.
 
 const usd = (n: number) => `USD ${n.toFixed(4)}`
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+/** A call's counted cost: its real cost, or its worst case when the real cost couldn't be measured. */
+const chargedOf = (r: CallRecord) => (r.costUsd === null ? r.worstUsd : r.costUsd)
+export const median = (xs: number[]) => {
+  if (!xs.length) return null
+  const s = [...xs].sort((a, b) => a - b)
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2
+}
+const secs = (x: number | null) => (x === null ? '–' : `${x.toFixed(1)} s`)
+
+/** Cost and time of a sample's own calls (its check apart), from the records of the run that made it. */
+export function sampleUsage(records: CallRecord[]): SampleUsage {
+  const finalAttempt = new Map<string, CallRecord>()
+  for (const r of records) if ((finalAttempt.get(r.callId)?.attempt ?? 0) < r.attempt) finalAttempt.set(r.callId, r)
+  const last = [...finalAttempt.values()]
+  const seconds = (step: string) => last.filter((r) => r.step === step).map((r) => r.latencyMs / 1000)
+  const explanations = records.filter((r) => r.step === 'explanation')
+  return {
+    usd: sum(records.map(chargedOf)),
+    explanationsUsd: sum(explanations.map(chargedOf)),
+    explanations: new Set(explanations.map((r) => r.callId)).size,
+    outlineSeconds: seconds('outline')[0] ?? null,
+    sectionSeconds: seconds('section'),
+    explanationSeconds: seconds('explanation'),
+    retries: records.length - finalAttempt.size,
+  }
+}
 
 export function writeReport(opts: {
   dir: string
@@ -32,12 +58,18 @@ export function writeReport(opts: {
     output: sum(rs.map((r) => r.tokens?.output ?? 0)),
     reasoning: sum(rs.map((r) => r.tokens?.reasoning ?? 0)),
   })
-  const charged = (rs: CallRecord[]) => sum(rs.map((r) => (r.costUsd === null ? r.worstUsd : r.costUsd)))
+  const charged = (rs: CallRecord[]) => sum(rs.map(chargedOf))
   const sampleRows = opts.samples.map((s) => {
     const rs = bySample(s)
     const t = tokens(rs)
     const verify = opts.records.filter((r) => r.callId === `verify/${s.key}`)
     return `| ${s.materialId} | ${s.condition} | ${s.model} | ${s.replicate} | ${rs.length} | ${t.input} | ${t.cacheRead} | ${t.cacheWrite} | ${t.output} | ${t.reasoning} | ${usd(charged(rs))} | ${usd(charged(verify))} | ${rs.filter((r) => r.status === 'truncated').length} | ${rs.length ? s.status : `${s.status} (reused)`} |`
+  })
+  const usageRows = opts.samples.map((s) => {
+    const u = s.usage
+    return u
+      ? `| ${s.materialId} | ${s.condition} | ${s.model} | ${s.replicate} | ${usd(u.usd)} | ${u.explanations ? usd(u.explanationsUsd / u.explanations) : '–'} | ${secs(u.outlineSeconds)} | ${secs(median(u.sectionSeconds))} | ${secs(sum(u.sectionSeconds))} | ${secs(median(u.explanationSeconds))} | ${u.retries} |`
+      : `| ${s.materialId} | ${s.condition} | ${s.model} | ${s.replicate} | – | – | – | – | – | – | – |`
   })
   const steps = [...new Set(opts.records.map((r) => r.step))]
   const stepRows = steps.map((step) => {
@@ -51,6 +83,9 @@ export function writeReport(opts: {
     const minor = v ? v.errors.filter((e) => e.severity === 'minor').length : '–'
     return `| ${s.materialId} | ${s.condition} | ${s.model} | ${s.replicate} | ${c.words.lesson} / ${c.words.explanations} | ${c.formulas.errors.length} of ${c.formulas.total} | ${c.citations.missingPages.join(', ') || '–'} | ${c.quotes.notOnPage.length} of ${c.quotes.total} | ${c.facts.filter((f) => f.found).length} of ${c.facts.length} | ${major} / ${minor} |`
   })
+  const providerText = (Object.entries(opts.ledger.providerCapsUsd) as [Provider, number][])
+    .map(([p, cap]) => `; ${p === 'anthropic' ? 'Anthropic' : 'OpenAI'} ${usd(opts.ledger.providerSpentUsd(p))} of the USD ${cap.toFixed(2)} its limit allows`)
+    .join('')
   const unfinished = opts.records.filter((r) => r.status !== 'ok')
   const overLimit = opts.records.filter((r) => r.overLimit)
   const runCharged = opts.ledger.runSpentUsd
@@ -60,7 +95,7 @@ export function writeReport(opts: {
 ${opts.mode === 'dry' ? '**Dry run.** Every model answer came from a fake provider; tokens and costs are simulated and say nothing about real costs.\n\n' : ''}- Phase: ${opts.phase}
 - Models called: ${models.map((m) => `${m} (${MODELS[m]?.name ?? '?'})`).join(', ')}
 - Prices verified ${PRICING.verifiedOn}: ${PRICING.sources.anthropic}, ${PRICING.sources.openai}
-- Counted against the budget in this run: ${usd(runCharged)}. In this ledger, all runs: ${usd(opts.ledger.spentUsd)} of the USD ${opts.ledger.capUsd.toFixed(2)} ceiling (USD ${opts.ledger.marginUsd.toFixed(2)} of it kept in reserve). These are the harness's own figures, computed from the usage each provider reported at the prices verified ${PRICING.verifiedOn}; each provider's bill is the final word (see "What this count is" below).
+- Counted against the budget in this run: ${usd(runCharged)}. In this ledger, all runs: ${usd(opts.ledger.spentUsd)} of the USD ${opts.ledger.capUsd.toFixed(2)} ceiling (USD ${opts.ledger.marginUsd.toFixed(2)} of it kept in reserve)${providerText}. These are the harness's own figures, computed from the usage each provider reported at the prices verified ${PRICING.verifiedOn}; each provider's bill is the final word (see "What this count is" below).
 ${opts.notes.map((n) => `- ${n}`).join('\n')}
 
 ## Cost by sample
@@ -70,6 +105,14 @@ ${opts.notes.map((n) => `- ${n}`).join('\n')}
 ${sampleRows.join('\n')}
 
 Teaching is the sample's own calls; its check is the mathematical check of it. Page transcriptions (condition D) are counted by step below. A reused sample was paid for in the run it came from.
+
+## Cost and time per sample
+
+What each sample's own calls cost and how long they took in the run that made it (a reused sample keeps its numbers), for weighing quality against price and speed. Times are whole answers, not the time to a first word, measured from this machine; a single run's times vary with the provider's load.
+
+| Material | Condition | Model | Replicate | Teaching cost | Per explanation | Plan | Section (median) | All sections | Explanation (median) | Retries |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+${usageRows.join('\n')}
 
 ## Cost by step
 
@@ -100,7 +143,8 @@ ${overLimit.length ? overLimit.map((r) => `- ${r.callId}: ${r.overLimit!.visible
 - Before each sample, its ceiling (up to 12 sections and every output at its limit, with its check) had to fit in what remained, so no sample was left half-written for lack of budget.
 - Retries are separate attempts, each reserved and settled. Error responses (HTTP errors) generate nothing and are counted at zero. An attempt with no response at all is counted at its worst case, and so is a call that was interrupted before it was settled (a crash or a stopped run): its reservation was written down before it was sent.
 - A usage block that couldn't be priced with certainty (another tier or model, unknown fields that change the price) stops the run after charging the worst case.
-- Models that think before answering (Claude Sonnet 5.5 and Opus 5.5, GPT-6.2 Sol) are sent with twice the condition's output limit plus 4,000 tokens, because their thinking counts toward the limit; the worst case reserved for them covers all of it. Claude Sonnet 4.6 runs without thinking, as Lyceo does today.
+- Models that think before answering (Claude Sonnet 5.5, Opus 5.5 and Haiku 5.5; GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna), each at its provider's default effort, are sent with twice the condition's output limit plus 4,000 tokens, because their thinking counts toward the limit; the worst case reserved for them covers all of it, and their thinking is counted in their cost. Claude Sonnet 4.6 runs without thinking, as Lyceo does today.
+- Each provider's share is kept under its own spend limit, less a reserve: a sample starts only if its own calls fit under its model's provider's limit and its check under the checker's.
 
 ## What this count is
 
@@ -132,6 +176,7 @@ The budget is enforced by this harness on its own count, not by the providers. T
           chargedUsd: charged(bySample(s)),
           tokens: tokens(bySample(s)),
           checks: opts.checks.get(s.key),
+          usage: s.usage ?? null,
           checkerErrors: opts.verdicts.get(s.key)?.verdict?.errors.length ?? null,
         })),
       },

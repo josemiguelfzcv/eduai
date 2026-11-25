@@ -5,11 +5,11 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { explanationRequest, outlineRequest, sectionRequest, studentNotesText } from '../app/lib/server/prompts'
-import { assertSmokeTested, EXPERIMENT_CEILING_USD, paidPreflight, runCommand, SAFETY_MARGIN_USD, smoke } from '../bench/teach/cli'
+import { assertSmokeTested, EXPERIMENT_CEILING_USD, LIMITS, paidPreflight, phaseOptions, PROVIDER_LIMITS_USD, PROVIDER_RESERVE_USD, runCommand, SAFETY_MARGIN_USD, smoke } from '../bench/teach/cli'
 import { changedInputs, forgetTeachingFingerprints, PART_LABELS, sampleInputs } from '../bench/teach/fingerprint'
 import { loadMaterial, manifestSchema } from '../bench/teach/materials'
 import { PrivatePathError, privatePath } from '../bench/teach/privacy'
-import { MODELS } from '../bench/teach/pricing'
+import { CANDIDATES, COMPARED, FIXED_MODEL, MODELS, PRODUCTION_MODEL } from '../bench/teach/pricing'
 import { formulaErrors, citedPages, sampleChecks, verifierFor } from '../bench/teach/checks'
 import { B_LIMITS, CONDITIONS, digestOf, replaceOnce, skillContext, type Plan } from '../bench/teach/conditions'
 import { fakeProviders } from '../bench/teach/fake'
@@ -30,8 +30,10 @@ import {
   worstCaseUsd,
 } from '../bench/teach/pricing'
 import { estimateRun, EXPECTED_SECTIONS, LIKELY_FACTOR, MAX_SECTIONS, plannedReading, sampleCeiling, sampleExpected } from '../bench/teach/plan'
-import { CRITERIA, parseCsv, readKey, scoreRatings, type KeyEntry } from '../bench/teach/review'
+import { CRITERIA, HEADLINE, parseCsv, readKey, scoreRatings, type KeyEntry } from '../bench/teach/review'
 import { batchesOf, isReusable, previewReuse, runExperiment, validatePhase } from '../bench/teach/runner'
+import type { SampleUsage } from '../bench/teach/pipeline'
+import type { SampleChecks } from '../bench/teach/checks'
 
 process.env.LYCEO_USAGE_LOG = 'off'
 const tmp = () => mkdtempSync(join(tmpdir(), 'bench-teach-'))
@@ -57,6 +59,12 @@ describe('pricing: Claude usage', () => {
   })
   test('US-only routing costs 1.1x', () => {
     assert.equal(anthropicCost('claude-sonnet-5-5', { input_tokens: 1e6, output_tokens: 0, inference_geo: 'us' }, ctx).usd, 2.2)
+  })
+  test('Haiku 5.5: its own prices, and a prompt over 100,000 tokens (cache included) pays the higher ones for all of it', () => {
+    // 50k × $0.10 + 2k × $0.50, per million
+    assert.equal(anthropicCost('claude-haiku-5-5', { input_tokens: 50_000, output_tokens: 2000 }, ctx).usd, 0.006)
+    // 60k plain + 50k cache reads is over 100k: 60k × $0.50 + 50k × $0.05 + 2k × $2.50, per million
+    assert.equal(anthropicCost('claude-haiku-5-5', { input_tokens: 60_000, cache_read_input_tokens: 50_000, output_tokens: 2000 }, ctx).usd, 0.0375)
   })
   test('anything that changes the price in ways it cannot see stops the run', () => {
     const bad = [
@@ -91,6 +99,13 @@ describe('pricing: OpenAI usage', () => {
     const p = openaiCost('gpt-6.2-sol', { input_tokens: 1000, output_tokens: 0 }, ctx)
     assert.equal(p.usd, 2500 / 1e6)
   })
+  test('GPT-6.1 Terra and GPT-6 Luna at their own Standard prices', () => {
+    const usage = { input_tokens: 10_000, input_tokens_details: { cached_tokens: 4000, cache_write_tokens: 2000 }, output_tokens: 3000, output_tokens_details: { reasoning_tokens: 1000 } }
+    // Terra: 4k × $1 + 4k × $0.05 + 2k × $1.25 + 3k × $5; Luna: 4k × $0.10 + 4k × $0.01 + 2k × $0.125 + 3k × $0.50, per million
+    assert.equal(openaiCost('gpt-6.1-terra', usage, ctx).usd, (4000 + 200 + 2500 + 15_000) / 1e6)
+    assert.equal(openaiCost('gpt-6-luna', usage, ctx).usd, (400 + 40 + 250 + 1500) / 1e6)
+    assert.equal(openaiCost('gpt-6-luna', { input_tokens: 300_000, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, output_tokens: 0 }, ctx).usd, 0.06)
+  })
   test('prompts over 272k tokens use long-context prices', () => {
     assert.equal(openaiCost('gpt-6.2-sol', { input_tokens: 300_000, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, output_tokens: 0 }, ctx).usd, 1.2)
   })
@@ -110,7 +125,9 @@ describe('pricing: models, freshness and budgets', () => {
     assert.throws(() => assertPricingFresh(new Date('2026-12-20')), StalePricingError)
   })
   test('the worst case covers the expected cost of every candidate', () => {
-    for (const model of ['claude-sonnet-4-6', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6.2-sol']) {
+    assert.deepEqual([...CANDIDATES], [PRODUCTION_MODEL, ...COMPARED])
+    assert.equal(CANDIDATES.length, 7)
+    for (const model of CANDIDATES) {
       const worst = worstCaseUsd(model, { promptChars: 40_000, images: 1, maxOutputTokens: 5000 })
       const expected = expectedUsd(model, { promptChars: 40_000, images: 1, outputTokens: 5000 })
       assert.ok(worst > expected, `${model}: worst ${worst} <= expected ${expected}`)
@@ -203,6 +220,25 @@ describe('the ledger', () => {
     const lower = new Ledger(file, { capUsd: 20, marginUsd: 0.5 }, 'run-3')
     assert.ok(near(lower.spentUsd, 24.5) && lower.availableUsd < 0)
     assert.throws(() => lower.reserve(call('g', 0.0001)), BudgetExceededError)
+  })
+  test('each provider is kept under its own limit, across runs, with the total under the cap', () => {
+    const file = join(tmp(), 'ledger.jsonl')
+    const limits = { capUsd: 25, marginUsd: 0.5, providerCapsUsd: { anthropic: 17.75, openai: 6.75 } }
+    const on = (model: string, callId: string, worstUsd: number) => ({ callId, attempt: 1, model, step: 'section', worstUsd })
+    const one = new Ledger(file, limits, 'run-1')
+    one.settle(one.reserve(on('gpt-6.2-sol', 'a', 6)), { status: 'ok', costUsd: 6 })
+    one.reserve(on('gpt-6-luna', 'b', 0.5)) // the process dies here, mid-call
+    const two = new Ledger(file, limits, 'run-2')
+    assert.ok(near(two.providerSpentUsd('openai'), 6.5) && near(two.providerSpentUsd('anthropic'), 0), 'the interrupted call counts against OpenAI')
+    assert.ok(near(two.availableFor('openai'), 0.25))
+    assert.ok(near(two.availableFor('anthropic'), 17.75), 'the other provider keeps its whole share')
+    assert.throws(() => two.reserve(on('gpt-6.1-terra', 'c', 0.3)), /what remains for OpenAI/)
+    two.settle(two.reserve(on('claude-haiku-5-5', 'd', 1)), { status: 'ok', costUsd: 1 })
+    assert.equal(two.shortfall({ anthropic: 2, openai: 0.2 }), null)
+    assert.match(two.shortfall({ anthropic: 2, openai: 0.3 })!, /USD 0\.30 for OpenAI didn't fit in the USD 0\.25 left under that provider's limit/)
+    assert.match(two.shortfall({ anthropic: 17 })!, /for Anthropic didn't fit in the USD 16\.75 left/)
+    assert.match(two.shortfall({ anthropic: 18 })!, /^USD 18\.00 didn't fit in the USD 17\.00 left$/, 'past the total, the cap is what binds')
+    assert.ok(near(two.availableFor(undefined), two.availableUsd), 'a model without a price row counts only against the cap')
   })
   test('the count can’t be reset by deleting the ledger or putting an older copy back', () => {
     const dir = tmp()
@@ -536,7 +572,7 @@ describe('a whole run, with fake providers', () => {
     assert.ok(one.samples.find((s) => s.condition === 'D')!.transcribedPages.length > 0)
     const review = join(one.runDir, 'review')
     const html = readdirSync(join(review, materials[0].manifest.id)).map((f) => readFileSync(join(review, materials[0].manifest.id, f), 'utf8')).join('\n')
-    assert.doesNotMatch(html, /claude-|gpt-|Lyceo today|deep teaching|condition [ABCD]\b/i)
+    assert.doesNotMatch(html, /claude-|gpt-|current (teaching )?architecture|deep teaching|production|condition [ABCD]\b/i)
     assert.ok(!existsSync(join(review, 'key.json')) && existsSync(join(one.runDir, 'key', 'key.json')))
     const key = readKey(join(one.runDir, 'key', 'key.json'))
     assert.deepEqual(key.map((k) => k.condition).sort(), ['A', 'B', 'C', 'D'])
@@ -616,6 +652,47 @@ describe('a whole run, with fake providers', () => {
     } finally {
       CONDITIONS.C.explanation = original
       forgetTeachingFingerprints()
+    }
+  })
+  test('a sample starts only if its own calls fit under its provider’s limit and its check under the checker’s', async () => {
+    const dir = tmp()
+    const fake = fakeProviders()
+    const material = await syntheticMaterial()
+    const run = await runExperiment({
+      mode: 'dry', phase: 'conditions', conditions: ['A'], models: ['claude-haiku-5-5'], replicates: 1, materials: [material], outDir: dir, cacheDir: join(dir, 'cache'),
+      limits: { capUsd: 25, providerCapsUsd: { anthropic: 10, openai: 0.01 } }, keys: { anthropicKey: 'k', openaiKey: 'k' }, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'auto', ledgerFile: join(dir, 'ledger.jsonl'),
+    })
+    assert.equal(run.samples.length, 0)
+    assert.match(run.skipped.join(), /for OpenAI didn't fit/, 'its check by GPT-6.2 Sol had no room')
+    assert.equal(fake.calls.anthropic + fake.calls.openai, 0, 'nothing of it was sent')
+  })
+  test('each sample keeps what its own calls cost and how long they took, even when reused; scores put both beside quality', async () => {
+    const dir = tmp()
+    const fake = fakeProviders()
+    const materials = [await syntheticMaterial()]
+    const common = { mode: 'dry' as const, materials, outDir: dir, cacheDir: join(dir, 'cache'), limits: { capUsd: 15 }, replicates: 1, keys: { anthropicKey: 'k', openaiKey: 'k' }, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'auto', ledgerFile: join(dir, 'ledger.jsonl') }
+    const one = await runExperiment({ ...common, phase: 'conditions', conditions: ['C'], models: ['claude-haiku-5-5'] })
+    const usage = one.samples[0].usage!
+    assert.ok(usage.usd > 0 && usage.explanations > 0 && usage.explanationsUsd > 0 && usage.explanationsUsd < usage.usd)
+    assert.equal(usage.sectionSeconds.length, one.samples[0].sections.length)
+    const two = await runExperiment({ ...common, phase: 'models', conditions: ['C'], models: ['claude-haiku-5-5', 'gpt-6-luna'], reuseDirs: [one.runDir] })
+    const reused = two.samples.find((s) => s.model === 'claude-haiku-5-5')!
+    assert.ok(!two.records.some((r) => r.callId.startsWith(`${reused.key}/`)), 'reused, not made again')
+    assert.deepEqual(reused.usage, usage, 'and it kept its cost and times')
+    assert.match(readFileSync(join(two.runDir, 'report.md'), 'utf8'), /## Cost and time per sample/)
+    const summary = JSON.parse(readFileSync(join(two.runDir, 'summary.json'), 'utf8')) as { samples: { key: string; checks: SampleChecks; usage: SampleUsage }[] }
+    assert.ok(summary.samples.every((s) => s.usage && s.usage.usd > 0))
+    // Rate the four primary criteria 5, 4, 3, 2 and everything else 1: the headline is their mean, 3.5.
+    const sheet = parseCsv(readFileSync(join(two.runDir, 'review', 'ratings.csv'), 'utf8'))
+    const value: Record<string, string> = { correct: '5', understanding: '4', misconceptions: '3', transfer: '2' }
+    const filled = [sheet[0].join(','), ...sheet.slice(1).map((r) => sheet[0].map((h, i) => (i < 2 ? r[i] : h === 'notes' ? '' : (value[h] ?? '1'))).join(','))].join('\n')
+    assert.deepEqual(HEADLINE, ['correct', 'understanding', 'misconceptions', 'transfer'])
+    const { table, problems } = scoreRatings(filled, readKey(join(two.runDir, 'key', 'key.json')), new Map(summary.samples.map((s) => [s.key, s.checks])), 'model', new Map(summary.samples.map((s) => [s.key, s.usage])))
+    assert.deepEqual(problems, [])
+    assert.equal(table.length, 2)
+    for (const row of table) {
+      assert.equal(row.headline, 3.5)
+      assert.ok(row.usd! > 0 && row.explanationUsd! > 0 && row.sectionSeconds !== null && row.explanationSeconds !== null)
     }
   })
   test('a sample whose plan turns out too long for what remains is dropped after its plan', async () => {
@@ -763,6 +840,43 @@ describe('the paid command line', () => {
     for (const flag of ['budget', 'cap-usd', 'approved-above-25', 'ceiling'])
       assert.throws(() => paidPreflight({ [flag]: '30', 'confirm-paid': true }), /fixed at USD 25.00/)
     assert.throws(() => paidPreflight({}), /--confirm-paid/)
+  })
+  test('the providers’ limits are fixed too, each kept with a reserve, and together they make the usable ceiling', () => {
+    assert.deepEqual(PROVIDER_LIMITS_USD, { anthropic: 18, openai: 7 })
+    assert.equal(PROVIDER_RESERVE_USD, 0.25)
+    assert.deepEqual(LIMITS.providerCapsUsd, { anthropic: 17.75, openai: 6.75 })
+    assert.equal(LIMITS.providerCapsUsd.anthropic + LIMITS.providerCapsUsd.openai, EXPERIMENT_CEILING_USD - SAFETY_MARGIN_USD)
+    for (const flag of ['anthropic-limit', 'openai-limit', 'provider-limits'])
+      assert.throws(() => paidPreflight({ [flag]: '30', 'confirm-paid': true }), /can't be changed from the command line/)
+  })
+  test('the smoke test covers every model the benchmark may call, the three new ones included', async () => {
+    const ledger = await smoke({}, { fetch: fakeProviders().fetch, ledgerFile: join(tmp(), 'ledger.jsonl'), keys: { anthropicKey: 'k', openaiKey: 'k' }, quiet: true })
+    const passed = new Set(ledger.runEntries.filter((e) => e.status === 'ok').map((e) => e.model))
+    assert.deepEqual([...passed].sort(), [...CANDIDATES].sort())
+    assert.ok(['claude-haiku-5-5', 'gpt-6.1-terra', 'gpt-6-luna'].every((m) => passed.has(m)))
+  })
+  test('phase 1 holds Sonnet 5.5 fixed and adds Lyceo in production (A on Sonnet 4.6) as its baseline', () => {
+    const o = phaseOptions({})
+    assert.deepEqual([o.phase, o.models, o.production], ['conditions', [FIXED_MODEL], PRODUCTION_MODEL])
+    assert.deepEqual(
+      batchesOf(o).map((b) => b.map((c) => `${c.condition}/${c.model}`)),
+      [['A/claude-sonnet-5-5', 'B/claude-sonnet-5-5', 'C/claude-sonnet-5-5', 'D/claude-sonnet-5-5'], ['A/claude-sonnet-4-6']],
+    )
+    validatePhase(o)
+    assert.equal(phaseOptions({ production: 'none' }).production, undefined)
+    assert.equal(phaseOptions({ model: 'claude-sonnet-4-6' }).production, undefined, 'A on the fixed model is already the production system')
+    const models = phaseOptions({ phase: 'models', condition: 'D' })
+    assert.deepEqual([models.models, models.production], [[...COMPARED], undefined])
+    assert.throws(() => validatePhase({ ...models, production: 'claude-sonnet-4-6' }), /belongs to phase "conditions"/)
+    assert.throws(() => validatePhase({ ...o, models: ['claude-sonnet-4-6'], production: 'claude-sonnet-4-6' }), /already the fixed model/)
+  })
+  test('each sample is checked by the other provider’s model at the same list price', () => {
+    for (const m of ['claude-sonnet-4-6', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5']) assert.equal(verifierFor(m), 'gpt-6.2-sol')
+    for (const m of ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']) assert.equal(verifierFor(m), 'claude-sonnet-5-5')
+    assert.deepEqual(
+      [MODELS['gpt-6.2-sol'].usdPerMTok.input, MODELS['gpt-6.2-sol'].usdPerMTok.output],
+      [MODELS['claude-sonnet-5-5'].usdPerMTok.input, MODELS['claude-sonnet-5-5'].usdPerMTok.output],
+    )
   })
   test('a paid run counts what earlier runs spent under the old ceiling, and refuses a ledger that lost it', async () => {
     const scratch = join(process.cwd(), 'bench', 'private', `.test-${process.pid}-${Date.now()}`)

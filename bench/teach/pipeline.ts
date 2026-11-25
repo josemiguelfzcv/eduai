@@ -43,6 +43,22 @@ export type Sample = {
   abandoned?: string
   /** Fingerprints of everything the sample was made from (fingerprint.ts); a sample without them is never reused. */
   inputs?: SampleInputs
+  /** What the sample's own calls cost and how long they took, in the run that made it; kept when it is reused. */
+  usage?: SampleUsage
+}
+
+export type SampleUsage = {
+  /** Counted cost of the sample's own calls (its check apart), every attempt included. */
+  usd: number
+  /** Of which, its explanations after wrong answers. */
+  explanationsUsd: number
+  explanations: number
+  /** Seconds each call took, for the attempt whose answer was used: the plan, each section, each explanation. */
+  outlineSeconds: number | null
+  sectionSeconds: number[]
+  explanationSeconds: number[]
+  /** Attempts beyond the first, across the sample's calls. */
+  retries: number
 }
 
 export const sampleKey = (material: string, condition: ConditionId, model: string, replicate: number) =>

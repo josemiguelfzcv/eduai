@@ -9,9 +9,9 @@ import { callModel, modelClients, StopRunError, type CallRecord, type ModelReque
 import { changedInputs, checkFingerprint, sampleInputs, type SampleInputs } from './fingerprint'
 import { cachedReading, readPages, runSample, sampleKey, type PageReading, type Sample } from './pipeline'
 import { EXPECTED_SECTIONS, LIKELY_FACTOR, sampleCeiling, sampleExpected, type Cell } from './plan'
-import { priceOf } from './pricing'
+import { priceOf, type Provider } from './pricing'
 import { privatePath } from './privacy'
-import { writeReport } from './report'
+import { sampleUsage, writeReport } from './report'
 import { writeBlindReview } from './review'
 
 // One run of the experiment.
@@ -37,8 +37,14 @@ export type RunOptions = {
   /** conditions: the conditions with one model. models: one condition with the models. repeat: the pairs to repeat. */
   conditions: ConditionId[]
   models: string[]
-  /** models: a second condition every model also runs, after the main one (today's Lyceo, A, as a reference). */
+  /** models: a second condition every model also runs, after the main one (today's architecture, A, as a reference). */
   baseline?: ConditionId
+  /**
+   * conditions: Lyceo's production model, which also makes condition A, after the conditions on the fixed model: Lyceo
+   * as it runs today, the baseline every change is measured against. A on the fixed model differs from it only in the
+   * model.
+   */
+  production?: string
   pairs?: { condition: ConditionId; model: string }[]
   /** Samples of each configuration in this run; repeat runs number them after the ones already made. */
   replicates: number
@@ -66,7 +72,7 @@ export type RunOptions = {
   admission?: 'strict' | 'likely'
 }
 
-type CellOptions = Pick<RunOptions, 'phase' | 'conditions' | 'models' | 'baseline' | 'pairs' | 'replicates' | 'firstReplicate'>
+type CellOptions = Pick<RunOptions, 'phase' | 'conditions' | 'models' | 'baseline' | 'production' | 'pairs' | 'replicates' | 'firstReplicate'>
 
 /** The samples to make, in batches of priority: each batch is made on every material before the next begins. */
 export function batchesOf(o: CellOptions): Cell[][] {
@@ -74,7 +80,7 @@ export function batchesOf(o: CellOptions): Cell[][] {
   const reps = Array.from({ length: o.replicates }, (_, i) => first + i)
   const tiers: { condition: ConditionId; model: string }[][] =
     o.phase === 'conditions'
-      ? [o.conditions.map((condition) => ({ condition, model: o.models[0] }))]
+      ? [o.conditions.map((condition) => ({ condition, model: o.models[0] })), ...(o.production ? [[{ condition: 'A' as ConditionId, model: o.production }]] : [])]
       : o.phase === 'models'
         ? [
             o.models.map((model) => ({ condition: o.conditions[0], model })),
@@ -94,6 +100,9 @@ export function validatePhase(o: CellOptions & Pick<RunOptions, 'transcribeModel
   for (const c of [...o.conditions, ...(o.pairs ?? []).map((p) => p.condition), ...(o.baseline ? [o.baseline] : [])])
     if (!CONDITIONS[c]) throw new Error(`Unknown condition ${c}`)
   if (o.baseline && o.phase !== 'models') throw new Error('A baseline condition belongs to phase "models"')
+  if (o.production && o.phase !== 'conditions') throw new Error('The production baseline belongs to phase "conditions"')
+  if (o.production && o.production === o.models[0])
+    throw new Error('The production model is already the fixed model: condition A on it is in the run')
   if (o.baseline && o.baseline === o.conditions[0]) throw new Error('The baseline must differ from the condition being compared')
   if (new Set(cellsOf(o).map((c) => `${c.condition}/${c.model}/${c.replicate}`)).size !== cellsOf(o).length)
     throw new Error('The same configuration is listed twice')
@@ -278,7 +287,7 @@ export async function runExperiment(o: RunOptions) {
   const cells = cellsOf(o)
   const phaseText =
     o.phase === 'conditions'
-      ? `conditions ${o.conditions.join(', ')} with the model fixed (${o.models[0]})`
+      ? `conditions ${o.conditions.join(', ')} with the model fixed (${o.models[0]})${o.production ? `, and Lyceo in production today (A with ${o.production}) as the baseline` : ''}`
       : o.phase === 'models'
         ? `models ${o.models.join(', ')} with the condition fixed (${o.conditions[0]})${o.baseline ? `, each also with ${o.baseline} for reference` : ''}`
         : `repetitions of ${(o.pairs ?? []).map((p) => `${p.condition} with ${p.model}`).join('; ')}, shown beside their earlier samples`
@@ -443,11 +452,24 @@ export async function runExperiment(o: RunOptions) {
           cell,
           verifier: checker,
         })
-        const ceiling = likely ? LIKELY_FACTOR * expected.totalUsd : bound.totalUsd(EXPECTED_SECTIONS)
-        if (!ledger.canAfford(ceiling)) {
-          skipped.push(
-            `${key} (its ${likely ? `likely cost, ${LIKELY_FACTOR} × expected,` : 'ceiling,'} USD ${ceiling.toFixed(2)}, didn't fit in the USD ${Math.max(0, ledger.availableUsd).toFixed(2)} left)`,
-          )
+        // What the sample needs, by provider: its own calls on its model's provider, its check on the checker's. It
+        // must fit in the total and under each provider's limit.
+        const need = (teaching: number, check: number) => {
+          const parts: Partial<Record<Provider, number>> = {}
+          for (const [model, usd] of [
+            [cell.model, teaching],
+            [checker, check],
+          ] as const)
+            if (model && usd > 0) parts[priceOf(model).provider] = (parts[priceOf(model).provider] ?? 0) + usd
+          return parts
+        }
+        const short = ledger.shortfall(
+          likely
+            ? need(LIKELY_FACTOR * expected.teachingUsd, LIKELY_FACTOR * expected.checkUsd)
+            : need(bound.teachingUsd(EXPECTED_SECTIONS), bound.verifyUsd(EXPECTED_SECTIONS)),
+        )
+        if (short) {
+          skipped.push(`${key} (its ${likely ? `likely cost, ${LIKELY_FACTOR} × expected` : 'ceiling'}: ${short})`)
           log(`${key}: not started; it might not finish within the budget`)
           continue
         }
@@ -464,7 +486,11 @@ export async function runExperiment(o: RunOptions) {
             inputs: inputsFor(material, cell),
             call,
             canFinish: (plan) =>
-              ledger.canAfford(likely ? LIKELY_FACTOR * expected.afterPlanUsd(plan.outline.length) : bound.afterPlanUsd(plan.outline.length)),
+              ledger.canAffordSplit(
+                likely
+                  ? need(LIKELY_FACTOR * expected.afterPlanTeachingUsd(plan.outline.length), LIKELY_FACTOR * expected.afterPlanCheckUsd(plan.outline.length))
+                  : need(bound.afterPlanTeachingUsd(plan.outline.length), bound.verifyUsd(plan.outline.length)),
+              ),
           })
         } catch (err) {
           // Only "likely" admission can meet the budget partway through a sample: say what that sample cost.
@@ -477,6 +503,7 @@ export async function runExperiment(o: RunOptions) {
           log(`${key}: stopped after its plan; the rest might not fit in the budget`)
           continue
         }
+        sample.usage = sampleUsage(records.filter((r) => r.callId.startsWith(`${sample.key}/`)))
         samples.push(sample)
         checks.set(key, sampleChecks(sample, material, sourceOf(material)))
         await check(sample, material, checker)
@@ -526,7 +553,7 @@ export async function runExperiment(o: RunOptions) {
     notes: [
       `Conditions: ${[...new Set(cells.map((c) => c.condition))].map((c) => `${c} (${CONDITIONS[c].name}): ${CONDITIONS[c].change}`).join(' ')}`,
       `Page transcription for D: ${o.transcribeModel}, at most ${o.maxTranscribedPages} pages per material.`,
-      `Mathematical check: ${o.verifier === 'none' ? 'off' : o.verifier === 'auto' ? 'a model from the other provider (GPT-6.2 Sol checks Claude; Claude Opus 5.5 checks GPT)' : o.verifier}.`,
+      `Mathematical check: ${o.verifier === 'none' ? 'off' : o.verifier === 'auto' ? 'a model from the other provider at the same list price (GPT-6.2 Sol checks Claude; Claude Sonnet 5.5 checks GPT)' : o.verifier}.`,
       `Admission: ${o.admission === 'likely' ? `likely (a sample started if ${LIKELY_FACTOR} × its expected cost fit; one that cost far more could meet the budget partway)` : 'strict (a sample started only if its ceiling fit)'}.`,
       `Limits: USD ${o.limits.capUsd.toFixed(2)} for the whole experiment (USD ${(o.limits.marginUsd ?? 0).toFixed(2)} kept in reserve)${Number.isFinite(o.limits.runCapUsd ?? Infinity) ? `, USD ${o.limits.runCapUsd!.toFixed(2)} for this run` : ''}.`,
       ...(o.reuseDirs?.length

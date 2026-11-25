@@ -108,9 +108,13 @@ export const verdictSchema = z.object({
 export type Verdict = z.infer<typeof verdictSchema>
 
 /** The model that checks a sample: never the family that wrote it. */
+/**
+ * The checker of a sample: a model from the other provider, so no model checks its own provider's teaching, and the
+ * two checkers are at the same list price ($2 / $10 per million tokens), so neither side is checked harder.
+ */
 export function verifierFor(model: string, override?: string) {
   if (override) return override
-  return model.startsWith('claude-') ? 'gpt-6.2-sol' : 'claude-opus-5-5'
+  return model.startsWith('claude-') ? 'gpt-6.2-sol' : 'claude-sonnet-5-5'
 }
 
 export function sampleText(sample: Sample, material: Material) {

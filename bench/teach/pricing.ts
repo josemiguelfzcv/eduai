@@ -2,9 +2,11 @@
 // without one cannot be called. Costs are computed from the provider's own raw usage block, never from estimates,
 // and anything the code can't account for with certainty stops the run (fail closed) instead of being guessed low.
 //
-// Verified 2026-11-24 against the providers' pricing pages:
+// Verified 2026-11-25 against the providers' pricing and model pages:
 //   Anthropic  https://platform.claude.com/docs/en/about-claude/pricing
+//              https://platform.claude.com/docs/en/models/haiku-5-5/overview
 //   OpenAI     https://developers.openai.com/api/docs/pricing (gpt-6.2-sol, Standard tier)
+//              https://developers.openai.com/api/docs/models/gpt-6.1-terra, .../gpt-6-luna (Standard tier)
 // Re-verify before every paid run: run() refuses prices older than PRICING.maxAgeDays.
 
 export type Provider = 'anthropic' | 'openai'
@@ -33,14 +35,15 @@ export type ModelPrice = {
   /**
    * The model thinks before it answers by default, or always: its thinking tokens are billed as output and count
    * toward the output limit. (Sonnet 4.6 runs without thinking unless asked; Sonnet 5.5 thinks by default and can
-   * only be lowered to between-tools thinking; Opus 5.5 always thinks; GPT-6.2 Sol always reasons.)
+   * only be lowered to between-tools thinking; Opus 5.5 always thinks; Haiku 5.5 thinks by default; the GPT-6 models
+   * reason by default, at medium effort.)
    */
   reasoning: boolean
   status: string
 }
 
 export const PRICING = {
-  verifiedOn: '2026-11-24',
+  verifiedOn: '2026-11-25',
   maxAgeDays: 14,
   sources: {
     anthropic: 'https://platform.claude.com/docs/en/about-claude/pricing',
@@ -55,7 +58,7 @@ export const MODELS: Record<string, ModelPrice> = {
     usdPerMTok: { input: 3, output: 15, cacheRead: 0.3, cacheWrite5m: 3.75, cacheWrite1h: 6 },
     tokenizer: 'claude-legacy',
     reasoning: false,
-    status: 'Active (legacy). Retirement not sooner than Feb 17, 2027. The model Lyceo uses today.',
+    status: 'Active (legacy). Retirement not sooner than Feb 17, 2027. The model Lyceo uses in production today.',
   },
   'claude-sonnet-5-5': {
     provider: 'anthropic',
@@ -73,6 +76,16 @@ export const MODELS: Record<string, ModelPrice> = {
     reasoning: true,
     status: 'Active (latest), released Sep 22, 2026; retirement not sooner than Sep 22, 2027. Adaptive thinking is always on (default effort medium); thinking tokens are billed as output and count toward max_tokens. Rejects forced tool use.',
   },
+  'claude-haiku-5-5': {
+    provider: 'anthropic',
+    name: 'Claude Haiku 5.5',
+    usdPerMTok: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.2 },
+    // Priced by prompt length: a prompt over 100,000 tokens (cache reads and writes included) pays these for the whole request.
+    longContext: { aboveInputTokens: 100_000, usdPerMTok: { input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite5m: 0.625, cacheWrite1h: 1 } },
+    tokenizer: 'claude-2026',
+    reasoning: true,
+    status: 'Active (latest), released Oct 7, 2026; retirement not sooner than Oct 7, 2027. Adaptive thinking is on by default (default effort medium); thinking tokens are billed as output and count toward max_tokens. Rejects temperature, top_p and top_k.',
+  },
   'gpt-6.2-sol': {
     provider: 'openai',
     name: 'GPT-6.2 Sol',
@@ -85,10 +98,37 @@ export const MODELS: Record<string, ModelPrice> = {
     reasoning: true,
     status: 'Active, released Nov 17, 2026. Always reasons; reasoning tokens are billed as output.',
   },
+  'gpt-6.1-terra': {
+    provider: 'openai',
+    name: 'GPT-6.1 Terra',
+    usdPerMTok: { input: 1, output: 5, cacheRead: 0.05, cacheWrite30m: 1.25, cacheWrite12h: 2.5 },
+    // Above 272K input tokens: 2x input and cache rates, 1.5x output, for the whole request.
+    longContext: { aboveInputTokens: 272_000, usdPerMTok: { input: 2, output: 7.5, cacheRead: 0.1, cacheWrite30m: 2.5, cacheWrite12h: 5 } },
+    tokenizer: 'openai',
+    reasoning: true,
+    status: 'Active; default snapshot gpt-6.1-terra. reasoning.effort none to max, default medium; reasoning tokens are billed as output.',
+  },
+  'gpt-6-luna': {
+    provider: 'openai',
+    name: 'GPT-6 Luna',
+    // The page lists one cache-write price, the 30-minute one (1.25x input); the 12-hour one follows Sol and Terra
+    // (2.5x). This harness can only cause 30-minute writes.
+    usdPerMTok: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite30m: 0.125, cacheWrite12h: 0.25 },
+    longContext: { aboveInputTokens: 272_000, usdPerMTok: { input: 0.2, output: 0.75, cacheRead: 0.02, cacheWrite30m: 0.25, cacheWrite12h: 0.5 } },
+    tokenizer: 'openai',
+    reasoning: true,
+    status: 'Active; default snapshot gpt-6-luna. reasoning.effort none to max, default medium; reasoning tokens are billed as output.',
+  },
 }
 
-/** The candidates the user named, in the order they are compared. */
-export const CANDIDATES = ['claude-sonnet-4-6', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6.2-sol'] as const
+/** Lyceo's production model: measured once, with today's teaching architecture (A), as the baseline. */
+export const PRODUCTION_MODEL = 'claude-sonnet-4-6'
+/** The model held fixed while the teaching architecture varies (phase "conditions"). */
+export const FIXED_MODEL = 'claude-sonnet-5-5'
+/** The models compared with the best architecture (phase "models"), in the order they are made. */
+export const COMPARED = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'] as const
+/** Every model the benchmark may call: what the free model check and the smoke test cover by default. */
+export const CANDIDATES = [PRODUCTION_MODEL, ...COMPARED] as const
 
 // Characters per token and tokens per page image, for budgets only (real costs always come from usage). "worst" is
 // the low end of characters per token (math-heavy text), so a reservation is an upper bound. Claude 4.7 and later

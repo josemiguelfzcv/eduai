@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { MODELS, type Provider } from './pricing'
 
 // The spending ledger. Before a call is sent its worst-case cost is reserved, and the reservation is written to the
 // file first; a call that could pass the limits is refused. After the call the reservation is settled with the real
@@ -9,9 +10,10 @@ import { dirname, join } from 'node:path'
 // make it count more, never less. A lock keeps two paid runs from spending against it at once, and a ledger that
 // can't be read in full stops everything (fail closed) instead of being counted as less.
 //
-// Two limits apply: the cap of the whole experiment (all runs in this ledger) and, optionally, the cap of one run.
-// A safety margin under the experiment's cap is never reserved, so a single call whose cost exceeded its estimate
-// can't take the total past the cap.
+// Three kinds of limit apply: the cap of the whole experiment (all runs in this ledger), optionally a cap per provider
+// (its own spend limit less a reserve, so a provider never cuts a sample off midway), and optionally the cap of one
+// run. A safety margin under the experiment's cap is never reserved, so a single call whose cost exceeded its
+// estimate can't take the total past the cap.
 //
 // The ledger records what was spent, never what is left, and the limits are given when it is opened: raising or
 // lowering the cap changes what may still be spent, never what was. Nor can the count be reset by deleting the file or
@@ -51,7 +53,16 @@ export type LedgerLimits = {
   marginUsd?: number
   /** The most this run may spend. */
   runCapUsd?: number
+  /**
+   * The most each provider may be charged in this ledger, across runs: its spend limit for the benchmark's keys, less
+   * a reserve. A call to a model without a price row counts only against the other limits.
+   */
+  providerCapsUsd?: Partial<Record<Provider, number>>
 }
+
+/** The provider a ledger entry's model belongs to, from its price row. */
+export const providerOf = (model: string): Provider | undefined => MODELS[model]?.provider
+const PROVIDER_NAMES: Record<Provider, string> = { anthropic: 'Anthropic', openai: 'OpenAI' }
 
 function parseEntries(file: string): LedgerEntry[] {
   const lines = readFileSync(file, 'utf8').split('\n')
@@ -91,6 +102,7 @@ export class Ledger {
   readonly capUsd: number
   readonly marginUsd: number
   readonly runCapUsd: number
+  readonly providerCapsUsd: Partial<Record<Provider, number>>
 
   constructor(
     readonly file: string,
@@ -102,8 +114,11 @@ export class Ledger {
     this.capUsd = limits.capUsd
     this.marginUsd = limits.marginUsd ?? 0
     this.runCapUsd = limits.runCapUsd ?? Infinity
+    this.providerCapsUsd = { ...limits.providerCapsUsd }
     if (!(this.marginUsd >= 0 && this.marginUsd < this.capUsd)) throw new Error('The safety margin must be under the cap')
     if (!(this.runCapUsd > 0)) throw new Error('A run budget must be a positive number of US dollars')
+    for (const [p, cap] of Object.entries(this.providerCapsUsd))
+      if (!(cap! > 0)) throw new Error(`The ${p} limit must be a positive number of US dollars`)
     mkdirSync(dirname(file), { recursive: true })
     if (opts.lock) this.acquireLock()
     try {
@@ -176,9 +191,24 @@ export class Ledger {
   get allEntries(): readonly LedgerEntry[] {
     return this.entries
   }
-  /** What can still be reserved, under both limits. */
+  /** What can still be reserved, under the experiment's cap and the run's. */
   get availableUsd() {
     return Math.min(this.capUsd - this.marginUsd - this.spentUsd - this.reservedUsd, this.runCapUsd - this.runSpentUsd - this.reservedUsd)
+  }
+
+  /** Charged to one provider in this ledger so far, across runs (unsettled reservations of other runs at their worst case). */
+  providerSpentUsd(provider: Provider) {
+    return this.charges(this.entries)
+      .filter((c) => providerOf(c.entry.model) === provider)
+      .reduce((s, c) => s + c.usd, 0)
+  }
+
+  /** What can still be reserved for calls to this provider, under every limit. */
+  availableFor(provider: Provider | undefined) {
+    const cap = provider === undefined ? undefined : this.providerCapsUsd[provider]
+    if (cap === undefined) return this.availableUsd
+    const reserved = [...this.open.values()].filter((r) => providerOf(r.model) === provider).reduce((s, r) => s + r.worstUsd, 0)
+    return Math.min(this.availableUsd, cap - this.providerSpentUsd(provider!) - reserved)
   }
 
   /** Whether `usd` more could be reserved now (to decide, before starting a sample, that it can be finished). */
@@ -186,13 +216,34 @@ export class Ledger {
     return usd <= this.availableUsd + 1e-9
   }
 
+  /** Whether these amounts, by provider, could all be reserved now: in total, and each under its provider's limit. */
+  canAffordSplit(parts: Partial<Record<Provider, number>>) {
+    return this.shortfall(parts) === null
+  }
+
+  /** Why these amounts couldn't all be reserved now, or null if they could. */
+  shortfall(parts: Partial<Record<Provider, number>>) {
+    const total = Object.values(parts).reduce((s, v) => s + (v ?? 0), 0)
+    if (!this.canAfford(total)) return `USD ${total.toFixed(2)} didn't fit in the USD ${Math.max(0, this.availableUsd).toFixed(2)} left`
+    for (const [p, usd] of Object.entries(parts) as [Provider, number][]) {
+      const left = this.availableFor(p)
+      if (usd > left + 1e-9)
+        return `its USD ${usd.toFixed(2)} for ${PROVIDER_NAMES[p] ?? p} didn't fit in the USD ${Math.max(0, left).toFixed(2)} left under that provider's limit`
+    }
+    return null
+  }
+
   reserve(r: Omit<Reservation, 'open' | 'rid'>): Reservation {
     if (!(r.worstUsd >= 0) || !Number.isFinite(r.worstUsd)) throw new Error(`Bad worst-case cost for ${r.callId}`)
     const rid = `${this.run}#${++this.seq}`
-    if (!this.canAfford(r.worstUsd)) {
+    const provider = providerOf(r.model)
+    if (!(r.worstUsd <= this.availableFor(provider) + 1e-9)) {
       this.append({ ...r, rid, status: 'refused', costUsd: 0, chargedUsd: 0, note: 'over the budget' })
+      const capped = provider !== undefined && this.providerCapsUsd[provider] !== undefined && this.availableFor(provider) < this.availableUsd
       throw new BudgetExceededError(
-        `Stopping before ${r.callId}: its worst case (USD ${r.worstUsd.toFixed(4)}) doesn't fit in what remains (USD ${Math.max(0, this.availableUsd).toFixed(4)} of the USD ${this.capUsd.toFixed(2)} cap, keeping USD ${this.marginUsd.toFixed(2)} in reserve).`,
+        capped
+          ? `Stopping before ${r.callId}: its worst case (USD ${r.worstUsd.toFixed(4)}) doesn't fit in what remains for ${PROVIDER_NAMES[provider!]} (USD ${Math.max(0, this.availableFor(provider)).toFixed(4)} of its USD ${this.providerCapsUsd[provider!]!.toFixed(2)} share).`
+          : `Stopping before ${r.callId}: its worst case (USD ${r.worstUsd.toFixed(4)}) doesn't fit in what remains (USD ${Math.max(0, this.availableUsd).toFixed(4)} of the USD ${this.capUsd.toFixed(2)} cap, keeping USD ${this.marginUsd.toFixed(2)} in reserve).`,
       )
     }
     // Written before the call is sent, so a crash mid-call leaves it charged at its worst case.

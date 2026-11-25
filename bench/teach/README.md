@@ -1,25 +1,29 @@
 # Teaching benchmark
 
-Compares ways of teaching a lecture by what a student would understand, not by how much is written. It builds the
-requests from the app's own prompt builders (`app/lib/server/prompts.ts`), so condition A is exactly what Lyceo
-sends today.
+Compares ways of teaching a lecture by what a student would understand, not by how much is written, and weighs that
+against what each way costs and how long it takes. It builds the requests from the app's own prompt builders
+(`app/lib/server/prompts.ts`), so condition A is exactly what Lyceo sends today; on Sonnet 4.6, Lyceo's production
+model, it is Lyceo as it runs in production.
 
 ## The conditions
 
 | | What it is |
 | --- | --- |
-| A | Lyceo today: the written lesson (plan, then sections) and the explanation after a wrong answer, with the app's prompts and limits. |
+| A | The current teaching architecture: the written lesson (plan, then sections) and the explanation after a wrong answer, with the app's prompts and limits. On Sonnet 4.6 it is Lyceo in production; on any other model, today's architecture on that model. |
 | B | A with only the length limits removed: no word caps on sections and explanations, output limits raised (sections 5,000 → 8,000 tokens, explanations 600 → 2,000). Every other rule is kept. B is built by exact replacements of the app's wording and refuses to run if that wording changes. |
 | C | Structured deep teaching: a plan with concepts, prerequisites, notation and common mistakes. Each section sees that plan, a digest of what earlier sections taught, the whole previous section and the student's recorded mistakes. Explanations diagnose the mistake, build on the lesson section and work an example. |
 | D | C, with every page whose meaning the text layer loses (equations, tables, figures, scans) transcribed from its image. Transcriptions are cached and reused. |
 
 ## Three phases, one change at a time
 
-1. **`conditions`**: A, B, C and D with the model fixed (Sonnet 4.6, today's model).
-2. **`models`**: the best condition from phase 1 with each candidate: Sonnet 4.6, Sonnet 5.5, Opus 5.5, GPT-6.2 Sol.
-   Use `--reuse <phase-1 run>` so the Sonnet 4.6 sample isn't generated (and paid) twice. D's page transcriptions
-   stay on the phase-1 model, so only the teaching model changes. `--baseline A` also runs today's Lyceo on every
-   model, after the main condition, to see whether the better teaching holds on each of them.
+1. **`conditions`**: A, B, C and D with the model fixed on Claude Sonnet 5.5, plus Lyceo in production (A on Sonnet
+   4.6) as the baseline. A on Sonnet 5.5 differs from production only in the model; B, C and D differ from A only in
+   the teaching. `--production none` leaves the baseline out.
+2. **`models`**: the best condition from phase 1 with each candidate: Claude Sonnet 5.5, Opus 5.5 and Haiku 5.5;
+   GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna. Use `--reuse <phase-1 run>` so the Sonnet 5.5 sample isn't generated
+   (and paid) twice. D's page transcriptions stay on Sonnet 4.6, a fixed reading step every model shares, so only the
+   teaching model changes. `--baseline A` also runs today's architecture on every model; to see it on a few (the
+   inexpensive ones, say), run phase `models` with `--condition A --models ...` instead.
 3. **`repeat`**: more samples of the strongest configurations, to see how consistent they are:
    `--pairs C:claude-opus-5-5,C:gpt-6.2-sol --reuse <run> --reuse <run>`. New samples are numbered after the ones the
    reused runs hold, and the earlier samples are shown again beside them, so all of them are rated in one sitting.
@@ -28,7 +32,14 @@ sends today.
    the last of the budget, at the risk that a sample which costs far more than expected meets the budget partway and is
    lost (the cap still holds: every call reserves its own worst case).
 
-The runner refuses a phase that varies the condition and the model at once.
+The runner refuses a phase that varies the condition and the model at once (the production baseline is the one
+reference sample it adds, and it differs from A on the fixed model only in the model).
+
+Every thinking model runs at its provider's documented default effort (`EFFORT` in `models.ts`: Sonnet 5.5 high; Opus
+5.5 and Haiku 5.5 medium; the three GPT-6 models medium), gets the same extra output room for its thinking, and has
+its thinking counted in its cost; no model is tuned up or down for the comparison. Each sample is checked by a model
+from the other provider at the same list price: GPT-6.2 Sol checks Claude samples, Claude Sonnet 5.5 checks GPT
+samples.
 
 ## Reusing samples
 
@@ -98,11 +109,17 @@ One folder per lecture in `bench/private/materials/<id>/`: the PDF and a `materi
 
 ## Budget
 
-The whole experiment may spend at most **USD 25**, across every paid run, as counted in
+The whole experiment may spend at most **USD 25**, across every paid run and every phase, as counted in
 `bench/private/ledger.jsonl`. That ceiling is a constant in `cli.ts` (`EXPERIMENT_CEILING_USD`); no command-line flag
 can raise it, and a larger budget needs a new approval and a change there (it was approved at USD 20 on 2026-11-24 and
 raised to USD 25 on 2026-11-25). USD 0.50 of it is never reserved, so USD 24.50 can be spent, and one call that cost
 more than its estimate still can't take the count past USD 25. `--run-budget` gives a single run a smaller share.
+
+Each provider also has its own limit, matching the spend limits on the benchmark's keys: **USD 18** for Anthropic and
+**USD 7** for OpenAI (`PROVIDER_LIMITS_USD` in `cli.ts`; change them only together with the consoles). The harness
+keeps its count for each provider USD 0.25 under that limit (USD 17.75 and USD 6.75, together the usable USD 24.50),
+and starts a sample only if its own calls fit under its model's provider's share and its check under the checker's, so
+a provider's limit never stops a sample halfway. `plan` shows the expected cost by provider beside what is left of each.
 
 Changing the ceiling never resets the count. The ledger records what each call cost, never what is left, and the
 ceiling is applied when the ledger is read, so everything counted under USD 20 still counts under USD 25 (interrupted
@@ -139,9 +156,9 @@ npm run bench:teach -- plan --phase models --condition C --reuse bench/private/r
 npm run bench:teach -- dry                      # all three phases with fake providers; no real API is called
 npm run bench:teach -- dry --materials bench/private/materials   # the same on the real lectures (output in bench/private/dry)
 npm run bench:teach -- check-models             # free availability check (needs the keys)
-npm run bench:teach -- smoke --confirm-paid     # two tiny calls per model, a few cents at most
-npm run bench:teach -- run --phase conditions --run-budget 10 --confirm-paid
-npm run bench:teach -- run --phase models --condition D --reuse bench/private/runs/<phase-1 run> --run-budget 15 --confirm-paid
+npm run bench:teach -- smoke --confirm-paid     # two tiny calls to each of the seven models, a few cents at most
+npm run bench:teach -- run --phase conditions --run-budget 12 --confirm-paid
+npm run bench:teach -- run --phase models --condition D --reuse bench/private/runs/<phase-1 run> --run-budget 14 --confirm-paid
 npm run bench:teach -- run --phase repeat --pairs D:claude-opus-5-5,D:gpt-6.2-sol --reuse <phase-1 run> --reuse <phase-2 run> --confirm-paid
 npm run bench:teach -- ledger                   # counted so far, by provider, run, model and step
 npm run bench:teach -- score --run bench/private/runs/<run> --by condition   # or model, or config
@@ -173,16 +190,17 @@ ledger, a ledger that counts at least what earlier paid runs recorded, and an ex
 
 ## Models that think
 
-Three candidates think before they answer, and their thinking counts toward the output limit and is billed as output:
-Claude Opus 5.5 always thinks (adaptive thinking can't be turned off), Claude Sonnet 5.5 thinks by default (its lowest
-setting only drops up-front thinking), and GPT-6.2 Sol always reasons. With a condition's limit they could run out of
-room where Sonnet 4.6, which runs without thinking as Lyceo does today, wouldn't. So they are sent with twice the
-condition's limit plus 4,000 tokens, and their worst case covers all of it. If a visible answer is ever longer than the
-condition allows, the report lists it.
+Every candidate but Sonnet 4.6 thinks before it answers, and its thinking counts toward the output limit and is billed
+as output: Claude Opus 5.5 always thinks (adaptive thinking can't be turned off); Claude Sonnet 5.5 and Haiku 5.5 think
+by default; GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna reason at medium effort by default. With a condition's limit they
+could run out of room where Sonnet 4.6, which runs without thinking as Lyceo does today, wouldn't. So they are sent
+with twice the condition's limit plus 4,000 tokens, and their worst case covers all of it. If a visible answer is ever
+longer than the condition allows, the report lists it. A lower price per token doesn't make a lesson cheaper by itself:
+the thinking is paid as output, and the Claude 5.5 models' tokenizer counts about 30% more tokens for the same text.
 
-Their effort is set explicitly, at each provider's documented default (`EFFORT` in `models.ts`: Opus 5.5 medium, Sonnet
-5.5 high, GPT-6.2 Sol medium), so it is part of every sample's fingerprint and can't drift. Structured answers use the
-API's native JSON output, never forced tool use, which the 5.5 models reject.
+Their effort is set explicitly, at each provider's documented default (`EFFORT` in `models.ts`), so it is part of every
+sample's fingerprint and can't drift. Structured answers use the API's native JSON output, never forced tool use, which
+Sonnet and Opus 5.5 reject; the 5.5 models are sent no temperature, which they reject too.
 
 If Lyceo moves to one of these models, its own output limits need the same room: a 600-token explanation limit that
 includes thinking would cut many answers short.
@@ -198,12 +216,16 @@ reason is "stop".
 
 Each run writes `review/index.html` (open it in a browser), one page per sample rendered like the app renders a
 lesson, a page of automatic checks per sample (read after rating), and `review/ratings.csv`. Score each criterion 1
-to 5; the headline is the mean of Correct, Builds understanding and Transfer. Word counts are reported beside the
-scores so a longer sample that isn't better shows as such. `score --by config` also reports the spread between
-repetitions of the same configuration on the same material. `report.md` has tokens and cost per sample and per step;
-it names conditions and models, so read it after rating.
+to 5; the headline is the mean of the four primary criteria: Correct (mathematical accuracy), Builds understanding,
+Error correction and Transfer. Word counts are reported beside the scores so a longer sample that isn't better shows
+as such, and so are each configuration's cost per sample and per explanation and its median section and explanation
+times (whole answers, from the run that made each sample), so a cheaper or faster one that is as good shows too. The
+explanation after a wrong answer is the benchmark's closest stand-in for a short interactive answer like Ask Lyceo's.
+`score --by config` also reports the spread between repetitions of the same configuration on the same material.
+`report.md` has tokens, cost and time per sample and per step; it names conditions and models, so read it after
+rating.
 
-The mathematical check is a model from the other provider (GPT-6.2 Sol checks Claude samples; Claude Opus 5.5 checks
-GPT samples) reading each sample against the lecture. Every sample of a lecture is checked against the same text:
+The mathematical check is a model from the other provider at the same list price (GPT-6.2 Sol checks Claude samples;
+Claude Sonnet 5.5 checks GPT samples) reading each sample against the lecture. Every sample of a lecture is checked against the same text:
 the multimodal reading when the run makes it or it is cached, otherwise the text layer. Its findings are flags for the
 reviewer, not verdicts.

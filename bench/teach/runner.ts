@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { PageText } from '../../app/lib/skill-map'
 import { sampleChecks, verdictSchema, verifierFor, verifierRequest, type SampleChecks, type Verdict } from './checks'
 import { CONDITIONS, type ConditionId } from './conditions'
-import { BudgetExceededError, Ledger, type LedgerLimits } from './ledger'
+import { assertLedgerCoversRuns, BudgetExceededError, Ledger, type LedgerLimits } from './ledger'
 import type { Material } from './materials'
 import { callModel, modelClients, StopRunError, type CallRecord, type ModelRequest } from './models'
 import { changedInputs, checkFingerprint, sampleInputs, type SampleInputs } from './fingerprint'
@@ -247,6 +247,14 @@ export async function runExperiment(o: RunOptions) {
   const ledger = new Ledger(o.ledgerFile, o.limits, runId, {
     lock: o.mode === 'paid',
   })
+  // A paid run needs the whole ledger: one that lost what earlier paid runs spent (deleted, an older copy, cut short) stops it.
+  if (o.mode === 'paid')
+    try {
+      assertLedgerCoversRuns(ledger, o.outDir)
+    } catch (err) {
+      ledger.release()
+      throw err
+    }
   const records: CallRecord[] = []
   const record = (r: CallRecord) => {
     records.push(r)
@@ -394,7 +402,7 @@ export async function runExperiment(o: RunOptions) {
       const pages = readingFor(material, cell.condition).pages
       const checker = checkerFor(o.verifier, cell.model)
       return o.admission === 'likely'
-        ? LIKELY_FACTOR * sampleExpected({ material, pages, cell, verifier: checker }).totalUsd
+        ? LIKELY_FACTOR * sampleExpected({ material, pages, sourcePages: sourceOf(material), cell, verifier: checker }).totalUsd
         : sampleCeiling({ material, pages, cell, verifier: checker }).totalUsd(EXPECTED_SECTIONS)
     }
     for (const batch of batchesOf(o)) {
@@ -431,6 +439,7 @@ export async function runExperiment(o: RunOptions) {
         const expected = sampleExpected({
           material,
           pages: reading.pages,
+          sourcePages: sourceOf(material),
           cell,
           verifier: checker,
         })

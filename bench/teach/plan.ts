@@ -30,6 +30,8 @@ const OUTPUT: Record<'outline' | 'section' | 'explanation', Record<ConditionId, 
   explanation: { A: 200, B: 600, C: 900, D: 900 },
 }
 const TRANSCRIPTION_OUTPUT = 700
+/** Characters a page's transcription usually has: its usual output, at 3.6 characters a token. */
+const TRANSCRIPTION_CHARS = Math.round(TRANSCRIPTION_OUTPUT * 3.6)
 const VERIFY_OUTPUT = 2500
 const VERIFY_LIMIT = 12_000
 /** Reasoning a reasoning model adds on top of its visible answer, at medium effort (an assumption to check). */
@@ -61,6 +63,18 @@ function syntheticPlan(material: Material, sections: number, lastTakesAll: boole
     notation: Array.from({ length: 20 }, (_, i) => ({ symbol: `$x_{${i}}$`, meaning: 'a symbol the lecture uses' })),
     sectionConcepts: Object.fromEntries(outline.map((s) => [s.id, [s.title]])),
   }
+}
+
+/**
+ * The pages D reads, for an estimate: its real reading when every page it transcribes is cached, otherwise each page it
+ * would transcribe at a transcription's usual length. On slides a transcription is far longer than the text layer, so
+ * D's prompts, and every check that reads D's pages, are priced from this reading, not from the text layer.
+ */
+export async function plannedReading(material: Material, maxTranscribedPages: number, cached?: PageText[] | null): Promise<PageText[]> {
+  if (cached) return cached
+  const risky = (await pageRisks(material.pdf, material.pages)).filter((r) => r.reasons.length).slice(0, maxTranscribedPages)
+  const transcribed = new Set(risky.map((r) => r.n))
+  return material.pages.map((p) => (transcribed.has(p.n) ? { n: p.n, text: `(Transcribed from the page image.)\n${standIn(TRANSCRIPTION_CHARS)}` } : p))
 }
 
 /** What a request sends: its instructions, its prompt and, for a structured answer, its JSON schema. */
@@ -131,35 +145,41 @@ export async function estimateRun(o: {
   maxTranscribedPages: number
   reuse?: (material: string, cell: Cell) => 'reuse' | 'recheck' | undefined
   cached?: (material: Material, page: number) => boolean
+  /** D's real reading of a material, when every page it transcribes is cached; null otherwise. */
+  reading?: (material: Material) => Promise<PageText[] | null>
 }) {
   const lines: EstimateLine[] = []
   let ceilingUsd = 0
   /** The most any one sample needs left in the budget to be started (its ceiling with a usual plan). */
   let largestStartUsd = 0
   let largestLikelyStartUsd = 0
+  const multimodal = o.cells.some((c) => CONDITIONS[c.condition].multimodal)
   for (const material of o.materials) {
     const id = material.manifest.id
     const cells = o.cells.filter((c) => !o.reuse?.(id, c))
     const rechecks = o.cells.filter((c) => o.reuse?.(id, c) === 'recheck')
-    if (o.cells.some((c) => CONDITIONS[c.condition].multimodal)) {
-      const risks = await pageRisks(material.pdf, material.pages)
-      const toRead = risks
-        .filter((r) => r.reasons.length)
-        .slice(0, o.maxTranscribedPages)
-        .filter((r) => !o.cached?.(material, r.n))
-      if (toRead.length) {
-        const line = priceLine('transcribe', 'D (once per material)', o.transcribeModel, toRead.map(() => ({ chars: 7000, images: 1, max: 3000, out: TRANSCRIPTION_OUTPUT })))
-        lines.push(line)
-        ceilingUsd += line.ceilingUsd
-      }
+    const risks = await pageRisks(material.pdf, material.pages)
+    const toRead = risks
+      .filter((r) => r.reasons.length)
+      .slice(0, o.maxTranscribedPages)
+      .filter((r) => !o.cached?.(material, r.n))
+    if (multimodal && toRead.length) {
+      const line = priceLine('transcribe', 'D (once per material)', o.transcribeModel, toRead.map(() => ({ chars: 7000, images: 1, max: 3000, out: TRANSCRIPTION_OUTPUT })))
+      lines.push(line)
+      ceilingUsd += line.ceilingUsd
     }
+    // As in a run: D's reading exists when the run makes it or every page of it is cached, and then every check of
+    // the material reads it, whatever the condition. D teaches from it; the other conditions from the text layer.
+    const reading = multimodal || !toRead.length ? await plannedReading(material, o.maxTranscribedPages, await o.reading?.(material)) : null
+    const source = reading ?? material.pages
+    const teach = (cell: Cell) => (CONDITIONS[cell.condition].multimodal ? source : material.pages)
     const plan = syntheticPlan(material, EXPECTED_SECTIONS, false)
     for (const cell of rechecks) {
       // A reused sample whose check changed is checked again: its expected lesson length, at the verifier's prices.
       const checker = o.verifier === 'none' ? null : verifierFor(cell.model, o.verifier === 'auto' ? undefined : o.verifier)
       if (!checker) continue
       const lessonChars = plan.outline.length * OUTPUT.section[cell.condition] * 3.6 + mistakeCases(material).length * OUTPUT.explanation[cell.condition] * 3.6
-      const sourceChars = Math.min(60_000, material.pages.reduce((n, p) => n + p.text.length + 20, 0))
+      const sourceChars = Math.min(60_000, source.reduce((n, p) => n + p.text.length + 20, 0))
       const line = priceLine('verify', `${cell.condition} (check again)`, checker, [{ chars: lessonChars + sourceChars + 1200 + VERDICT_SCHEMA_CHARS, images: 0, max: VERIFY_LIMIT, out: VERIFY_OUTPUT }])
       lines.push(line)
       ceilingUsd += line.ceilingUsd
@@ -167,11 +187,12 @@ export async function estimateRun(o: {
     for (const cell of cells) {
       const checker = o.verifier === 'none' ? null : verifierFor(cell.model, o.verifier === 'auto' ? undefined : o.verifier)
       const label = `${cell.condition}${cell.replicate > 1 ? ` (repeat ${cell.replicate})` : ''}`
-      lines.push(...sampleExpected({ material, pages: material.pages, cell, verifier: checker, label }).lines)
-      const bound = sampleCeiling({ material, pages: material.pages, cell, verifier: checker })
+      const expected = sampleExpected({ material, pages: teach(cell), sourcePages: source, cell, verifier: checker, label })
+      lines.push(...expected.lines)
+      const bound = sampleCeiling({ material, pages: teach(cell), cell, verifier: checker })
       ceilingUsd += bound.totalUsd(MAX_SECTIONS)
       largestStartUsd = Math.max(largestStartUsd, bound.totalUsd(EXPECTED_SECTIONS))
-      largestLikelyStartUsd = Math.max(largestLikelyStartUsd, LIKELY_FACTOR * sampleExpected({ material, pages: material.pages, cell, verifier: checker }).totalUsd)
+      largestLikelyStartUsd = Math.max(largestLikelyStartUsd, LIKELY_FACTOR * expected.totalUsd)
     }
   }
   const expected = lines.reduce((s, l) => s + l.expectedUsd, 0)
@@ -186,8 +207,11 @@ export async function estimateRun(o: {
  */
 export const LIKELY_FACTOR = 3
 
-/** What one sample is expected to cost (6 sections of the usual length), by step, and after its plan for n sections. */
-export function sampleExpected(o: { material: Material; pages: PageText[]; cell: Cell; verifier: string | null; label?: string }) {
+/**
+ * What one sample is expected to cost (6 sections of the usual length), by step, and after its plan for n sections.
+ * `pages` are the pages it is taught from; `sourcePages` those its check reads (D's reading, when the run has it).
+ */
+export function sampleExpected(o: { material: Material; pages: PageText[]; sourcePages?: PageText[]; cell: Cell; verifier: string | null; label?: string }) {
   const { material, cell } = o
   const label = o.label ?? cell.condition
   const cond = CONDITIONS[cell.condition]
@@ -211,7 +235,7 @@ export function sampleExpected(o: { material: Material; pages: PageText[]; cell:
   ]
   if (o.verifier) {
     const lessonChars = sections.length * OUTPUT.section[cell.condition] * 3.6 + explanations.length * OUTPUT.explanation[cell.condition] * 3.6
-    const sourceChars = Math.min(60_000, o.pages.reduce((n, p) => n + p.text.length + 20, 0))
+    const sourceChars = Math.min(60_000, (o.sourcePages ?? o.pages).reduce((n, p) => n + p.text.length + 20, 0))
     lines.push(priceLine('verify', label, o.verifier, [{ chars: lessonChars + sourceChars + 1200 + VERDICT_SCHEMA_CHARS, images: 0, max: VERIFY_LIMIT, out: VERIFY_OUTPUT }]))
   }
   const [outlineLine, sectionLine, explanationLine, verifyLine] = lines

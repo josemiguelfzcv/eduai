@@ -1,5 +1,5 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 // The spending ledger. Before a call is sent its worst-case cost is reserved, and the reservation is written to the
 // file first; a call that could pass the limits is refused. After the call the reservation is settled with the real
@@ -12,6 +12,11 @@ import { dirname } from 'node:path'
 // Two limits apply: the cap of the whole experiment (all runs in this ledger) and, optionally, the cap of one run.
 // A safety margin under the experiment's cap is never reserved, so a single call whose cost exceeded its estimate
 // can't take the total past the cap.
+//
+// The ledger records what was spent, never what is left, and the limits are given when it is opened: raising or
+// lowering the cap changes what may still be spent, never what was. Nor can the count be reset by deleting the file or
+// putting an older copy in its place: every paid run also records each call in its own folder, and a paid run refuses
+// to start while the ledger counts less than those records (see uncountedRuns).
 
 export type LedgerEntry = {
   at: string
@@ -226,6 +231,44 @@ export class Ledger {
     this.entries.push(entry)
     return entry
   }
+}
+
+/**
+ * Paid runs whose own records of their calls (calls.jsonl in each run's folder, written as the calls finish) add up to
+ * more than the ledger counts for them: the ledger was deleted, replaced by an older copy or cut short. Only folders of
+ * paid runs count (their names hold "-paid-"; the run's id is its folder's name).
+ */
+export function uncountedRuns(entries: readonly LedgerEntry[], runsDir: string): string[] {
+  if (!existsSync(runsDir)) return []
+  const counted = new Map<string, number>()
+  for (const c of effectiveCharges(entries)) counted.set(c.entry.run, (counted.get(c.entry.run) ?? 0) + c.usd)
+  const short: string[] = []
+  for (const dir of readdirSync(runsDir, { withFileTypes: true })) {
+    const file = join(runsDir, dir.name, 'calls.jsonl')
+    if (!dir.isDirectory() || !dir.name.includes('-paid-') || !existsSync(file)) continue
+    let recorded = 0
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (!line.trim()) continue
+      try {
+        const cost = (JSON.parse(line) as { costUsd?: unknown }).costUsd
+        if (typeof cost === 'number' && Number.isFinite(cost) && cost > 0) recorded += cost
+      } catch {
+        // A line a crash cut short: the ledger, written before each call is sent, covers that call.
+      }
+    }
+    const inLedger = counted.get(dir.name) ?? 0
+    if (recorded > inLedger + 1e-6) short.push(`${dir.name} (its calls cost USD ${recorded.toFixed(4)}; the ledger counts USD ${inLedger.toFixed(4)})`)
+  }
+  return short
+}
+
+/** Stops a paid run, before anything is sent, if the ledger counts less than earlier paid runs recorded. */
+export function assertLedgerCoversRuns(ledger: Pick<Ledger, 'allEntries' | 'file'>, runsDir: string) {
+  const short = uncountedRuns(ledger.allEntries, runsDir)
+  if (short.length)
+    throw new LedgerError(
+      `${ledger.allEntries.length ? `The ledger ${ledger.file} counts less than` : `The ledger ${ledger.file} is missing or empty, yet`} earlier paid runs recorded: ${short.join('; ')}. It was deleted, replaced by an older copy or cut short, and spending can't be reset that way: put the full ledger back (from a backup) before any paid run. Nothing was run.`,
+    )
 }
 
 /** Spending so far, for the "ledger" command: totals by run, model and step. */

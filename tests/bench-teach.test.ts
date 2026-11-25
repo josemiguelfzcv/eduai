@@ -13,7 +13,7 @@ import { MODELS } from '../bench/teach/pricing'
 import { formulaErrors, citedPages, sampleChecks, verifierFor } from '../bench/teach/checks'
 import { B_LIMITS, CONDITIONS, digestOf, replaceOnce, skillContext, type Plan } from '../bench/teach/conditions'
 import { fakeProviders } from '../bench/teach/fake'
-import { BudgetExceededError, Ledger, LedgerError, ledgerSummary } from '../bench/teach/ledger'
+import { assertLedgerCoversRuns, BudgetExceededError, Ledger, LedgerError, ledgerSummary, uncountedRuns } from '../bench/teach/ledger'
 import { lessonInput, mistakeCases, syntheticMaterial } from '../bench/teach/materials'
 import { callModel, modelClients, schemaChars, StopRunError, type CallRecord } from '../bench/teach/models'
 import { lyceoPages, pageRisks, renderPage, syntheticPdf } from '../bench/teach/pdf'
@@ -29,7 +29,7 @@ import {
   UnmeasuredUsageError,
   worstCaseUsd,
 } from '../bench/teach/pricing'
-import { estimateRun, EXPECTED_SECTIONS, LIKELY_FACTOR, MAX_SECTIONS, sampleCeiling, sampleExpected } from '../bench/teach/plan'
+import { estimateRun, EXPECTED_SECTIONS, LIKELY_FACTOR, MAX_SECTIONS, plannedReading, sampleCeiling, sampleExpected } from '../bench/teach/plan'
 import { CRITERIA, parseCsv, readKey, scoreRatings, type KeyEntry } from '../bench/teach/review'
 import { batchesOf, isReusable, previewReuse, runExperiment, validatePhase } from '../bench/teach/runner'
 
@@ -182,6 +182,48 @@ describe('the ledger', () => {
     assert.ok(!existsSync(`${file}.lock`), 'and it doesn’t keep the lock')
     writeFileSync(file, '{"at":"x","run":"r","rid":"r#1","callId":"a","status":"ok","worstUsd":1,"costUsd":null,"chargedUsd":-5}\n')
     assert.throws(() => new Ledger(file, { capUsd: 1 }, 'run-2'), LedgerError, 'a negative charge is not a charge')
+  })
+  test('a new ceiling keeps everything counted under the old one: it changes what may be spent, never what was', () => {
+    const file = join(tmp(), 'ledger.jsonl')
+    const under20 = new Ledger(file, { capUsd: 20, marginUsd: 0.5 }, 'run-1')
+    under20.settle(under20.reserve(call('a', 4)), { status: 'ok', costUsd: 3.2 })
+    under20.settle(under20.reserve(call('b', 0.4)), { status: 'unmeasured', costUsd: null })
+    under20.reserve(call('c', 0.3)) // the process dies here, mid-call
+    assert.throws(() => under20.reserve(call('d', 16)), BudgetExceededError, 'more than the old ceiling left')
+    const written = readFileSync(file, 'utf8')
+    const under25 = new Ledger(file, { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }, 'run-2')
+    assert.equal(readFileSync(file, 'utf8'), written, 'opening the ledger under another ceiling writes nothing')
+    assert.ok(near(under25.spentUsd, 3.9), 'the settled call, the unmeasured one and the interrupted one at their worst cases')
+    assert.equal(ledgerSummary(under25.allEntries).unsettled, 1)
+    assert.ok(near(under25.availableUsd, 25 - 0.5 - 3.9))
+    assert.throws(() => under25.reserve(call('e', 20.61)), BudgetExceededError, 'the new ceiling holds for the whole count')
+    under25.settle(under25.reserve(call('f', 20.6)), { status: 'ok', costUsd: 20.6 })
+    assert.ok(near(under25.spentUsd, 24.5) && under25.availableUsd < 1e-9, 'the reserve is never spent')
+    // A ceiling below what was spent leaves nothing to spend, and forgives nothing.
+    const lower = new Ledger(file, { capUsd: 20, marginUsd: 0.5 }, 'run-3')
+    assert.ok(near(lower.spentUsd, 24.5) && lower.availableUsd < 0)
+    assert.throws(() => lower.reserve(call('g', 0.0001)), BudgetExceededError)
+  })
+  test('the count can’t be reset by deleting the ledger or putting an older copy back', () => {
+    const dir = tmp()
+    const runs = join(dir, 'runs')
+    const paid = '2026-11-25T10-00-00-000Z-paid-conditions'
+    const dry = '2026-11-25T11-00-00-000Z-dry-conditions'
+    const record = (costUsd: number | null) => JSON.stringify({ callId: 'x', step: 'section', model: 'm', attempt: 1, status: 'ok', costUsd, worstUsd: 1, latencyMs: 1, notes: [] })
+    mkdirSync(join(runs, paid), { recursive: true })
+    mkdirSync(join(runs, dry))
+    writeFileSync(join(runs, paid, 'calls.jsonl'), `${record(1.2)}\n${record(0.3)}\n${record(null)}\n{"callId":"cut sh`)
+    writeFileSync(join(runs, dry, 'calls.jsonl'), `${record(9)}\n`)
+    assert.deepEqual(uncountedRuns([], runs), [`${paid} (its calls cost USD 1.5000; the ledger counts USD 0.0000)`], 'a dry run’s fake costs aren’t spending')
+    const file = join(dir, 'ledger.jsonl')
+    assert.throws(() => assertLedgerCoversRuns({ file, allEntries: [] }, runs), /is missing or empty, yet earlier paid runs recorded/)
+    const ledger = new Ledger(file, { capUsd: 25 }, paid)
+    ledger.settle(ledger.reserve(call('a', 1.2)), { status: 'ok', costUsd: 1.2 })
+    assert.throws(() => assertLedgerCoversRuns(ledger, runs), /counts less than earlier paid runs recorded/)
+    ledger.settle(ledger.reserve(call('b', 0.3)), { status: 'ok', costUsd: 0.3 })
+    ledger.settle(ledger.reserve(call('c', 1)), { status: 'unmeasured', costUsd: null })
+    assertLedgerCoversRuns(ledger, runs)
+    assert.deepEqual(uncountedRuns(ledger.allEntries, join(dir, 'no-runs-yet')), [])
   })
 })
 
@@ -653,11 +695,33 @@ describe('estimates', () => {
     assert.ok(fresh.lines.some((l) => l.step === 'transcribe'))
     assert.ok(!cached.lines.some((l) => l.step === 'transcribe'))
     assert.ok(cached.expectedUsd < fresh.expectedUsd)
-    const bound = sampleCeiling({ material, pages: material.pages, cell: base.cells[0], verifier: 'gpt-6.2-sol' })
+    const bound = sampleCeiling({ material, pages: await plannedReading(material, 40), cell: base.cells[0], verifier: 'gpt-6.2-sol' })
     assert.ok(Math.abs(cached.largestStartUsd - bound.totalUsd(EXPECTED_SECTIONS)) < 1e-9)
     assert.ok(Math.abs(cached.ceilingUsd - bound.totalUsd(MAX_SECTIONS)) < 1e-9)
     assert.ok(Math.abs(cached.suggestedRunBudgetUsd - (cached.expectedUsd + cached.largestStartUsd)) < 1e-9)
     assert.ok(cached.expectedUsd < cached.largestStartUsd, 'a ceiling is far above what a sample is expected to cost')
+  })
+  test('D is priced from its page transcriptions, and every check of a lecture reads them once they exist', async () => {
+    const material = await syntheticMaterial()
+    const cell = (condition: 'C' | 'D') => ({ condition, model: 'claude-opus-5-5', replicate: 1 })
+    const base = { transcribeModel: 'claude-sonnet-4-6', verifier: 'auto', materials: [material], maxTranscribedPages: 40 }
+    const transcribed = (await pageRisks(material.pdf, material.pages)).filter((r) => r.reasons.length).map((r) => r.n)
+    const reading = await plannedReading(material, 40)
+    assert.ok(transcribed.length > 0)
+    for (const n of transcribed) assert.ok(reading.find((p) => p.n === n)!.text.length > material.pages.find((p) => p.n === n)!.text.length + 2000)
+    const both = await estimateRun({ ...base, cells: [cell('C'), cell('D')], cached: () => true })
+    const of = (e: typeof both, step: string, condition: string) => e.lines.find((l) => l.step === step && l.condition === condition)!.expectedUsd
+    assert.ok(of(both, 'outline', 'D') > of(both, 'outline', 'C') && of(both, 'section', 'D') > of(both, 'section', 'C'), 'D sends the transcriptions')
+    assert.ok(Math.abs(of(both, 'verify', 'C') - of(both, 'verify', 'D')) < 1e-9, 'both checks read the same pages')
+    // Without D in the run, the checks read the text layer, or D's reading once all of it is cached.
+    const textOnly = await estimateRun({ ...base, cells: [cell('C')] })
+    const afterD = await estimateRun({ ...base, cells: [cell('C')], cached: () => true })
+    assert.ok(of(afterD, 'verify', 'C') > of(textOnly, 'verify', 'C'))
+    assert.ok(Math.abs(of(afterD, 'section', 'C') - of(textOnly, 'section', 'C')) < 1e-9, 'C still teaches from the text layer')
+    // A real cached reading is used as it is.
+    const long = material.pages.map((p) => ({ n: p.n, text: 'x'.repeat(20_000) }))
+    const real = await estimateRun({ ...base, cells: [cell('D')], cached: () => true, reading: async () => long })
+    assert.ok(of(real, 'outline', 'D') > of(both, 'outline', 'D'))
   })
 })
 
@@ -692,12 +756,47 @@ describe('scoring', () => {
 })
 
 describe('the paid command line', () => {
-  test('the experiment’s ceiling is USD 20, kept with a margin, and can’t be raised from the command line', () => {
-    assert.equal(EXPERIMENT_CEILING_USD, 20)
+  test('the experiment’s ceiling is USD 25, USD 24.50 of it usable, and can’t be raised from the command line', () => {
+    assert.equal(EXPERIMENT_CEILING_USD, 25)
     assert.equal(SAFETY_MARGIN_USD, 0.5)
-    for (const flag of ['budget', 'cap-usd', 'approved-above-20', 'ceiling'])
-      assert.throws(() => paidPreflight({ [flag]: '25', 'confirm-paid': true }), /fixed at USD 20.00/)
+    assert.equal(new Ledger(join(tmp(), 'ledger.jsonl'), { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }, 'view').availableUsd, 24.5)
+    for (const flag of ['budget', 'cap-usd', 'approved-above-25', 'ceiling'])
+      assert.throws(() => paidPreflight({ [flag]: '30', 'confirm-paid': true }), /fixed at USD 25.00/)
     assert.throws(() => paidPreflight({}), /--confirm-paid/)
+  })
+  test('a paid run counts what earlier runs spent under the old ceiling, and refuses a ledger that lost it', async () => {
+    const scratch = join(process.cwd(), 'bench', 'private', `.test-${process.pid}-${Date.now()}`)
+    mkdirSync(scratch, { recursive: true })
+    try {
+      const material = await syntheticMaterial()
+      const ledgerFile = join(scratch, 'ledger.jsonl')
+      const runs = join(scratch, 'runs')
+      const fake = fakeProviders()
+      const go = () =>
+        runExperiment({ mode: 'paid', phase: 'conditions', conditions: ['C'], models: ['claude-opus-5-5'], replicates: 1, materials: [material], outDir: runs, cacheDir: join(scratch, 'cache'), limits: { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }, keys: {}, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'auto', ledgerFile })
+      // An earlier paid run spent USD 19.40 under the USD 20 ceiling, and smoke tests USD 4 under USD 25: USD 1.10 is left.
+      const earlier = '2026-11-24T20-00-00-000Z-paid-conditions'
+      mkdirSync(join(runs, earlier), { recursive: true })
+      writeFileSync(join(runs, earlier, 'calls.jsonl'), `${JSON.stringify({ callId: 'x', step: 'section', model: 'claude-sonnet-4-6', attempt: 1, status: 'ok', costUsd: 19.4, worstUsd: 19.5, latencyMs: 1, notes: [] })}\n`)
+      const under20 = new Ledger(ledgerFile, { capUsd: 20, marginUsd: 0.5 }, earlier)
+      under20.settle(under20.reserve({ callId: 'x', attempt: 1, model: 'claude-sonnet-4-6', step: 'section', worstUsd: 19.5 }), { status: 'ok', costUsd: 19.4 })
+      const under25 = new Ledger(ledgerFile, { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }, 'smoke')
+      under25.settle(under25.reserve({ callId: 'y', attempt: 1, model: 'claude-sonnet-4-6', step: 'smoke', worstUsd: 4 }), { status: 'ok', costUsd: 4 })
+      const run = await go()
+      assert.equal(fake.calls.anthropic + fake.calls.openai, 0, 'no sample fits in USD 1.10, so nothing was sent')
+      assert.match(run.skipped.join(), /didn't fit in the USD 1\.10 left/)
+      assert.match(readFileSync(join(run.runDir, 'report.md'), 'utf8'), /all runs: USD 23\.4000 of the USD 25\.00 ceiling/)
+      // Without the ledger, or with an older copy of it, the count would start again lower: refused before any call.
+      const full = readFileSync(ledgerFile, 'utf8')
+      rmSync(ledgerFile)
+      await assert.rejects(go(), /is missing or empty, yet earlier paid runs recorded/)
+      writeFileSync(ledgerFile, full.split('\n').filter((line) => !line.includes(earlier)).join('\n'))
+      await assert.rejects(go(), /counts less than earlier paid runs recorded/)
+      assert.equal(fake.calls.anthropic + fake.calls.openai, 0)
+      assert.ok(!existsSync(`${ledgerFile}.lock`), 'and no lock was left behind')
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
   })
   test('a paid run needs a passing smoke test of every model it calls, from the last week', async () => {
     const dir = tmp()

@@ -98,11 +98,17 @@ One folder per lecture in `bench/private/materials/<id>/`: the PDF and a `materi
 
 ## Budget
 
-The whole experiment may spend at most **USD 20**, across every paid run, as counted in
+The whole experiment may spend at most **USD 25**, across every paid run, as counted in
 `bench/private/ledger.jsonl`. That ceiling is a constant in `cli.ts` (`EXPERIMENT_CEILING_USD`); no command-line flag
-can raise it, and a larger budget needs a new approval and a change there. USD 0.50 of it is never reserved, so one
-call that cost more than its estimate still can't take the count past USD 20. `--run-budget` gives a single run a
-smaller share.
+can raise it, and a larger budget needs a new approval and a change there (it was approved at USD 20 on 2026-11-24 and
+raised to USD 25 on 2026-11-25). USD 0.50 of it is never reserved, so USD 24.50 can be spent, and one call that cost
+more than its estimate still can't take the count past USD 25. `--run-budget` gives a single run a smaller share.
+
+Changing the ceiling never resets the count. The ledger records what each call cost, never what is left, and the
+ceiling is applied when the ledger is read, so everything counted under USD 20 still counts under USD 25 (interrupted
+and unmeasured calls at their worst case). Deleting the ledger or putting an older copy back doesn't reset it either:
+each paid run also records its calls in its own folder (`calls.jsonl`), and a paid run or smoke test refuses to start
+while the ledger counts less than those records. `plan` and `ledger` warn about it too.
 
 ### What the harness enforces, and what only the providers can
 
@@ -133,21 +139,25 @@ npm run bench:teach -- plan --phase models --condition C --reuse bench/private/r
 npm run bench:teach -- dry                      # all three phases with fake providers; no real API is called
 npm run bench:teach -- dry --materials bench/private/materials   # the same on the real lectures (output in bench/private/dry)
 npm run bench:teach -- check-models             # free availability check (needs the keys)
-npm run bench:teach -- smoke --confirm-paid     # two tiny calls per model, about a cent in all
-npm run bench:teach -- run --phase conditions --run-budget 9 --confirm-paid
-npm run bench:teach -- run --phase models --condition C --reuse bench/private/runs/<phase-1 run> --run-budget 10 --confirm-paid
-npm run bench:teach -- run --phase repeat --pairs C:claude-opus-5-5,C:gpt-6.2-sol --reuse <phase-1 run> --reuse <phase-2 run> --admission likely --confirm-paid
+npm run bench:teach -- smoke --confirm-paid     # two tiny calls per model, a few cents at most
+npm run bench:teach -- run --phase conditions --run-budget 10 --confirm-paid
+npm run bench:teach -- run --phase models --condition D --reuse bench/private/runs/<phase-1 run> --run-budget 15 --confirm-paid
+npm run bench:teach -- run --phase repeat --pairs D:claude-opus-5-5,D:gpt-6.2-sol --reuse <phase-1 run> --reuse <phase-2 run> --confirm-paid
 npm run bench:teach -- ledger                   # counted so far, by provider, run, model and step
 npm run bench:teach -- score --run bench/private/runs/<run> --by condition   # or model, or config
 ```
 
 The keys are read from `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in the shell that runs the command.
 
+`plan` prices D from its page transcriptions, which on slides are far longer than the text layer: the real ones once
+phase 1 has cached them, and before that about 2,500 characters for each page it would transcribe. Once D's reading
+exists, every sample's check reads it, whatever the condition, and is priced that way too.
+
 A paid run checks, before any call: `--confirm-paid`, not in CI, no flag trying to change the ceiling, prices verified
 within 14 days, private paths for everything it reads and writes, a passing smoke test of every model it will call
 (plain and structured answers) from the last 7 days, no earlier sample it would have to regenerate without
 `--regenerate-changed`, every model available to the keys (free metadata endpoints), no other paid run using the
-ledger, and an expected cost within what is available.
+ledger, a ledger that counts at least what earlier paid runs recorded, and an expected cost within what is available.
 
 ## How cost is counted (fail closed)
 
@@ -158,6 +168,7 @@ ledger, and an expected cost within what is available.
 - The SDK's own retries are off. Each retry is its own reserved and settled attempt. Error responses are counted at zero; an attempt with no response at all is counted at its worst case.
 - The run stops (after counting the worst case) on anything it can't price with certainty: another service tier, a different model in the response, fallback or advisor steps, server tools, unknown routing, or more output than allowed. It also stops if a real cost ever passes the worst case reserved for it.
 - A ledger that can't be read in full stops everything; only one paid run can use it at a time.
+- A ledger that counts less than the paid runs' own records of their calls (deleted, an older copy, cut short) stops every paid run and smoke test until it is put back.
 - A sample starts only if its ceiling with a usual plan (6 sections, everything at its limit, its check included) fits in what is left, and continues past its plan only if the rest still fits for the plan's real length. A run that reaches its budget leaves finished, checked samples, not half-written ones. (`--admission likely` trades that guarantee for using more of the budget; see the phases above.)
 
 ## Models that think

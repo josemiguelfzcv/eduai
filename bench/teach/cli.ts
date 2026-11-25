@@ -5,12 +5,12 @@ import { z } from 'zod'
 import { verifierFor, type SampleChecks } from './checks'
 import { CONDITION_IDS, type ConditionId } from './conditions'
 import { fakeProviders } from './fake'
-import { Ledger, ledgerSummary, LedgerError } from './ledger'
+import { assertLedgerCoversRuns, Ledger, ledgerSummary, LedgerError, uncountedRuns } from './ledger'
 import { loadMaterials, manifestSchema, syntheticMaterial, type Material } from './materials'
 import { privatePath } from './privacy'
 import { callModel, checkModels, modelClients, type CallRecord } from './models'
 import { lyceoPages, syntheticPdf } from './pdf'
-import { transcriptionCacheFile } from './pipeline'
+import { cachedReading, transcriptionCacheFile } from './pipeline'
 import { estimateRun, LIKELY_FACTOR, type Cell } from './plan'
 import { assertPricingFresh, CANDIDATES, MODELS, PRICING, priceOf } from './pricing'
 import { readKey, scoreRatings, type ScoreBy } from './review'
@@ -22,9 +22,9 @@ import { cellsOf, previewReuse, readRun, runExperiment, validatePhase, type Phas
 //   npm run bench:teach -- dry
 //   npm run bench:teach -- check-models
 //   npm run bench:teach -- smoke --confirm-paid
-//   npm run bench:teach -- run   --phase conditions --run-budget 7 --confirm-paid
-//   npm run bench:teach -- run   --phase models --condition C [--baseline A] --reuse RUN --run-budget 7 --confirm-paid
-//   npm run bench:teach -- run   --phase repeat --pairs C:claude-opus-5-5,C:gpt-6.2-sol --reuse RUN --reuse RUN2 --confirm-paid
+//   npm run bench:teach -- run   --phase conditions --run-budget 10 --confirm-paid
+//   npm run bench:teach -- run   --phase models --condition D [--baseline A] --reuse RUN --run-budget 15 --confirm-paid
+//   npm run bench:teach -- run   --phase repeat --pairs D:claude-opus-5-5,D:gpt-6.2-sol --reuse RUN --reuse RUN2 --confirm-paid
 //   npm run bench:teach -- ledger
 //   npm run bench:teach -- score --run DIR [--by condition|model|config]
 
@@ -34,15 +34,18 @@ if (!existsSync(join(ROOT, 'bench', 'teach', 'cli.ts'))) throw new Error('Run th
 const PRIVATE = join(ROOT, 'bench', 'private')
 const DEFAULT_MATERIALS = join(PRIVATE, 'materials')
 const PAID_LEDGER = join(PRIVATE, 'ledger.jsonl')
+const PAID_RUNS = join(PRIVATE, 'runs')
 const CACHE = join(PRIVATE, 'cache')
 
 /**
  * The approved ceiling for the whole experiment, across every paid run: a limit, not a target. It can't be raised from
- * the command line; a larger budget needs a new approval and a change here. The harness enforces it on its own count
+ * the command line; a larger budget needs a new approval and a change here (approved at USD 20 on 2026-11-24, raised
+ * to USD 25 on 2026-11-25). Changing it never resets what was spent: the ledger records spending, not what is left,
+ * so everything counted under an earlier ceiling still counts. The harness enforces it on its own count
  * (provider-reported usage at verified list prices); the providers' bills are the final word, and only their own
  * spend limits (a dedicated workspace and project) are enforced on their side.
  */
-export const EXPERIMENT_CEILING_USD = 20
+export const EXPERIMENT_CEILING_USD = 25
 /** Kept free under the ceiling, so one call whose real cost beat its estimate still can't take the total past it. */
 export const SAFETY_MARGIN_USD = 0.5
 /** How recent a passing smoke test of every needed model must be before a paid run. */
@@ -176,6 +179,8 @@ async function estimateWithReuse(o: ReturnType<typeof phaseOptions>, materials: 
     maxTranscribedPages: o.maxTranscribedPages,
     reuse: (m, c) => reuse.decisions.get(keyOf(m, c)),
     cached: (m, page) => assumeTranscribed || existsSync(transcriptionCacheFile(m, page, o.transcribeModel, CACHE)),
+    // D's real reading once every page is cached (after phase 1); before that, transcriptions at their usual length.
+    reading: async (m) => (await cachedReading(m, { model: o.transcribeModel, cacheDir: CACHE, maxPages: o.maxTranscribedPages }))?.pages ?? null,
   })
   return { cells, est, refused: reuse.refused, reused: [...reuse.decisions.keys()] }
 }
@@ -198,10 +203,14 @@ async function plan(a: Args) {
       : `A sample starts only if its own ceiling with a usual plan fits in what is left (the largest here: ${money(est.largestStartUsd)}), so a run budget of about ${money(est.suggestedRunBudgetUsd)} lets every sample start if costs are as expected. With --admission likely it would need ${money(est.largestLikelyStartUsd)}.`,
   )
   console.log(`Prices verified ${PRICING.verifiedOn}. Models needed: ${neededModels(cells, o).join(', ')}.`)
-  if (existsSync(PAID_LEDGER)) {
-    const l = paidLedgerView()
-    console.log(`Spent so far: ${money(l.spentUsd)} of ${money(EXPERIMENT_CEILING_USD)}; available now ${money(l.availableUsd)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).`)
-  } else console.log(`Nothing spent yet. Available: ${money(EXPERIMENT_CEILING_USD - SAFETY_MARGIN_USD)} of ${money(EXPERIMENT_CEILING_USD)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).`)
+  const view = existsSync(PAID_LEDGER) ? paidLedgerView() : null
+  const short = uncountedRuns(view?.allEntries ?? [], PAID_RUNS)
+  if (view) console.log(`Spent so far: ${money(view.spentUsd)} of ${money(EXPERIMENT_CEILING_USD)}; available now ${money(view.availableUsd)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).`)
+  else if (!short.length) console.log(`Nothing spent yet. Available: ${money(EXPERIMENT_CEILING_USD - SAFETY_MARGIN_USD)} of ${money(EXPERIMENT_CEILING_USD)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).`)
+  if (short.length)
+    console.log(
+      `Warning: ${view ? 'the ledger counts less than earlier paid runs recorded' : 'there is no ledger, yet earlier paid runs recorded spending'} (${short.join('; ')}). No paid run will start until the full ledger is put back.`,
+    )
 }
 
 
@@ -213,7 +222,7 @@ export function paidPreflight(a: Args) {
     throw new Error('Paid runs are refused in CI: this repository is public, and its workflow logs and artifacts are too.')
   assertPricingFresh()
   for (const [path, what] of [
-    [join(PRIVATE, 'runs'), 'Paid runs'],
+    [PAID_RUNS, 'Paid runs'],
     [CACHE, 'The transcription cache'],
     [PAID_LEDGER, 'The spending ledger'],
   ])
@@ -248,6 +257,8 @@ export async function smoke(
   const modelFor = modelClients({ ...keys, fetch: opts.fetch })
   const failures: string[] = []
   try {
+    // A real smoke test spends against the paid ledger, so it needs the whole ledger too.
+    if (!opts.fetch) assertLedgerCoversRuns(ledger, PAID_RUNS)
     for (const model of models) {
       // A reasoning model gets more room for its reasoning on top of this (see outputRoom).
       const room = 64
@@ -313,7 +324,7 @@ async function run(a: Args) {
     mode: 'paid',
     ...o,
     materials,
-    outDir: join(PRIVATE, 'runs'),
+    outDir: PAID_RUNS,
     ledgerFile: PAID_LEDGER,
     limits: { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD, runCapUsd: runCap },
     cacheDir: CACHE,
@@ -326,7 +337,7 @@ async function run(a: Args) {
 
 function finish(result: Awaited<ReturnType<typeof runExperiment>>) {
   console.log(
-    `\n${result.samples.length} samples (${result.samples.filter((s) => s.status === 'complete').length} complete${result.skipped.length ? `, ${result.skipped.length} not started for lack of budget` : ''}). Counted this run: USD ${result.ledger.runSpentUsd.toFixed(4)}; total USD ${result.ledger.spentUsd.toFixed(4)} of ${result.ledger.capUsd} (the harness's count from provider-reported usage, not an invoice).`,
+    `\n${result.samples.length} samples (${result.samples.filter((s) => s.status === 'complete').length} complete${result.skipped.length ? `, ${result.skipped.length} not started for lack of budget` : ''}). Counted this run: USD ${result.ledger.runSpentUsd.toFixed(4)}; total USD ${result.ledger.spentUsd.toFixed(4)} of ${money(result.ledger.capUsd)} (the harness's count from provider-reported usage, not an invoice).`,
   )
   if (result.stopped) console.log(`Stopped early: ${result.stopped}`)
   console.log(`Blind review: ${join(result.runDir, 'review', 'index.html')}`)
@@ -395,7 +406,14 @@ async function score(a: Args) {
 function ledger(a: Args) {
   // --file reads another ledger (a dry run's) the same way.
   const file = typeof one(a.file) === 'string' ? privatePath(str(a.file, ''), { what: 'The ledger to read', allowTemp: true }) : PAID_LEDGER
-  if (!existsSync(file)) return console.log(`No spending recorded yet. Ceiling ${money(EXPERIMENT_CEILING_USD)}.`)
+  if (!existsSync(file)) {
+    const short = file === PAID_LEDGER ? uncountedRuns([], PAID_RUNS) : []
+    return console.log(
+      short.length
+        ? `Warning: there is no ledger, yet earlier paid runs recorded spending (${short.join('; ')}). No paid run will start until the full ledger is put back.`
+        : `No spending recorded yet. Ceiling ${money(EXPERIMENT_CEILING_USD)}.`,
+    )
+  }
   const view = new Ledger(file, { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }, 'view')
   const s = ledgerSummary(view.allEntries)
   console.log(
@@ -414,6 +432,8 @@ function ledger(a: Args) {
     for (const [k, g] of rows) console.log(`  ${k.padEnd(48)} ${String(g.calls).padStart(4)} calls  ${money(g.usd)}`)
   }
   console.log('\nThese are the harness’s own figures from the usage the providers reported, at the prices in bench/teach/pricing.ts. Each provider’s bill is the final word.')
+  const short = file === PAID_LEDGER ? uncountedRuns(view.allEntries, PAID_RUNS) : []
+  if (short.length) console.log(`\nWarning: this ledger counts less than earlier paid runs recorded (${short.join('; ')}). No paid run will start until the full ledger is put back.`)
 }
 
 /** Runs one command, as `npm run bench:teach -- <command> ...` would (exported for tests). */

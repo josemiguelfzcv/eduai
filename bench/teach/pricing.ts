@@ -30,7 +30,11 @@ export type ModelPrice = {
   /** Prices for prompts longer than a threshold, where the provider has them. */
   longContext?: { aboveInputTokens: number; usdPerMTok: Rates }
   tokenizer: Tokenizer
-  /** Reasoning tokens are billed as output tokens and count toward the output limit. */
+  /**
+   * The model thinks before it answers by default, or always: its thinking tokens are billed as output and count
+   * toward the output limit. (Sonnet 4.6 runs without thinking unless asked; Sonnet 5.5 thinks by default and can
+   * only be lowered to between-tools thinking; Opus 5.5 always thinks; GPT-6.2 Sol always reasons.)
+   */
   reasoning: boolean
   status: string
 }
@@ -58,16 +62,16 @@ export const MODELS: Record<string, ModelPrice> = {
     name: 'Claude Sonnet 5.5',
     usdPerMTok: { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
     tokenizer: 'claude-2026',
-    reasoning: false,
-    status: 'Active.',
+    reasoning: true,
+    status: 'Active (latest), released Sep 28, 2026. Adaptive thinking is on by default (default effort high); thinking tokens are billed as output and count toward max_tokens.',
   },
   'claude-opus-5-5': {
     provider: 'anthropic',
     name: 'Claude Opus 5.5',
     usdPerMTok: { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 },
     tokenizer: 'claude-2026',
-    reasoning: false,
-    status: 'Active.',
+    reasoning: true,
+    status: 'Active (latest), released Sep 22, 2026; retirement not sooner than Sep 22, 2027. Adaptive thinking is always on (default effort medium); thinking tokens are billed as output and count toward max_tokens. Rejects forced tool use.',
   },
   'gpt-6.2-sol': {
     provider: 'openai',
@@ -79,7 +83,7 @@ export const MODELS: Record<string, ModelPrice> = {
     },
     tokenizer: 'openai',
     reasoning: true,
-    status: 'Active. Always reasons; reasoning tokens are billed as output.',
+    status: 'Active, released Nov 17, 2026. Always reasons; reasoning tokens are billed as output.',
   },
 }
 

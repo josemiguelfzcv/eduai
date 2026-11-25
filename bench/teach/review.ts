@@ -172,7 +172,15 @@ export function writeBlindReview(opts: {
     })
     writeFileSync(
       join(folder, 'index.html'),
-      page(material.manifest.title, `<p class="meta"><a href="../index.html">← all materials</a></p><h1>${esc(material.manifest.title)}</h1><p class="meta">${esc(material.manifest.course)}. The lecture PDF is in your private materials folder.</p><ol>${items.join('')}</ol>`, '../assets'),
+      page(
+        material.manifest.title,
+        `<p class="meta"><a href="../index.html">← all materials</a></p><h1>${esc(material.manifest.title)}</h1><p class="meta">${esc(material.manifest.course)}. The lecture PDF is in your private materials folder.</p>${
+          material.manifest.reviewNotes.length
+            ? `<h2>Before you rate: about the lecture itself</h2><p class="meta">Where the slides simplify or disagree with themselves. A lesson that corrects one of these, and says so, is right, not unfaithful.</p><ul>${material.manifest.reviewNotes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`
+            : ''
+        }<ol>${items.join('')}</ol>`,
+        '../assets',
+      ),
     )
     links.push(`<li><a href="${material.manifest.id}/index.html">${esc(material.manifest.title)}</a> (${mine.length} samples)</li>`)
   }

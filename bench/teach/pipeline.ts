@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { PageText } from '../../app/lib/skill-map'
 import { CONDITIONS, TRANSCRIBE_VERSION, transcriptionRequest, type ConditionId, type Plan } from './conditions'
 import { lessonInput, mistakeCases, type Material } from './materials'
+import type { SampleInputs } from './fingerprint'
 import type { CallResult, ModelRequest } from './models'
 import { pageRisks, renderPage, type PageRisk } from './pdf'
 
@@ -40,6 +41,8 @@ export type Sample = {
   problems: string[]
   /** Set when the sample was dropped after its plan because the rest might not fit in the budget. */
   abandoned?: string
+  /** Fingerprints of everything the sample was made from (fingerprint.ts); a sample without them is never reused. */
+  inputs?: SampleInputs
 }
 
 export const sampleKey = (material: string, condition: ConditionId, model: string, replicate: number) =>
@@ -47,7 +50,7 @@ export const sampleKey = (material: string, condition: ConditionId, model: strin
 
 export type PageReading = { pages: PageText[]; risks: PageRisk[]; transcribed: number[]; problems: string[] }
 
-const RENDER_LONG_EDGE = 1400
+export const RENDER_LONG_EDGE = 1400
 
 /** Where the transcription of one page by one model is kept, so it is paid for once. */
 export function transcriptionCacheFile(material: Material, page: number, model: string, cacheDir: string) {
@@ -78,7 +81,14 @@ export async function readPages(
       replaced.set(r.n, (JSON.parse(readFileSync(cacheFile, 'utf8')) as { text: string }).text)
       continue
     }
-    const image = await renderPage(material.pdf, r.n, RENDER_LONG_EDGE)
+    let image: Uint8Array
+    try {
+      image = await renderPage(material.pdf, r.n, RENDER_LONG_EDGE)
+    } catch (err) {
+      // One page that can't be drawn keeps its text layer; it doesn't end the run.
+      problems.push(`page ${r.n}: couldn't be rendered (${err instanceof Error ? err.message.slice(0, 120) : String(err)}); its text layer was kept`)
+      continue
+    }
     const textLayer = material.pages.find((p) => p.n === r.n)?.text ?? ''
     const req = transcriptionRequest(material.manifest.title, r.n, textLayer)
     const res = await opts.call({
@@ -109,12 +119,32 @@ export async function readPages(
   return { pages, risks, transcribed: [...replaced.keys()].sort((a, b) => a - b), problems }
 }
 
+/**
+ * The reading D would use, from cached transcriptions only; null if any page it would transcribe isn't cached. Lets
+ * estimates and reuse checks see D's pages without paying for anything.
+ */
+export async function cachedReading(material: Material, opts: { model: string; cacheDir: string; maxPages: number }): Promise<PageReading | null> {
+  const risks = await pageRisks(material.pdf, material.pages)
+  const risky = risks.filter((r) => r.reasons.length)
+  const replaced = new Map<number, string>()
+  for (const r of risky.slice(0, opts.maxPages)) {
+    const file = transcriptionCacheFile(material, r.n, opts.model, opts.cacheDir)
+    if (!existsSync(file)) return null
+    replaced.set(r.n, (JSON.parse(readFileSync(file, 'utf8')) as { text: string }).text)
+  }
+  const problems =
+    risky.length > opts.maxPages ? [`${risky.length} pages need transcribing; only the first ${opts.maxPages} were (raise --max-transcribed-pages)`] : []
+  const pages = material.pages.map((p) => (replaced.has(p.n) ? { n: p.n, text: `(Transcribed from the page image.)\n${replaced.get(p.n)}` } : p))
+  return { pages, risks, transcribed: [...replaced.keys()].sort((a, b) => a - b), problems }
+}
+
 export async function runSample(o: {
   material: Material
   condition: ConditionId
   model: string
   replicate: number
   reading: PageReading
+  inputs: SampleInputs
   call: Call
   /** Asked once the plan is written: whether the rest of the sample can still be paid for. */
   canFinish?: (plan: Plan) => boolean
@@ -134,6 +164,7 @@ export async function runSample(o: {
     explanations: [],
     transcribedPages: o.reading.transcribed,
     problems: [...o.reading.problems],
+    inputs: o.inputs,
   }
   const outlineReq = condition.outline(input)
   const planned = await o.call({ callId: `${prefix}/outline`, step: 'outline', model: o.model, ...outlineReq })

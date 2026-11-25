@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { z } from 'zod'
 import type { PageText } from '../../app/lib/skill-map'
 import type { LessonInput, MistakeCase, SimulatedStudent } from './conditions'
 import { lyceoPages, syntheticPdf } from './pdf'
+import { privatePath } from './privacy'
 
 // Benchmark materials. Each lives in its own folder under bench/private/materials (never committed): the lecture
 // PDF and a material.json that fixes everything the conditions must share, so only the condition (or, later, the
@@ -61,6 +62,11 @@ export const manifestSchema = z.object({
     .default([]),
   /** Statements a correct lesson must contain, as regular expressions over its text: flags for the reviewer. */
   facts: z.array(z.object({ label: z.string(), pattern: z.string() })).default([]),
+  /**
+   * What a reviewer should know about the lecture itself: where the slides simplify, or disagree with themselves, so a
+   * lesson that corrects them isn't marked down. Shown on the blind review; never sent to a model.
+   */
+  reviewNotes: z.array(z.string()).default([]),
 })
 export type Manifest = z.infer<typeof manifestSchema>
 
@@ -104,6 +110,9 @@ export function checkManifest(manifest: Manifest, pageCount: number) {
 
 export async function loadMaterial(dir: string): Promise<Material> {
   const manifest = manifestSchema.parse(JSON.parse(readFileSync(join(dir, 'material.json'), 'utf8')))
+  // Real lecture material lives only under bench/private, where git can't pick it up.
+  if (manifest.source !== 'synthetic') privatePath(dir, { what: `Lecture material "${manifest.id}"` })
+  if (basename(dir) !== manifest.id) throw new Error(`${dir}: the folder name must be the material's id ("${manifest.id}")`)
   const pdf = new Uint8Array(readFileSync(join(dir, manifest.pdf)))
   const pages = await lyceoPages(pdf)
   const problems = checkManifest(manifest, pages.length)

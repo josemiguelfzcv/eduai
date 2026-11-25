@@ -119,8 +119,9 @@ function priceLine(step: string, condition: string, model: string, reqs: { chars
 }
 
 /**
- * The cost of generating and checking these cells for these materials. `skip` tells the samples that will be reused
- * from an earlier run; `cached` the pages of a material whose transcription is already paid for.
+ * The cost of generating and checking these cells for these materials. `reuse` tells the samples an earlier run
+ * supplies: "reuse" (sample and check, nothing to pay) or "recheck" (only its check is paid again); `cached` the
+ * pages of a material whose transcription is already paid for.
  */
 export async function estimateRun(o: {
   cells: Cell[]
@@ -128,17 +129,19 @@ export async function estimateRun(o: {
   verifier: string
   materials: Material[]
   maxTranscribedPages: number
-  skip?: (material: string, cell: Cell) => boolean
+  reuse?: (material: string, cell: Cell) => 'reuse' | 'recheck' | undefined
   cached?: (material: Material, page: number) => boolean
 }) {
   const lines: EstimateLine[] = []
   let ceilingUsd = 0
   /** The most any one sample needs left in the budget to be started (its ceiling with a usual plan). */
   let largestStartUsd = 0
+  let largestLikelyStartUsd = 0
   for (const material of o.materials) {
     const id = material.manifest.id
-    const cells = o.cells.filter((c) => !o.skip?.(id, c))
-    if (cells.some((c) => CONDITIONS[c.condition].multimodal)) {
+    const cells = o.cells.filter((c) => !o.reuse?.(id, c))
+    const rechecks = o.cells.filter((c) => o.reuse?.(id, c) === 'recheck')
+    if (o.cells.some((c) => CONDITIONS[c.condition].multimodal)) {
       const risks = await pageRisks(material.pdf, material.pages)
       const toRead = risks
         .filter((r) => r.reasons.length)
@@ -151,36 +154,72 @@ export async function estimateRun(o: {
       }
     }
     const plan = syntheticPlan(material, EXPECTED_SECTIONS, false)
-    for (const cell of cells) {
-      const cond = CONDITIONS[cell.condition]
-      const input = lessonInput(material)
-      const written = new Map<string, string>()
-      const outline = cond.outline(input)
-      const sections = plan.outline.map((s) => {
-        const req = cond.section(input, plan, s.id, written)
-        written.set(s.id, standIn(OUTPUT.section[cell.condition] * 3.6))
-        return { chars: promptChars(req), images: 0, max: req.maxOutputTokens, out: OUTPUT.section[cell.condition] }
-      })
-      const explanations = mistakeCases(material).map((c) => {
-        const req = cond.explanation(input, plan, written, c)
-        return { chars: promptChars(req), images: 0, max: req.maxOutputTokens, out: OUTPUT.explanation[cell.condition] }
-      })
-      const label = `${cell.condition}${cell.replicate > 1 ? ` (repeat ${cell.replicate})` : ''}`
-      lines.push(priceLine('outline', label, cell.model, [{ chars: promptChars(outline), images: 0, max: outline.maxOutputTokens, out: OUTPUT.outline[cell.condition] }]))
-      lines.push(priceLine('section', label, cell.model, sections))
-      lines.push(priceLine('explanation', label, cell.model, explanations))
+    for (const cell of rechecks) {
+      // A reused sample whose check changed is checked again: its expected lesson length, at the verifier's prices.
       const checker = o.verifier === 'none' ? null : verifierFor(cell.model, o.verifier === 'auto' ? undefined : o.verifier)
-      if (checker) {
-        const lessonChars = sections.length * OUTPUT.section[cell.condition] * 3.6 + explanations.length * OUTPUT.explanation[cell.condition] * 3.6
-        const sourceChars = Math.min(60_000, material.pages.reduce((n, p) => n + p.text.length + 20, 0))
-        lines.push(priceLine('verify', label, checker, [{ chars: lessonChars + sourceChars + 1200 + VERDICT_SCHEMA_CHARS, images: 0, max: VERIFY_LIMIT, out: VERIFY_OUTPUT }]))
-      }
+      if (!checker) continue
+      const lessonChars = plan.outline.length * OUTPUT.section[cell.condition] * 3.6 + mistakeCases(material).length * OUTPUT.explanation[cell.condition] * 3.6
+      const sourceChars = Math.min(60_000, material.pages.reduce((n, p) => n + p.text.length + 20, 0))
+      const line = priceLine('verify', `${cell.condition} (check again)`, checker, [{ chars: lessonChars + sourceChars + 1200 + VERDICT_SCHEMA_CHARS, images: 0, max: VERIFY_LIMIT, out: VERIFY_OUTPUT }])
+      lines.push(line)
+      ceilingUsd += line.ceilingUsd
+    }
+    for (const cell of cells) {
+      const checker = o.verifier === 'none' ? null : verifierFor(cell.model, o.verifier === 'auto' ? undefined : o.verifier)
+      const label = `${cell.condition}${cell.replicate > 1 ? ` (repeat ${cell.replicate})` : ''}`
+      lines.push(...sampleExpected({ material, pages: material.pages, cell, verifier: checker, label }).lines)
       const bound = sampleCeiling({ material, pages: material.pages, cell, verifier: checker })
       ceilingUsd += bound.totalUsd(MAX_SECTIONS)
       largestStartUsd = Math.max(largestStartUsd, bound.totalUsd(EXPECTED_SECTIONS))
+      largestLikelyStartUsd = Math.max(largestLikelyStartUsd, LIKELY_FACTOR * sampleExpected({ material, pages: material.pages, cell, verifier: checker }).totalUsd)
     }
   }
   const expected = lines.reduce((s, l) => s + l.expectedUsd, 0)
   // A run budget this size lets every sample start, even the last one, if the run costs what it is expected to.
-  return { lines, expectedUsd: expected, ceilingUsd, largestStartUsd, suggestedRunBudgetUsd: expected + largestStartUsd }
+  return { lines, expectedUsd: expected, ceilingUsd, largestStartUsd, suggestedRunBudgetUsd: expected + largestStartUsd, largestLikelyStartUsd }
+}
+
+/**
+ * "likely" admission: a sample starts if LIKELY_FACTOR times its expected cost fits, rather than its strict ceiling.
+ * Every call still reserves its own worst case, so the cap holds either way; the risk is only that a sample which
+ * costs far more than expected meets the budget partway and is lost, with what it had spent.
+ */
+export const LIKELY_FACTOR = 3
+
+/** What one sample is expected to cost (6 sections of the usual length), by step, and after its plan for n sections. */
+export function sampleExpected(o: { material: Material; pages: PageText[]; cell: Cell; verifier: string | null; label?: string }) {
+  const { material, cell } = o
+  const label = o.label ?? cell.condition
+  const cond = CONDITIONS[cell.condition]
+  const input = lessonInput(material, o.pages)
+  const plan = syntheticPlan(material, EXPECTED_SECTIONS, false)
+  const written = new Map<string, string>()
+  const outline = cond.outline(input)
+  const sections = plan.outline.map((s) => {
+    const req = cond.section(input, plan, s.id, written)
+    written.set(s.id, standIn(OUTPUT.section[cell.condition] * 3.6))
+    return { chars: promptChars(req), images: 0, max: req.maxOutputTokens, out: OUTPUT.section[cell.condition] }
+  })
+  const explanations = mistakeCases(material).map((c) => {
+    const req = cond.explanation(input, plan, written, c)
+    return { chars: promptChars(req), images: 0, max: req.maxOutputTokens, out: OUTPUT.explanation[cell.condition] }
+  })
+  const lines = [
+    priceLine('outline', label, cell.model, [{ chars: promptChars(outline), images: 0, max: outline.maxOutputTokens, out: OUTPUT.outline[cell.condition] }]),
+    priceLine('section', label, cell.model, sections),
+    priceLine('explanation', label, cell.model, explanations),
+  ]
+  if (o.verifier) {
+    const lessonChars = sections.length * OUTPUT.section[cell.condition] * 3.6 + explanations.length * OUTPUT.explanation[cell.condition] * 3.6
+    const sourceChars = Math.min(60_000, o.pages.reduce((n, p) => n + p.text.length + 20, 0))
+    lines.push(priceLine('verify', label, o.verifier, [{ chars: lessonChars + sourceChars + 1200 + VERDICT_SCHEMA_CHARS, images: 0, max: VERIFY_LIMIT, out: VERIFY_OUTPUT }]))
+  }
+  const [outlineLine, sectionLine, explanationLine, verifyLine] = lines
+  const perSection = sectionLine.expectedUsd / EXPECTED_SECTIONS
+  return {
+    lines,
+    totalUsd: lines.reduce((s, l) => s + l.expectedUsd, 0),
+    afterPlanUsd: (n: number) => n * perSection + explanationLine.expectedUsd + (verifyLine?.expectedUsd ?? 0) * Math.max(1, n / EXPECTED_SECTIONS),
+    outlineUsd: outlineLine.expectedUsd,
+  }
 }

@@ -1,11 +1,15 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { explanationRequest, outlineRequest, sectionRequest, studentNotesText } from '../app/lib/server/prompts'
-import { assertSmokeTested, EXPERIMENT_CEILING_USD, paidPreflight, SAFETY_MARGIN_USD, smoke } from '../bench/teach/cli'
+import { assertSmokeTested, EXPERIMENT_CEILING_USD, paidPreflight, runCommand, SAFETY_MARGIN_USD, smoke } from '../bench/teach/cli'
+import { changedInputs, forgetTeachingFingerprints, PART_LABELS, sampleInputs } from '../bench/teach/fingerprint'
+import { loadMaterial, manifestSchema } from '../bench/teach/materials'
+import { PrivatePathError, privatePath } from '../bench/teach/privacy'
+import { MODELS } from '../bench/teach/pricing'
 import { formulaErrors, citedPages, sampleChecks, verifierFor } from '../bench/teach/checks'
 import { B_LIMITS, CONDITIONS, digestOf, replaceOnce, skillContext, type Plan } from '../bench/teach/conditions'
 import { fakeProviders } from '../bench/teach/fake'
@@ -25,9 +29,9 @@ import {
   UnmeasuredUsageError,
   worstCaseUsd,
 } from '../bench/teach/pricing'
-import { estimateRun, EXPECTED_SECTIONS, MAX_SECTIONS, sampleCeiling } from '../bench/teach/plan'
+import { estimateRun, EXPECTED_SECTIONS, LIKELY_FACTOR, MAX_SECTIONS, sampleCeiling, sampleExpected } from '../bench/teach/plan'
 import { CRITERIA, parseCsv, readKey, scoreRatings, type KeyEntry } from '../bench/teach/review'
-import { batchesOf, isReusable, runExperiment, validatePhase } from '../bench/teach/runner'
+import { batchesOf, isReusable, previewReuse, runExperiment, validatePhase } from '../bench/teach/runner'
 
 process.env.LYCEO_USAGE_LOG = 'off'
 const tmp = () => mkdtempSync(join(tmpdir(), 'bench-teach-'))
@@ -278,6 +282,28 @@ describe('a model call with its accounting', () => {
     const unknown = await setup(garble(true))
     await assert.rejects(callModel({ callId: 'x', step: 'outline', model: 'gpt-6.2-sol', ...req }, unknown.ctx), StopRunError, 'without the tier it can’t be priced')
   })
+  test('the 5.5 Claude models are sent their effort, room to think, and no forced tool; a thinking-only overrun isn’t flagged', async () => {
+    const real = fakeProviders()
+    const bodies: Record<string, unknown>[] = []
+    const spy: typeof fetch = async (input, init) => {
+      bodies.push(JSON.parse(String(init?.body)))
+      return real.fetch(input, init)
+    }
+    const { records, ctx } = await setup(spy)
+    const m = await material
+    const input = lessonInput(m)
+    const plan = CONDITIONS.A.readPlan({ sections: [{ title: 'One', goal: 'g', kind: 'concept', skillIds: [1], pages: [1], minutes: 5 }] }, input)
+    // An explanation in A is limited to 600 tokens; the model's thinking must not eat that room.
+    const req = CONDITIONS.A.explanation(input, plan, new Map(), mistakeCases(m)[0])
+    for (const model of ['claude-opus-5-5', 'claude-sonnet-5-5']) {
+      const res = await callModel({ callId: `x/${model}`, step: 'explanation', model, ...req }, ctx)
+      assert.equal(res.status, 'ok', model)
+    }
+    assert.deepEqual(bodies.map((b) => (b.output_config as { effort?: string }).effort), ['medium', 'high'])
+    assert.ok(bodies.every((b) => b.max_tokens === outputRoom('claude-opus-5-5', req.maxOutputTokens) && !b.tool_choice && !b.thinking))
+    assert.ok(records.every((r) => !r.overLimit), 'thinking tokens are not counted as the visible answer')
+    assert.ok(records.every((r) => (r.tokens?.output ?? 0) > Math.ceil(String(r.callId).length)), 'thinking was billed as output')
+  })
   test('a reasoning model gets room to reason; a visible answer longer than its condition allows is flagged', async () => {
     const real = fakeProviders()
     const sent: number[] = []
@@ -296,7 +322,9 @@ describe('a model call with its accounting', () => {
     assert.equal(req.maxOutputTokens, 2000)
     assert.deepEqual(sent, [outputRoom('gpt-6.2-sol', 2000)])
     assert.equal(outputRoom('gpt-6.2-sol', 2000), 8000)
-    assert.equal(outputRoom('claude-opus-5-5', 2000), 2000)
+    assert.equal(outputRoom('claude-sonnet-4-6', 2000), 2000, 'Sonnet 4.6 runs without thinking, as Lyceo does')
+    assert.equal(outputRoom('claude-opus-5-5', 2000), 8000, 'Opus 5.5 always thinks')
+    assert.equal(outputRoom('claude-sonnet-5-5', 2000), 8000, 'Sonnet 5.5 thinks by default')
     assert.deepEqual(records[0].overLimit, { visible: 2200, limit: 2000 })
   })
   test('a call that could pass the cap is never sent', async () => {
@@ -515,6 +543,39 @@ describe('a whole run, with fake providers', () => {
     assert.ok(run.ledger.runSpentUsd <= runCapUsd)
     assert.match(readFileSync(join(run.runDir, 'report.md'), 'utf8'), /Not started, so as not to leave a half-written sample/)
   })
+  test('“likely” admission starts a sample strict admission wouldn’t; one that costs far more meets the cap cleanly', async () => {
+    const material = await syntheticMaterial()
+    const cell = { condition: 'C' as const, model: 'claude-opus-5-5', replicate: 1 }
+    const checker = verifierFor(cell.model)
+    const likelyStart = LIKELY_FACTOR * sampleExpected({ material, pages: material.pages, cell, verifier: checker }).totalUsd
+    const strictStart = sampleCeiling({ material, pages: material.pages, cell, verifier: checker }).totalUsd(EXPECTED_SECTIONS)
+    assert.ok(likelyStart < strictStart)
+    const runCapUsd = likelyStart + 0.01
+    const go = async (admission: 'strict' | 'likely', fetcher: typeof fetch) => {
+      const dir = tmp()
+      return runExperiment({ mode: 'dry', phase: 'conditions', conditions: ['C'], models: [cell.model], replicates: 1, materials: [material], outDir: dir, cacheDir: join(dir, 'cache'), limits: { capUsd: 15, runCapUsd }, keys: { anthropicKey: 'k', openaiKey: 'k' }, fetch: fetcher, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'auto', ledgerFile: join(dir, 'ledger.jsonl'), admission })
+    }
+    const strict = await go('strict', fakeProviders().fetch)
+    assert.equal(strict.samples.length, 0)
+    assert.match(strict.skipped.join(), /ceiling/)
+    const likely = await go('likely', fakeProviders().fetch)
+    assert.equal(likely.samples.length, 1, 'started and finished at its usual cost')
+    // An explanation that may write far more than expected: its own reservation no longer fits partway through.
+    const original = CONDITIONS.C.explanation
+    CONDITIONS.C.explanation = (...args) => ({ ...original(...args), maxOutputTokens: 100_000 })
+    forgetTeachingFingerprints()
+    try {
+      const over = await go('likely', fakeProviders().fetch)
+      assert.equal(over.samples.length, 0, 'a half-written sample is never kept')
+      assert.match(String(over.stopped), /doesn't fit/)
+      assert.match(over.skipped.join(), /met the budget partway; USD [0-9.]+ spent on it is lost/)
+      assert.ok(over.ledger.runSpentUsd <= runCapUsd + 1e-9, 'the run budget held')
+      assert.equal(ledgerSummary(over.ledger.allEntries).unsettled, 0)
+    } finally {
+      CONDITIONS.C.explanation = original
+      forgetTeachingFingerprints()
+    }
+  })
   test('a sample whose plan turns out too long for what remains is dropped after its plan', async () => {
     const dir = tmp()
     const real = fakeProviders()
@@ -544,6 +605,27 @@ describe('a whole run, with fake providers', () => {
     assert.equal(run.samples.length, 0)
     assert.match(run.skipped.join(), /stopped after its plan: its plan has 12 sections/)
     assert.deepEqual(run.records.map((r) => r.step), ['outline'], 'only the plan was paid for')
+  })
+  test('repetitions start with the samples that need the most room, so more of them fit', async () => {
+    const dir = tmp()
+    const fake = fakeProviders()
+    const materials = [await syntheticMaterial()]
+    const common = { mode: 'dry' as const, materials, outDir: dir, cacheDir: join(dir, 'cache'), limits: { capUsd: 15 }, keys: { anthropicKey: 'k', openaiKey: 'k' }, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'none', ledgerFile: join(dir, 'ledger.jsonl') }
+    const first = await runExperiment({ ...common, phase: 'models', conditions: ['C'], models: ['claude-sonnet-4-6', 'claude-opus-5-5'], replicates: 1 })
+    const again = await runExperiment({
+      ...common,
+      phase: 'repeat',
+      conditions: [],
+      models: [],
+      pairs: [
+        { condition: 'C', model: 'claude-sonnet-4-6' },
+        { condition: 'C', model: 'claude-opus-5-5' },
+      ],
+      replicates: 1,
+      firstReplicate: 2,
+      reuseDirs: [first.runDir],
+    })
+    assert.equal(again.records[0].model, 'claude-opus-5-5', 'the dearer configuration went first')
   })
   test('repetitions are numbered after the earlier samples and rated beside them', async () => {
     const dir = tmp()
@@ -649,6 +731,209 @@ describe('the paid command line', () => {
       smoke({ models: 'claude-sonnet-4-6' }, { fetch: garbled, ledgerFile: join(tmp(), 'ledger.jsonl'), keys: { anthropicKey: 'k' }, quiet: true }),
       /smoke test failed: claude-sonnet-4-6 structured/,
     )
+  })
+})
+
+describe('reusing a sample only when its inputs are the same', () => {
+  const material = syntheticMaterial()
+  const inputs = async (change: (m: Awaited<typeof material>) => Awaited<typeof material> = (m) => m, over: Partial<Parameters<typeof sampleInputs>[0]> = {}) => {
+    const m = change(structuredClone(await material))
+    return sampleInputs({ material: m, condition: 'C', model: 'claude-sonnet-4-6', pages: m.pages, transcribeModel: 'claude-sonnet-4-6', maxTranscribedPages: 40, ...over })
+  }
+  const changed = async (...args: Parameters<typeof inputs>) => changedInputs(await inputs(), await inputs(...args))
+  test('the same inputs match', async () => {
+    assert.deepEqual(await changed(), [])
+  })
+  test('each input, changed alone, is named as the reason', async () => {
+    assert.deepEqual(await changed((m) => ({ ...m, pdf: new Uint8Array([...m.pdf, 0x25, 0x25]) })), [PART_LABELS.pdf])
+    assert.deepEqual(await changed((m) => ({ ...m, manifest: { ...m.manifest, title: `${m.manifest.title}, revised` } })), [PART_LABELS.manifest])
+    assert.deepEqual(await changed((m) => ({ ...m, manifest: { ...m.manifest, skills: m.manifest.skills.map((k) => ({ ...k, pages: [1] })) } })), [PART_LABELS.manifest])
+    assert.deepEqual(await changed((m) => ({ ...m, manifest: { ...m.manifest, student: { ...m.manifest.student, learningStyle: 'visual' } } })), [PART_LABELS.student])
+    assert.deepEqual(await changed((m) => ({ ...m, manifest: { ...m.manifest, mistakes: m.manifest.mistakes.map((c, i) => (i ? c : { ...c, answer: '2' })) } })), [PART_LABELS.mistakes])
+    assert.deepEqual(await changed(undefined, { model: 'claude-opus-5-5' }), [PART_LABELS.model])
+    assert.deepEqual(await changed(undefined, { condition: 'B' }), [PART_LABELS.teaching])
+    const m = await material
+    assert.deepEqual(await changed(undefined, { pages: m.pages.map((p) => (p.n === 2 ? { ...p, text: 'Transcribed: $M_X(t) = E[e^{tX}]$' } : p)) }), [PART_LABELS.extraction])
+  })
+  test('a change to a condition’s prompts or to how a model is called is caught', async () => {
+    const before = await inputs()
+    const original = CONDITIONS.C.section
+    CONDITIONS.C.section = (...args) => {
+      const req = original(...args)
+      return { ...req, system: `${req.system}\n- One more rule.` }
+    }
+    forgetTeachingFingerprints()
+    try {
+      assert.deepEqual(changedInputs(before, await inputs()), [PART_LABELS.teaching])
+    } finally {
+      CONDITIONS.C.section = original
+      forgetTeachingFingerprints()
+    }
+    const price = MODELS['claude-sonnet-4-6']
+    MODELS['claude-sonnet-4-6'] = { ...price, reasoning: true } // it would now be sent with room to reason
+    try {
+      assert.deepEqual(changedInputs(before, await inputs()), [PART_LABELS.model])
+    } finally {
+      MODELS['claude-sonnet-4-6'] = price
+    }
+    assert.deepEqual(changedInputs(before, await inputs()), [])
+  })
+  test('transcription settings matter only to D; the required facts to none', async () => {
+    assert.deepEqual(await changed(undefined, { transcribeModel: 'claude-opus-5-5', maxTranscribedPages: 10 }), [], 'C reads no page images')
+    const d = (over: Partial<Parameters<typeof sampleInputs>[0]>) => inputs(undefined, { condition: 'D', ...over })
+    assert.deepEqual(changedInputs(await d({}), await d({ transcribeModel: 'claude-opus-5-5' })), [PART_LABELS.extraction])
+    assert.deepEqual(changedInputs(await d({}), await d({ maxTranscribedPages: 10 })), [PART_LABELS.extraction])
+    assert.deepEqual(await changed((m) => ({ ...m, manifest: { ...m.manifest, facts: [] } })), [], 'facts only feed the free checks')
+    assert.deepEqual(await changed((m) => ({ ...m, manifest: { ...m.manifest, reviewNotes: ['Slide 2 simplifies.'] } })), [], 'notes are for the reviewer only')
+    assert.deepEqual(changedInputs(undefined, await inputs()), ['the sample predates input fingerprints'])
+  })
+  test('a run refuses an earlier sample whose inputs changed, writes it again, and says why', async () => {
+    const dir = tmp()
+    const fake = fakeProviders()
+    const m = await material
+    const common = { mode: 'dry' as const, outDir: dir, cacheDir: join(dir, 'cache'), limits: { capUsd: 15 }, replicates: 1, keys: { anthropicKey: 'k', openaiKey: 'k' }, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'auto', ledgerFile: join(dir, 'ledger.jsonl') }
+    const first = await runExperiment({ ...common, phase: 'conditions', conditions: ['C'], models: ['claude-sonnet-4-6'], materials: [m] })
+    const key = 'synthetic-mgf/C/claude-sonnet-4-6/r1'
+    const changedMaterial = { ...m, manifest: manifestSchema.parse({ ...m.manifest, student: { ...m.manifest.student, learningStyle: 'visual' } }) }
+    const preview = await previewReuse({ reuseDirs: [first.runDir], materials: [changedMaterial], cells: [{ condition: 'C', model: 'claude-sonnet-4-6', replicate: 1 }], transcribeModel: 'claude-sonnet-4-6', maxTranscribedPages: 40, verifier: 'auto', cacheDir: join(dir, 'cache') })
+    assert.equal(preview.decisions.size, 0)
+    assert.match(preview.refused.join(), /simulated student profile changed/)
+    const second = await runExperiment({ ...common, phase: 'models', conditions: ['C'], models: ['claude-sonnet-4-6'], materials: [changedMaterial], reuseDirs: [first.runDir] })
+    assert.ok(second.records.some((r) => r.callId === `${key}/outline`), 'written again')
+    assert.match(second.notReused.join(), /simulated student profile changed/)
+    assert.match(readFileSync(join(second.runDir, 'report.md'), 'utf8'), /Not reused because their inputs changed/)
+    // Unchanged, it is reused, and so is its check.
+    const third = await runExperiment({ ...common, phase: 'models', conditions: ['C'], models: ['claude-sonnet-4-6'], materials: [m], reuseDirs: [first.runDir] })
+    assert.equal(third.records.length, 0)
+  })
+  test('the reviewer’s notes about the lecture appear on its review page, and nowhere a model sees', async () => {
+    const dir = tmp()
+    const fake = fakeProviders()
+    const sent: string[] = []
+    const spy: typeof fetch = async (input, init) => {
+      sent.push(String(init?.body ?? ''))
+      return fake.fetch(input, init)
+    }
+    const m = await material
+    const noted = { ...m, manifest: { ...m.manifest, reviewNotes: ['Slide 2 writes the MGF without its domain of t.'] } }
+    const run = await runExperiment({ mode: 'dry', phase: 'conditions', conditions: ['C'], models: ['claude-sonnet-4-6'], replicates: 1, materials: [noted], outDir: dir, cacheDir: join(dir, 'cache'), limits: { capUsd: 5 }, keys: {}, fetch: spy, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'auto', ledgerFile: join(dir, 'ledger.jsonl') })
+    assert.match(readFileSync(join(run.runDir, 'review', m.manifest.id, 'index.html'), 'utf8'), /without its domain of t/)
+    assert.ok(sent.length > 0 && sent.every((b) => !b.includes('without its domain of t')))
+  })
+  test('when only the check changed, the sample is reused and checked again', async () => {
+    const dir = tmp()
+    const fake = fakeProviders()
+    const m = await material
+    const common = { mode: 'dry' as const, outDir: dir, cacheDir: join(dir, 'cache'), limits: { capUsd: 15 }, replicates: 1, keys: { anthropicKey: 'k', openaiKey: 'k' }, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', ledgerFile: join(dir, 'ledger.jsonl'), materials: [m] }
+    const first = await runExperiment({ ...common, phase: 'conditions', conditions: ['C'], models: ['claude-sonnet-4-6'], verifier: 'auto' })
+    const preview = await previewReuse({ reuseDirs: [first.runDir], materials: [m], cells: [{ condition: 'C', model: 'claude-sonnet-4-6', replicate: 1 }], transcribeModel: 'claude-sonnet-4-6', maxTranscribedPages: 40, verifier: 'claude-opus-5-5', cacheDir: join(dir, 'cache') })
+    assert.equal(preview.decisions.get('synthetic-mgf/C/claude-sonnet-4-6/r1'), 'recheck')
+    const again = await runExperiment({ ...common, phase: 'models', conditions: ['C'], models: ['claude-sonnet-4-6'], verifier: 'claude-opus-5-5', reuseDirs: [first.runDir] })
+    assert.deepEqual(again.records.map((r) => `${r.step} ${r.model}`), ['verify claude-opus-5-5'])
+  })
+  test('a paid run never reuses samples from a dry run', async () => {
+    const scratch = join(process.cwd(), 'bench', 'private', `.test-${process.pid}-${Date.now()}`)
+    mkdirSync(scratch, { recursive: true })
+    try {
+      const fake = fakeProviders()
+      const m = await material
+      const dryDir = tmp()
+      const dry = await runExperiment({ mode: 'dry', phase: 'conditions', conditions: ['A'], models: ['claude-sonnet-4-6'], replicates: 1, materials: [m], outDir: dryDir, cacheDir: join(dryDir, 'cache'), limits: { capUsd: 15 }, keys: {}, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'none', ledgerFile: join(dryDir, 'ledger.jsonl') })
+      const sent = fake.calls.anthropic
+      await assert.rejects(
+        runExperiment({ mode: 'paid', phase: 'models', conditions: ['A'], models: ['claude-sonnet-4-6'], replicates: 1, materials: [m], outDir: join(scratch, 'runs'), cacheDir: join(scratch, 'cache'), limits: { capUsd: 1 }, keys: {}, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'none', ledgerFile: join(scratch, 'ledger.jsonl'), reuseDirs: [dry.runDir] }),
+        /a paid run reuses only paid samples/,
+      )
+      assert.equal(fake.calls.anthropic, sent, 'nothing was sent for the paid run')
+      assert.ok(!existsSync(join(scratch, 'ledger.jsonl.lock')), 'and it left no lock behind')
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('private paths', () => {
+  const repo = process.cwd()
+  const refuse = (p: string, allowTemp = false) => assert.throws(() => privatePath(p, { what: 'Output', allowTemp }), PrivatePathError, p)
+  test('anything in the repository outside bench/private is refused, even if git ignores it', () => {
+    refuse(repo)
+    refuse(join(repo, 'bench', 'teach', 'out'))
+    refuse(join(repo, 'public', 'bench'))
+    refuse(join(repo, 'app', 'out'))
+    refuse(join(repo, '.next', 'bench'), true)
+    refuse(join(repo, 'node_modules', '.cache', 'bench'), true)
+    refuse(join(repo, 'bench', 'private', '..', 'teach', 'out'), true)
+    refuse('bench/private/../../public/x', true)
+  })
+  test('outside the repository, only the temporary directory, and only when allowed', () => {
+    refuse('/var/lib/lyceo-bench', true)
+    refuse(join(tmp(), 'out'))
+    assert.ok(privatePath(join(tmp(), 'out'), { what: 'Output', allowTemp: true }))
+    refuse(tmpdir(), true)
+    assert.ok(privatePath(join(repo, 'bench', 'private', 'runs'), { what: 'Output' }).endsWith(join('bench', 'private', 'runs')))
+  })
+  test('a symlink can’t lead out of bench/private, or from the temporary directory into the repository', () => {
+    const link = join(repo, 'bench', 'private', `.test-link-${process.pid}-${Date.now()}`)
+    mkdirSync(join(repo, 'bench', 'private'), { recursive: true })
+    symlinkSync(join(repo, 'bench', 'teach'), link)
+    try {
+      refuse(join(link, 'out'), true)
+    } finally {
+      rmSync(link)
+    }
+    const tempLink = join(tmp(), 'into-repo')
+    symlinkSync(join(repo, 'public'), tempLink)
+    refuse(join(tempLink, 'out'), true)
+  })
+  test('bench/private must really be ignored by git, with nothing tracked in it', () => {
+    const fresh = mkdtempSync(join(tmpdir(), 'bench-repo-'))
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: fresh, stdio: 'pipe' })
+    git('init', '-q')
+    writeFileSync(join(fresh, '.gitignore'), 'bench/private/*.pdf\n')
+    assert.throws(() => privatePath(join(fresh, 'bench', 'private', 'runs'), { what: 'Output', root: fresh }), /does not ignore/)
+    writeFileSync(join(fresh, '.gitignore'), 'bench/private/\n')
+    mkdirSync(join(fresh, 'bench', 'private'), { recursive: true })
+    writeFileSync(join(fresh, 'bench', 'private', 'leaked.txt'), 'x')
+    git('add', '-f', 'bench/private/leaked.txt')
+    assert.throws(() => privatePath(join(fresh, 'bench', 'private', 'runs'), { what: 'Output', root: fresh }), /holds files git tracks/)
+    git('rm', '-q', '--cached', 'bench/private/leaked.txt')
+    assert.ok(privatePath(join(fresh, 'bench', 'private', 'runs'), { what: 'Output', root: fresh }))
+  })
+  test('real lecture material is loaded only from bench/private, from a folder named after it', async () => {
+    const m = await syntheticMaterial()
+    const folder = join(tmp(), m.manifest.id)
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'synthetic.pdf'), m.pdf)
+    writeFileSync(join(folder, 'material.json'), JSON.stringify({ ...m.manifest, source: 'authorized-private' }))
+    await assert.rejects(loadMaterial(folder), PrivatePathError)
+    writeFileSync(join(folder, 'material.json'), JSON.stringify(m.manifest))
+    assert.equal((await loadMaterial(folder)).manifest.id, m.manifest.id, 'synthetic material may live anywhere')
+    const misnamed = join(tmp(), 'other-name')
+    mkdirSync(misnamed)
+    writeFileSync(join(misnamed, 'synthetic.pdf'), m.pdf)
+    writeFileSync(join(misnamed, 'material.json'), JSON.stringify(m.manifest))
+    await assert.rejects(loadMaterial(misnamed), /folder name must be the material’s id|folder name must be the material's id/)
+  })
+  test('runs and the dry command refuse output paths that aren’t private', async () => {
+    const m = await syntheticMaterial()
+    const real = { ...m, manifest: { ...m.manifest, source: 'authorized-private' as const } }
+    const fake = fakeProviders()
+    const out = tmp()
+    await assert.rejects(
+      runExperiment({ mode: 'dry', phase: 'conditions', conditions: ['A'], models: ['claude-sonnet-4-6'], replicates: 1, materials: [real], outDir: out, cacheDir: join(out, 'cache'), limits: { capUsd: 5 }, keys: {}, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'none', ledgerFile: join(out, 'ledger.jsonl') }),
+      PrivatePathError,
+      'a dry run on real material writes only under bench/private',
+    )
+    await assert.rejects(
+      runExperiment({ mode: 'dry', phase: 'conditions', conditions: ['A'], models: ['claude-sonnet-4-6'], replicates: 1, materials: [m], outDir: join(process.cwd(), 'public', 'bench'), cacheDir: join(out, 'cache'), limits: { capUsd: 5 }, keys: {}, fetch: fake.fetch, maxTranscribedPages: 40, transcribeModel: 'claude-sonnet-4-6', verifier: 'none', ledgerFile: join(out, 'ledger.jsonl') }),
+      PrivatePathError,
+    )
+    assert.equal(fake.calls.anthropic, 0)
+    for (const bad of ['bench/teach/out', 'public/bench-dry', '.next/bench', '.'])
+      await assert.rejects(runCommand(['dry', '--out', bad]), PrivatePathError, bad)
+    assert.ok(!existsSync(join(process.cwd(), 'bench', 'teach', 'out')) && !existsSync(join(process.cwd(), 'public', 'bench-dry')))
+    await assert.rejects(runCommand(['score', '--run', 'bench/teach']), PrivatePathError)
+    await assert.rejects(runCommand(['ledger', '--file', 'package.json']), PrivatePathError)
   })
 })
 

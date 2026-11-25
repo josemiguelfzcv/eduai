@@ -1,6 +1,8 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createOpenAI } from '@ai-sdk/openai'
 import { APICallError, generateText, NoObjectGeneratedError, Output, type LanguageModel, type ModelMessage } from 'ai'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { z } from 'zod'
 import type { Ledger } from './ledger'
 import { anthropicCost, openaiCost, outputRoom, priceOf, UnmeasuredUsageError, worstCaseUsd, type Priced, type TokenCount } from './pricing'
@@ -77,11 +79,50 @@ export function modelClients(opts: { anthropicKey?: string; openaiKey?: string; 
   return (id: string): LanguageModel => (priceOf(id).provider === 'anthropic' ? anthropic(id) : openai.responses(id))
 }
 
+/**
+ * Thinking effort, set explicitly so it is part of every sample's fingerprint and can't drift with a provider's
+ * default. Each is the provider's documented default for that model; Sonnet 4.6 gets none, as Lyceo sends none today.
+ */
+export const EFFORT: Record<string, 'low' | 'medium' | 'high'> = {
+  'claude-sonnet-5-5': 'high',
+  'claude-opus-5-5': 'medium',
+  'gpt-6.2-sol': 'medium',
+}
+
 /** Request options per provider: Standard tier and no stored responses on OpenAI, so materials stay private. */
 function providerOptions(model: string) {
-  return priceOf(model).provider === 'openai'
-    ? { openai: { serviceTier: 'default', store: false, reasoningEffort: 'medium' } }
-    : undefined
+  if (priceOf(model).provider === 'openai')
+    return { openai: { serviceTier: 'default', store: false, ...(EFFORT[model] ? { reasoningEffort: EFFORT[model] } : {}) } }
+  return EFFORT[model] ? { anthropic: { effort: EFFORT[model] } } : undefined
+}
+
+const ATTEMPTS = 3
+/** Characters per token of written English, generous, to tell how much of an output was the visible answer. */
+const VISIBLE_CHARS_PER_TOKEN = 3
+
+/**
+ * Everything about how a model is called that could change what it writes: the model, the provider options, the
+ * output room it gets for a given limit, the retries, and the SDK packages that build the requests. Part of every
+ * sample's fingerprint (fingerprint.ts).
+ */
+export function generationSettings(model: string) {
+  const sdk = (name: string) => {
+    try {
+      return (JSON.parse(readFileSync(join(process.cwd(), 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version
+    } catch {
+      return 'unknown'
+    }
+  }
+  return {
+    model,
+    provider: priceOf(model).provider,
+    providerOptions: providerOptions(model) ?? null,
+    outputRoom: [1000, 5000, 8000].map((limit) => outputRoom(model, limit)),
+    sdkRetries: 0,
+    attempts: ATTEMPTS,
+    temperature: 'provider default',
+    sdk: { ai: sdk('ai'), anthropic: sdk('@ai-sdk/anthropic'), openai: sdk('@ai-sdk/openai') },
+  }
 }
 
 type SdkResult = {
@@ -116,7 +157,7 @@ export function schemaChars(schema: z.ZodType) {
 }
 
 export async function callModel(req: ModelRequest, ctx: CallContext): Promise<CallResult> {
-  const maxAttempts = ctx.attempts ?? 3
+  const maxAttempts = ctx.attempts ?? ATTEMPTS
   const sleep = ctx.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
   const room = outputRoom(req.model, req.maxOutputTokens)
   const size = {
@@ -254,7 +295,11 @@ function settleFinished(
   const finishReason = result.finishReason
   const status: CallStatus =
     finishReason === 'length' ? 'truncated' : result.invalid ? 'invalid-output' : finishReason === 'stop' ? 'ok' : 'failed'
-  const visible = priced.tokens.output - priced.tokens.reasoning
+  // Thinking that isn't reported on its own (Claude reports one output count) is estimated out by the answer's length.
+  const visible =
+    priced.tokens.reasoning > 0 || !priceOf(req.model).reasoning
+      ? priced.tokens.output - priced.tokens.reasoning
+      : Math.min(priced.tokens.output, Math.ceil(result.text.length / VISIBLE_CHARS_PER_TOKEN))
   const overLimit = room > req.maxOutputTokens && visible > req.maxOutputTokens ? { visible, limit: req.maxOutputTokens } : undefined
   const notes = [...priced.notes, ...(overLimit ? [`visible answer of ${visible} tokens, above the ${req.maxOutputTokens} its condition allows`] : [])]
   const entry = ctx.ledger.settle(reservation, {

@@ -152,22 +152,32 @@ export function fakeProviders() {
         overloadedOnce = true
         return json(529, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded (simulated)' } })
       }
+      // Like the real 5.5 models: they always think (adaptive), reject forced tool use and disabled thinking, and their
+      // thinking counts toward max_tokens.
+      const thinks = /claude-(?:sonnet|opus)-5-5/.test(String(body.model))
+      const choice = (body.tool_choice as Json | undefined)?.type
+      if (thinks && (choice === 'tool' || choice === 'any'))
+        return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'tool_choice: type "tool" and "any" are not supported for this model.' } })
+      if (thinks && (body.thinking as Json | undefined)?.type === 'disabled')
+        return json(400, { type: 'error', error: { type: 'invalid_request_error', message: '"thinking.type.disabled" is not supported for this model.' } })
       const tool = ((body.tools as Json[]) ?? []).find((t) => t.name === 'json')
       const structured = Boolean(tool) || Boolean((body.output_config as Json | undefined)?.format)
       const answer = answerFor(system, prompt, structured, 'anthropic')
       const max = Number(body.max_tokens)
       let text = answer.text
-      let out = Math.ceil(text.length / CHARS_PER_TOKEN)
+      const visible = Math.ceil(text.length / CHARS_PER_TOKEN)
+      const thinking = thinks ? Math.min(max, Math.ceil(visible * 0.4) + 40) : 0
+      let out = visible + thinking
       let stop = tool ? 'tool_use' : 'end_turn'
       if (out > max) {
-        text = text.slice(0, Math.floor(max * CHARS_PER_TOKEN))
+        text = text.slice(0, Math.floor((max - thinking) * CHARS_PER_TOKEN))
         out = max
         stop = 'max_tokens'
       }
-      const content =
-        tool && stop !== 'max_tokens'
-          ? [{ type: 'tool_use', id: 'toolu_fake', name: 'json', input: answer.object ?? {} }]
-          : [{ type: 'text', text }]
+      const content = [
+        ...(thinks ? [{ type: 'thinking', thinking: '', signature: 'fake-signature' }] : []),
+        ...(tool && stop !== 'max_tokens' ? [{ type: 'tool_use', id: 'toolu_fake', name: 'json', input: answer.object ?? {} }] : [{ type: 'text', text }]),
+      ]
       return json(200, {
         id: `msg_fake_${calls.anthropic}`,
         type: 'message',

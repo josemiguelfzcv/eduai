@@ -60,12 +60,12 @@ export function writeReport(opts: {
 ${opts.mode === 'dry' ? '**Dry run.** Every model answer came from a fake provider; tokens and costs are simulated and say nothing about real costs.\n\n' : ''}- Phase: ${opts.phase}
 - Models called: ${models.map((m) => `${m} (${MODELS[m]?.name ?? '?'})`).join(', ')}
 - Prices verified ${PRICING.verifiedOn}: ${PRICING.sources.anthropic}, ${PRICING.sources.openai}
-- Charged in this run: ${usd(runCharged)}. Charged in this ledger, all runs: ${usd(opts.ledger.spentUsd)} of the USD ${opts.ledger.capUsd.toFixed(2)} ceiling (USD ${opts.ledger.marginUsd.toFixed(2)} of it kept in reserve).
+- Counted against the budget in this run: ${usd(runCharged)}. In this ledger, all runs: ${usd(opts.ledger.spentUsd)} of the USD ${opts.ledger.capUsd.toFixed(2)} ceiling (USD ${opts.ledger.marginUsd.toFixed(2)} of it kept in reserve). These are the harness's own figures, computed from the usage each provider reported at the prices verified ${PRICING.verifiedOn}; each provider's bill is the final word (see "What this count is" below).
 ${opts.notes.map((n) => `- ${n}`).join('\n')}
 
 ## Cost by sample
 
-| Material | Condition | Model | Replicate | Attempts | Input | Cache read | Cache write | Output | of which reasoning | Teaching | Its check | Cut off | Sample |
+| Material | Condition | Model | Replicate | Attempts | Input | Cache read | Cache write | Output | of which reasoning | Teaching (counted) | Its check (counted) | Cut off | Sample |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 ${sampleRows.join('\n')}
 
@@ -73,7 +73,7 @@ Teaching is the sample's own calls; its check is the mathematical check of it. P
 
 ## Cost by step
 
-| Step | Calls | Attempts | Output tokens | Charged |
+| Step | Calls | Attempts | Output tokens | Counted |
 | --- | --- | --- | --- | --- |
 ${stepRows.join('\n')}
 
@@ -89,7 +89,7 @@ ${unfinished.length ? unfinished.map((r) => `- ${r.callId} (attempt ${r.attempt}
 
 ## Answers longer than their condition allows
 
-A reasoning model is sent with extra output room for its reasoning, so it isn't cut off where a Claude model wouldn't be. These visible answers used more than the condition's own limit, which a Claude model couldn't have done:
+A model that thinks is sent with extra output room for its thinking, so it isn't cut off where Sonnet 4.6 wouldn't be. These visible answers used more than the condition's own limit, which Sonnet 4.6 couldn't have done:
 
 ${overLimit.length ? overLimit.map((r) => `- ${r.callId}: ${r.overLimit!.visible} tokens, limit ${r.overLimit!.limit}`).join('\n') : 'None.'}
 
@@ -98,9 +98,13 @@ ${overLimit.length ? overLimit.map((r) => `- ${r.callId}: ${r.overLimit!.visible
 - Each call's cost comes from the provider's own usage block: plain input, cache reads, cache writes and output tokens (reasoning tokens are part of output) at the verified prices.
 - Before each attempt, its worst case (all input at the dearest rate it could be billed, plus every output token allowed) was reserved against the cap; a call that could pass the cap was not sent. A call whose real cost passed its reserved worst case would have stopped the run.
 - Before each sample, its ceiling (up to 12 sections and every output at its limit, with its check) had to fit in what remained, so no sample was left half-written for lack of budget.
-- Retries are separate attempts, each reserved and settled. Error responses (HTTP errors) generate nothing and are not billed. An attempt with no response at all is charged at its worst case, and so is a call that was interrupted before it was settled (a crash or a stopped run): its reservation was written down before it was sent.
+- Retries are separate attempts, each reserved and settled. Error responses (HTTP errors) generate nothing and are counted at zero. An attempt with no response at all is counted at its worst case, and so is a call that was interrupted before it was settled (a crash or a stopped run): its reservation was written down before it was sent.
 - A usage block that couldn't be priced with certainty (another tier or model, unknown fields that change the price) stops the run after charging the worst case.
-- Reasoning models (GPT-6.2 Sol) are sent with twice the condition's output limit plus 4,000 tokens, because their reasoning counts toward the limit; the worst case reserved for them covers all of it.
+- Models that think before answering (Claude Sonnet 5.5 and Opus 5.5, GPT-6.2 Sol) are sent with twice the condition's output limit plus 4,000 tokens, because their thinking counts toward the limit; the worst case reserved for them covers all of it. Claude Sonnet 4.6 runs without thinking, as Lyceo does today.
+
+## What this count is
+
+The budget is enforced by this harness on its own count, not by the providers. The count is the usage each provider reported for each call, priced at the published list prices verified on the date above. It is not an invoice: a price change, billing rounding, taxes, credits, or usage a provider billed but didn't report back (for example a request it finished after the connection dropped, which the harness counts at its worst case but can't see) can make the bill differ. The worst-case reservations bound what the harness lets itself send; they don't bound what a provider can charge. For a limit the providers enforce themselves, run the benchmark with keys from a dedicated Anthropic workspace and a dedicated OpenAI project, each with its own spend limit, and compare this report with their usage pages after each run.
 `
   writeFileSync(join(opts.dir, 'report.md'), md)
   writeFileSync(
@@ -111,8 +115,9 @@ ${overLimit.length ? overLimit.map((r) => `- ${r.callId}: ${r.overLimit!.visible
         mode: opts.mode,
         phase: opts.phase,
         pricingVerifiedOn: PRICING.verifiedOn,
-        chargedThisRunUsd: runCharged,
-        chargedLedgerUsd: opts.ledger.spentUsd,
+        countedThisRunUsd: runCharged,
+        countedLedgerUsd: opts.ledger.spentUsd,
+        countNote: 'Harness count from provider-reported usage at verified list prices; not an invoice.',
         capUsd: opts.ledger.capUsd,
         samples: opts.samples.map((s) => ({
           key: s.key,

@@ -23,14 +23,40 @@ sends today.
 3. **`repeat`**: more samples of the strongest configurations, to see how consistent they are:
    `--pairs C:claude-opus-5-5,C:gpt-6.2-sol --reuse <run> --reuse <run>`. New samples are numbered after the ones the
    reused runs hold, and the earlier samples are shown again beside them, so all of them are rated in one sitting.
+   Repetitions start with the samples that need the most room, so more of them fit in what is left. With
+   `--admission likely`, a sample starts if three times its expected cost fits rather than its strict ceiling; that uses
+   the last of the budget, at the risk that a sample which costs far more than expected meets the budget partway and is
+   lost (the cap still holds: every call reserves its own worst case).
 
 The runner refuses a phase that varies the condition and the model at once.
 
+## Reusing samples
+
+An earlier sample stands in for a new one only if it was made from exactly the same inputs. Every sample carries
+fingerprints (`fingerprint.ts`) of: the lecture PDF; the manifest; the simulated student; the simulated mistakes; the
+condition's prompts, limits and schemas (read from the requests it builds for a fixed probe lecture, so any change to
+the app's prompt builders shows); the model and how it is called (provider options, output room, retries, SDK
+versions); and the page texts it was taught from with, for D, the transcription settings. The required facts and the
+reviewer's notes are left out: they never reach a model, and the checks and review pages are made again every run.
+
+A sample whose inputs changed is not reused. `plan` lists it; a paid `run` refuses to start until you either restore
+the inputs or pass `--regenerate-changed` to pay for writing it again. When only the mathematical check changed (its
+model, prompt, or the lecture text it reads), the sample is reused and checked again. A paid run reuses only paid
+runs, never a dry run's fake samples.
+
 ## Privacy
 
-- Materials, runs, caches and the spending ledger live in `bench/private/`, which git ignores. A test fails if anything there is ever tracked.
+- Everything private lives in `bench/private/`: lecture PDFs, manifests, runs, caches and the spending ledger. Git
+  ignores it; a test fails if anything there is ever tracked.
+- Every path the benchmark writes to, or reads real material from, is checked (`privacy.ts`): inside the repository
+  it must be under `bench/private/`, git itself must say the path is ignored, and nothing under `bench/private/` may
+  be tracked. Symlinks are resolved first, so a link can't lead out. `--out`, `--reuse`, `--materials`, `score --run`
+  and `ledger --file` all go through this check. Outside the repository, only a folder in the system's temporary
+  directory is allowed, and only for dry runs on synthetic material.
+- Real material (`"source": "authorized-private"`) loads only from `bench/private/`, from a folder named after its id.
 - Paid runs refuse to start in CI: this repository is public, and so are its workflow logs and artifacts.
-- The lectures are sent to Anthropic and OpenAI. OpenAI calls are sent with `store: false`. Nothing is uploaded anywhere else. Use only material you may send to both.
+- The lectures are sent to Anthropic and OpenAI. OpenAI calls are sent with `store: false`. Nothing is uploaded
+  anywhere else. Use only material you may send to both.
 - The blind review folder holds no condition or model names; the key is written outside it (`key/key.json`).
 
 ## Materials
@@ -57,59 +83,98 @@ One folder per lecture in `bench/private/materials/<id>/`: the PDF and a `materi
     "answer": "1", "verdict": "incorrect", "mistake": "evaluated M at 0 instead of its derivative",
     "solution": "M'(t) = 2/(2 - t)^2, so E[X] = M'(0) = 1/2.", "round": 1
   }],
-  "facts": [{ "label": "E[X] = M'(0)", "pattern": "M'\\(0\\)" }]
+  "facts": [{ "label": "E[X] = M'(0)", "pattern": "M'\\(0\\)" }],
+  "reviewNotes": ["Page 3 states the MGF without saying for which t it exists."]
 }
 ```
 
-`source` must be `authorized-private` (material you are authorized to use, kept private) or `synthetic`. Skills,
-the student's record and the wrong answers are fixed per material, so they are the same in every condition.
+- `source` must be `authorized-private` (material you are authorized to use, kept private) or `synthetic`.
+- Skills, the student's record and the wrong answers are fixed per material, so they are the same in every condition.
+- An explanation sees only the **first three pages** of its skill (as Lyceo does), so list the page a mistake depends
+  on among the first three.
+- `facts` are regular expressions over the whole sample: flags for the reviewer, not a score.
+- `reviewNotes` describe the lecture itself (where the slides simplify or disagree with themselves). They appear on the
+  blind review so a lesson that corrects the slides isn't marked down, and are never sent to a model.
 
 ## Budget
 
-The whole experiment may spend at most **USD 20**, across every paid run, counted in `bench/private/ledger.jsonl`.
-That ceiling is a constant in `cli.ts` (`EXPERIMENT_CEILING_USD`); no command-line flag can raise it, and a larger
-budget needs a new approval and a change there. USD 0.50 of it is never reserved, so one call that cost more than
-its estimate still can't take the total past USD 20. `--run-budget` gives a single run a smaller share.
+The whole experiment may spend at most **USD 20**, across every paid run, as counted in
+`bench/private/ledger.jsonl`. That ceiling is a constant in `cli.ts` (`EXPERIMENT_CEILING_USD`); no command-line flag
+can raise it, and a larger budget needs a new approval and a change there. USD 0.50 of it is never reserved, so one
+call that cost more than its estimate still can't take the count past USD 20. `--run-budget` gives a single run a
+smaller share.
+
+### What the harness enforces, and what only the providers can
+
+The harness enforces the ceiling on its own count: the usage each provider reports for each call, priced at the list
+prices in `pricing.ts`. Before every call it reserves the call's worst case and refuses the call if that could pass
+the ceiling, so it never sends more than the ceiling allows by its count. That count is not an invoice. A price
+change, billing rounding, taxes, credits, or usage a provider bills but doesn't report back (a request it finished
+after the connection dropped, which the harness counts at its worst case but can't see) can make a bill differ. The
+reservations bound what the harness sends; they don't bound what a provider charges.
+
+Only the providers can enforce a limit on their side:
+
+- **Anthropic**: create a workspace for the benchmark in the Claude Console, set its spend limit, and use an API key
+  from that workspace. A workspace limit can't be higher than the organization's, and the Default workspace can't
+  have one. Don't lower the organization's limit for this: Lyceo's own key may share the organization.
+- **OpenAI**: create a project for the benchmark, set a hard spend limit under the project's Limits, and use a
+  project key. OpenAI says enforcement isn't instantaneous, so spend can slightly exceed the limit.
+- A small prepaid balance without automatic recharge is the bluntest cap of all.
+
+Both providers' limits are monthly and cover everything else billed to that workspace or project. After each run,
+compare `npm run bench:teach -- ledger` (which totals by provider) with each provider's usage page.
 
 ## Commands
 
 ```bash
-npm run bench:teach -- plan                     # cost of phase 1 on the materials, no calls
+npm run bench:teach -- plan                     # cost of phase 1 on bench/private/materials, no calls
 npm run bench:teach -- plan --phase models --condition C --reuse bench/private/runs/<phase-1 run>
 npm run bench:teach -- dry                      # all three phases with fake providers; no real API is called
+npm run bench:teach -- dry --materials bench/private/materials   # the same on the real lectures (output in bench/private/dry)
 npm run bench:teach -- check-models             # free availability check (needs the keys)
 npm run bench:teach -- smoke --confirm-paid     # two tiny calls per model, about a cent in all
 npm run bench:teach -- run --phase conditions --run-budget 9 --confirm-paid
 npm run bench:teach -- run --phase models --condition C --reuse bench/private/runs/<phase-1 run> --run-budget 10 --confirm-paid
-npm run bench:teach -- run --phase repeat --pairs C:claude-opus-5-5,C:gpt-6.2-sol --reuse <phase-1 run> --reuse <phase-2 run> --confirm-paid
-npm run bench:teach -- ledger                   # spent so far, by run, model and step
+npm run bench:teach -- run --phase repeat --pairs C:claude-opus-5-5,C:gpt-6.2-sol --reuse <phase-1 run> --reuse <phase-2 run> --admission likely --confirm-paid
+npm run bench:teach -- ledger                   # counted so far, by provider, run, model and step
 npm run bench:teach -- score --run bench/private/runs/<run> --by condition   # or model, or config
 ```
 
 The keys are read from `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in the shell that runs the command.
 
 A paid run checks, before any call: `--confirm-paid`, not in CI, no flag trying to change the ceiling, prices verified
-within 14 days, a passing smoke test of every model it will call (plain and structured answers) from the last 7 days,
-every model available to the keys (free metadata endpoints), the private output folder ignored by git, no other
-paid run using the ledger, and an expected cost within what is available.
+within 14 days, private paths for everything it reads and writes, a passing smoke test of every model it will call
+(plain and structured answers) from the last 7 days, no earlier sample it would have to regenerate without
+`--regenerate-changed`, every model available to the keys (free metadata endpoints), no other paid run using the
+ledger, and an expected cost within what is available.
 
 ## How cost is counted (fail closed)
 
 - Prices live in `pricing.ts` with their sources and the date they were verified. A model without a verified price can't be called.
 - Before every attempt, its worst case is reserved and written to the ledger: all input (the JSON schema of a structured answer included) at the dearest rate it could be billed, every output token allowed (reasoning included), and 1.1x for US-only routing on Claude. A call that could pass a limit is not sent.
 - After the call, the cost is computed from the provider's raw usage block: plain input, cache reads, cache writes by lifetime, and output (Claude's thinking and OpenAI's reasoning are part of output). The settlement is written next to the reservation.
-- A reservation that is never settled (a crash, or a run stopped mid-call, which the provider may still bill) stays charged at its worst case.
-- The SDK's own retries are off. Each retry is its own reserved and settled attempt. Error responses aren't billed; an attempt with no response at all is charged at its worst case.
-- The run stops (after charging the worst case) on anything it can't price with certainty: another service tier, a different model in the response, fallback or advisor steps, server tools, unknown routing, or more output than allowed. It also stops if a real cost ever passes the worst case reserved for it.
+- A reservation that is never settled (a crash, or a run stopped mid-call, which the provider may still bill) stays counted at its worst case.
+- The SDK's own retries are off. Each retry is its own reserved and settled attempt. Error responses are counted at zero; an attempt with no response at all is counted at its worst case.
+- The run stops (after counting the worst case) on anything it can't price with certainty: another service tier, a different model in the response, fallback or advisor steps, server tools, unknown routing, or more output than allowed. It also stops if a real cost ever passes the worst case reserved for it.
 - A ledger that can't be read in full stops everything; only one paid run can use it at a time.
-- A sample starts only if its ceiling with a usual plan (6 sections, everything at its limit, its check included) fits in what is left, and continues past its plan only if the rest still fits for the plan's real length. A run that reaches its budget leaves finished, checked samples, not half-written ones.
+- A sample starts only if its ceiling with a usual plan (6 sections, everything at its limit, its check included) fits in what is left, and continues past its plan only if the rest still fits for the plan's real length. A run that reaches its budget leaves finished, checked samples, not half-written ones. (`--admission likely` trades that guarantee for using more of the budget; see the phases above.)
 
-## Reasoning models
+## Models that think
 
-GPT-6.2 Sol always reasons, and its reasoning counts toward the output limit. With a condition's limit it could run
-out of room where a Claude model wouldn't, so it is sent with twice the condition's limit plus 4,000 tokens; its worst
-case covers all of it. If its visible answer is ever longer than the condition allows, the report lists it. The
-Claude models run without extended thinking, as Lyceo does today.
+Three candidates think before they answer, and their thinking counts toward the output limit and is billed as output:
+Claude Opus 5.5 always thinks (adaptive thinking can't be turned off), Claude Sonnet 5.5 thinks by default (its lowest
+setting only drops up-front thinking), and GPT-6.2 Sol always reasons. With a condition's limit they could run out of
+room where Sonnet 4.6, which runs without thinking as Lyceo does today, wouldn't. So they are sent with twice the
+condition's limit plus 4,000 tokens, and their worst case covers all of it. If a visible answer is ever longer than the
+condition allows, the report lists it.
+
+Their effort is set explicitly, at each provider's documented default (`EFFORT` in `models.ts`: Opus 5.5 medium, Sonnet
+5.5 high, GPT-6.2 Sol medium), so it is part of every sample's fingerprint and can't drift. Structured answers use the
+API's native JSON output, never forced tool use, which the 5.5 models reject.
+
+If Lyceo moves to one of these models, its own output limits need the same room: a 600-token explanation limit that
+includes thinking would cut many answers short.
 
 ## Truncation
 
@@ -128,4 +193,6 @@ repetitions of the same configuration on the same material. `report.md` has toke
 it names conditions and models, so read it after rating.
 
 The mathematical check is a model from the other provider (GPT-6.2 Sol checks Claude samples; Claude Opus 5.5 checks
-GPT samples) reading each sample against the lecture. Its findings are flags for the reviewer, not verdicts.
+GPT samples) reading each sample against the lecture. Every sample of a lecture is checked against the same text:
+the multimodal reading when the run makes it or it is cached, otherwise the text layer. Its findings are flags for the
+reviewer, not verdicts.

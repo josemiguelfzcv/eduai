@@ -1,20 +1,20 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { verifierFor, type SampleChecks } from './checks'
 import { CONDITION_IDS, type ConditionId } from './conditions'
 import { fakeProviders } from './fake'
 import { Ledger, ledgerSummary, LedgerError } from './ledger'
 import { loadMaterials, manifestSchema, syntheticMaterial, type Material } from './materials'
+import { privatePath } from './privacy'
 import { callModel, checkModels, modelClients, type CallRecord } from './models'
 import { lyceoPages, syntheticPdf } from './pdf'
 import { transcriptionCacheFile } from './pipeline'
-import { estimateRun, type Cell } from './plan'
+import { estimateRun, LIKELY_FACTOR, type Cell } from './plan'
 import { assertPricingFresh, CANDIDATES, MODELS, PRICING, priceOf } from './pricing'
 import { readKey, scoreRatings, type ScoreBy } from './review'
-import { cellsOf, isReusable, readRun, runExperiment, validatePhase, type Phase } from './runner'
+import { cellsOf, previewReuse, readRun, runExperiment, validatePhase, type Phase } from './runner'
 
 // The teaching benchmark. See bench/teach/README.md.
 //
@@ -37,8 +37,10 @@ const PAID_LEDGER = join(PRIVATE, 'ledger.jsonl')
 const CACHE = join(PRIVATE, 'cache')
 
 /**
- * The approved ceiling for the whole experiment, across every paid run: an absolute limit, not a target. It can't be
- * raised from the command line; a larger budget needs a new approval and a change here.
+ * The approved ceiling for the whole experiment, across every paid run: a limit, not a target. It can't be raised from
+ * the command line; a larger budget needs a new approval and a change here. The harness enforces it on its own count
+ * (provider-reported usage at verified list prices); the providers' bills are the final word, and only their own
+ * spend limits (a dedicated workspace and project) are enforced on their side.
  */
 export const EXPERIMENT_CEILING_USD = 20
 /** Kept free under the ceiling, so one call whose real cost beat its estimate still can't take the total past it. */
@@ -113,7 +115,14 @@ function phaseOptions(a: Args) {
     transcribeModel: str(a['transcribe-model'], 'claude-sonnet-4-6'),
     verifier: str(a.verifier, 'auto'),
     maxTranscribedPages: Number(str(a['max-transcribed-pages'], '40')),
+    admission: admissionOf(a),
   }
+}
+
+function admissionOf(a: Args): 'strict' | 'likely' {
+  const v = str(a.admission, 'strict')
+  if (v !== 'strict' && v !== 'likely') throw new Error('--admission is "strict" (the default) or "likely"')
+  return v
 }
 
 /** Repetitions continue after the samples earlier runs already made of the same configurations. */
@@ -142,33 +151,51 @@ async function materialsFor(a: Args) {
       ),
     )
   }
-  return loadMaterials(str(a.materials, DEFAULT_MATERIALS))
+  return loadMaterials(privatePath(str(a.materials, DEFAULT_MATERIALS), { what: 'The materials folder', allowTemp: true }))
 }
 
 const keyOf = (m: string, c: Cell) => `${m}/${c.condition}/${c.model}/r${c.replicate}`
 
-async function plan(a: Args) {
-  const reuseDirs = many(a.reuse).map((d) => resolve(d))
-  const o = withReplicates(phaseOptions(a), reuseDirs)
-  validatePhase(o)
-  const materials = await materialsFor(a)
-  const reused = new Set(reuseDirs.flatMap((d) => readRun(d).samples.filter(isReusable).map((s) => s.key)))
+/**
+ * What this run will generate and check, after what earlier runs can supply: the estimate, and the earlier samples
+ * refused because their inputs changed. A repeat run also shows the earlier samples of its configurations, so their
+ * checks count when they must be done again.
+ */
+async function estimateWithReuse(o: ReturnType<typeof phaseOptions>, materials: Material[], reuseDirs: string[], assumeTranscribed = false) {
   const cells = cellsOf(o)
+  const earlierCells: Cell[] =
+    o.phase === 'repeat' ? (o.pairs ?? []).flatMap((p) => Array.from({ length: (o.firstReplicate ?? 2) - 1 }, (_, i) => ({ ...p, replicate: i + 1 }))) : []
+  const reuse = reuseDirs.length
+    ? await previewReuse({ reuseDirs, materials, cells: [...earlierCells, ...cells], transcribeModel: o.transcribeModel, maxTranscribedPages: o.maxTranscribedPages, verifier: o.verifier, cacheDir: CACHE })
+    : { decisions: new Map<string, 'reuse' | 'recheck'>(), refused: [] as string[] }
   const est = await estimateRun({
-    cells,
+    cells: [...earlierCells.filter((c) => materials.some((m) => reuse.decisions.get(keyOf(m.manifest.id, c)) === 'recheck')), ...cells],
     transcribeModel: o.transcribeModel,
     verifier: o.verifier,
     materials,
     maxTranscribedPages: o.maxTranscribedPages,
-    skip: (m, c) => reused.has(keyOf(m, c)),
-    cached: (m, page) => a['assume-transcribed'] === true || existsSync(transcriptionCacheFile(m, page, o.transcribeModel, CACHE)),
+    reuse: (m, c) => reuse.decisions.get(keyOf(m, c)),
+    cached: (m, page) => assumeTranscribed || existsSync(transcriptionCacheFile(m, page, o.transcribeModel, CACHE)),
   })
+  return { cells, est, refused: reuse.refused, reused: [...reuse.decisions.keys()] }
+}
+
+async function plan(a: Args) {
+  const reuseDirs = many(a.reuse).map((d) => privatePath(d, { what: 'A run to reuse', allowTemp: true }))
+  const o = withReplicates(phaseOptions(a), reuseDirs)
+  validatePhase(o)
+  const materials = await materialsFor(a)
+  const { cells, est, refused, reused } = await estimateWithReuse(o, materials, reuseDirs, a['assume-transcribed'] === true)
+  if (reused.length) console.log(`Reused from earlier runs (same inputs): ${reused.join(', ')}`)
+  if (refused.length) console.log(`Not reusable, because their inputs changed (a paid run needs --regenerate-changed to write them again): ${refused.join('; ')}`)
   console.log(`Estimate for phase "${o.phase}" on ${materials.length} material(s):`)
   for (const l of est.lines)
     console.log(`  ${l.step.padEnd(11)} ${l.condition.padEnd(22)} ${l.model.padEnd(18)} ${String(l.calls).padStart(3)} calls  expected ${money(l.expectedUsd)}  at every limit ${money(l.ceilingUsd)}`)
   console.log(`Expected: ${money(est.expectedUsd)}. If every sample hit every limit (12 sections, all outputs full): ${money(est.ceilingUsd)}.`)
   console.log(
-    `A sample starts only if its own ceiling with a usual plan fits in what is left (the largest here: ${money(est.largestStartUsd)}), so a run budget of about ${money(est.suggestedRunBudgetUsd)} lets every sample start if costs are as expected.`,
+    o.admission === 'likely'
+      ? `With --admission likely, a sample starts if ${LIKELY_FACTOR} times its expected cost fits (the largest here: ${money(est.largestLikelyStartUsd)}).`
+      : `A sample starts only if its own ceiling with a usual plan fits in what is left (the largest here: ${money(est.largestStartUsd)}), so a run budget of about ${money(est.suggestedRunBudgetUsd)} lets every sample start if costs are as expected. With --admission likely it would need ${money(est.largestLikelyStartUsd)}.`,
   )
   console.log(`Prices verified ${PRICING.verifiedOn}. Models needed: ${neededModels(cells, o).join(', ')}.`)
   if (existsSync(PAID_LEDGER)) {
@@ -177,15 +204,6 @@ async function plan(a: Args) {
   } else console.log(`Nothing spent yet. Available: ${money(EXPERIMENT_CEILING_USD - SAFETY_MARGIN_USD)} of ${money(EXPERIMENT_CEILING_USD)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).`)
 }
 
-function assertPrivateDir(dir: string) {
-  const rel = relative(PRIVATE, dir)
-  if (rel.startsWith('..') || isAbsolute(rel)) throw new Error(`Outputs must stay under ${PRIVATE} (git-ignored); got ${dir}`)
-  try {
-    execFileSync('git', ['check-ignore', '-q', join(dir, 'probe')], { cwd: ROOT })
-  } catch {
-    throw new Error(`${dir} is not ignored by git; refusing to write private materials there`)
-  }
-}
 
 export function paidPreflight(a: Args) {
   if (Object.keys(a).some((k) => /budget|approved|cap|ceiling/.test(k) && k !== 'run-budget'))
@@ -194,7 +212,12 @@ export function paidPreflight(a: Args) {
   if (process.env.GITHUB_ACTIONS || process.env.CI)
     throw new Error('Paid runs are refused in CI: this repository is public, and its workflow logs and artifacts are too.')
   assertPricingFresh()
-  assertPrivateDir(join(PRIVATE, 'runs'))
+  for (const [path, what] of [
+    [join(PRIVATE, 'runs'), 'Paid runs'],
+    [CACHE, 'The transcription cache'],
+    [PAID_LEDGER, 'The spending ledger'],
+  ])
+    privatePath(path, { what })
   return { anthropicKey: process.env.ANTHROPIC_API_KEY, openaiKey: process.env.OPENAI_API_KEY }
 }
 
@@ -246,7 +269,7 @@ export async function smoke(
   } finally {
     ledger.release()
   }
-  say(`Smoke test charged USD ${ledger.runSpentUsd.toFixed(6)}.`)
+  say(`Smoke test counted USD ${ledger.runSpentUsd.toFixed(6)} (from the usage the providers reported).`)
   if (failures.length) throw new Error(`The smoke test failed: ${failures.join('; ')}. No experiment should run until this is fixed.`)
   return ledger
 }
@@ -263,31 +286,28 @@ export function assertSmokeTested(models: string[], ledgerFile = PAID_LEDGER) {
 
 async function run(a: Args) {
   const keys = paidPreflight(a)
-  const reuseDirs = many(a.reuse).map((d) => resolve(d))
+  // A paid run reuses only paid samples, kept under bench/private (runExperiment checks each run's mode too).
+  const reuseDirs = many(a.reuse).map((d) => privatePath(d, { what: 'A run to reuse in a paid run' }))
   const o = withReplicates(phaseOptions(a), reuseDirs)
   validatePhase(o)
   const cells = cellsOf(o)
   const models = neededModels(cells, o)
   assertSmokeTested(models)
+  const materials = await loadMaterials(privatePath(str(a.materials, DEFAULT_MATERIALS), { what: 'The materials of a paid run' }))
+  const { est, refused, reused } = await estimateWithReuse(o, materials, reuseDirs)
+  if (reused.length) console.log(`Reused from earlier runs (same inputs): ${reused.join(', ')}`)
+  if (refused.length && a['regenerate-changed'] !== true)
+    throw new Error(
+      `These earlier samples can't be reused, because their inputs changed: ${refused.join('; ')}. Writing them again costs money. Restore the inputs, or rerun with --regenerate-changed to accept that. Nothing was run.`,
+    )
   const available = await checkModels(models, keys)
   for (const m of available) console.log(`  ${m.model}: ${m.detail}`)
   if (available.some((m) => !m.available)) throw new Error('Not every model is available to these keys; nothing was run.')
-  const materials = await loadMaterials(str(a.materials, DEFAULT_MATERIALS))
-  const reused = new Set(reuseDirs.flatMap((d) => readRun(d).samples.filter(isReusable).map((s) => s.key)))
-  const est = await estimateRun({
-    cells,
-    transcribeModel: o.transcribeModel,
-    verifier: o.verifier,
-    materials,
-    maxTranscribedPages: o.maxTranscribedPages,
-    skip: (m, c) => reused.has(keyOf(m, c)),
-    cached: (m, page) => existsSync(transcriptionCacheFile(m, page, o.transcribeModel, CACHE)),
-  })
   const runCap = a['run-budget'] !== undefined ? Number(str(a['run-budget'], '0')) : undefined
   if (runCap !== undefined && !(runCap > 0)) throw new Error('--run-budget must be a positive number of US dollars')
   const view = paidLedgerView()
   const room = Math.min(view.availableUsd, runCap ?? Infinity)
-  console.log(`Expected cost: ${money(est.expectedUsd)} (every limit hit: ${money(est.ceilingUsd)}). Available: ${money(room)}; spent so far ${money(view.spentUsd)} of ${money(EXPERIMENT_CEILING_USD)}.`)
+  console.log(`Expected cost: ${money(est.expectedUsd)} (every limit hit: ${money(est.ceilingUsd)}). Available: ${money(room)}; counted so far ${money(view.spentUsd)} of ${money(EXPERIMENT_CEILING_USD)}.`)
   if (est.expectedUsd > room) throw new Error('The expected cost is more than what is available; nothing was run. Narrow the run, or give it a larger --run-budget within the ceiling.')
   const result = await runExperiment({
     mode: 'paid',
@@ -306,7 +326,7 @@ async function run(a: Args) {
 
 function finish(result: Awaited<ReturnType<typeof runExperiment>>) {
   console.log(
-    `\n${result.samples.length} samples (${result.samples.filter((s) => s.status === 'complete').length} complete${result.skipped.length ? `, ${result.skipped.length} not started for lack of budget` : ''}). Charged this run: USD ${result.ledger.runSpentUsd.toFixed(4)}; total USD ${result.ledger.spentUsd.toFixed(4)} of ${result.ledger.capUsd}.`,
+    `\n${result.samples.length} samples (${result.samples.filter((s) => s.status === 'complete').length} complete${result.skipped.length ? `, ${result.skipped.length} not started for lack of budget` : ''}). Counted this run: USD ${result.ledger.runSpentUsd.toFixed(4)}; total USD ${result.ledger.spentUsd.toFixed(4)} of ${result.ledger.capUsd} (the harness's count from provider-reported usage, not an invoice).`,
   )
   if (result.stopped) console.log(`Stopped early: ${result.stopped}`)
   console.log(`Blind review: ${join(result.runDir, 'review', 'index.html')}`)
@@ -315,8 +335,11 @@ function finish(result: Awaited<ReturnType<typeof runExperiment>>) {
 }
 
 async function dry(a: Args) {
-  const materials = a.materials ? await loadMaterials(str(a.materials, '')) : [await syntheticMaterial()]
-  const outDir = typeof one(a.out) === 'string' ? resolve(str(a.out, '')) : join(tmpdir(), 'lyceo-bench-dry')
+  const materials = a.materials ? await loadMaterials(privatePath(str(a.materials, ''), { what: 'The materials folder', allowTemp: true })) : [await syntheticMaterial()]
+  // A dry run on real lectures writes their text into its reviews and reports, so it stays under bench/private.
+  const synthetic = materials.every((m) => m.manifest.source === 'synthetic')
+  const requested = typeof one(a.out) === 'string' ? str(a.out, '') : synthetic ? join(tmpdir(), 'lyceo-bench-dry') : join(PRIVATE, 'dry')
+  const outDir = privatePath(requested, { what: 'The dry run’s output', allowTemp: synthetic })
   mkdirSync(outDir, { recursive: true })
   const fake = fakeProviders()
   const keys = { anthropicKey: 'dry-run', openaiKey: 'dry-run' }
@@ -348,7 +371,7 @@ async function dry(a: Args) {
 }
 
 async function score(a: Args) {
-  const dir = resolve(str(a.run, ''))
+  const dir = privatePath(str(a.run, ''), { what: 'The run to score', allowTemp: true })
   if (!existsSync(join(dir, 'key', 'key.json'))) throw new Error('Give the run folder with --run')
   const ratings = readFileSync(str(a.ratings, join(dir, 'review', 'ratings.csv')), 'utf8')
   const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')) as { samples: { key: string; checks: SampleChecks }[] }
@@ -369,30 +392,40 @@ async function score(a: Args) {
   if (problems.length) console.log(`\n${problems.join('\n')}`)
 }
 
-function ledger() {
-  if (!existsSync(PAID_LEDGER)) return console.log(`No paid spending yet. Ceiling ${money(EXPERIMENT_CEILING_USD)}.`)
-  const view = paidLedgerView()
+function ledger(a: Args) {
+  // --file reads another ledger (a dry run's) the same way.
+  const file = typeof one(a.file) === 'string' ? privatePath(str(a.file, ''), { what: 'The ledger to read', allowTemp: true }) : PAID_LEDGER
+  if (!existsSync(file)) return console.log(`No spending recorded yet. Ceiling ${money(EXPERIMENT_CEILING_USD)}.`)
+  const view = new Ledger(file, { capUsd: EXPERIMENT_CEILING_USD, marginUsd: SAFETY_MARGIN_USD }, 'view')
   const s = ledgerSummary(view.allEntries)
   console.log(
-    `Spent ${money(s.totalUsd)} of ${money(EXPERIMENT_CEILING_USD)}; available ${money(view.availableUsd)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).` +
-      (s.unmeasured ? ` ${s.unmeasured} call(s) couldn't be measured and were charged at their worst case.` : '') +
+    `Counted ${money(s.totalUsd)} of ${money(EXPERIMENT_CEILING_USD)}; available ${money(view.availableUsd)} (keeping ${money(SAFETY_MARGIN_USD)} in reserve).` +
+      (s.unmeasured ? ` ${s.unmeasured} call(s) couldn't be measured and were counted at their worst case.` : '') +
       (s.unsettled ? ` ${s.unsettled} call(s) were interrupted (or are in flight) and are counted at their worst case.` : ''),
   )
-  for (const [title, rows] of [['By run', s.byRun], ['By model', s.byModel], ['By step', s.byStep]] as const) {
+  const byProvider = new Map<string, { calls: number; usd: number }>()
+  for (const [model, g] of s.byModel) {
+    const provider = MODELS[model]?.provider ?? 'unknown'
+    const p = byProvider.get(provider) ?? { calls: 0, usd: 0 }
+    byProvider.set(provider, { calls: p.calls + g.calls, usd: p.usd + g.usd })
+  }
+  for (const [title, rows] of [['By provider (compare with each provider’s usage page)', [...byProvider]], ['By run', s.byRun], ['By model', s.byModel], ['By step', s.byStep]] as const) {
     console.log(`\n${title}:`)
     for (const [k, g] of rows) console.log(`  ${k.padEnd(48)} ${String(g.calls).padStart(4)} calls  ${money(g.usd)}`)
   }
+  console.log('\nThese are the harness’s own figures from the usage the providers reported, at the prices in bench/teach/pricing.ts. Each provider’s bill is the final word.')
 }
 
-async function main() {
-  const [command, ...rest] = process.argv.slice(2)
+/** Runs one command, as `npm run bench:teach -- <command> ...` would (exported for tests). */
+export async function runCommand(argv: string[]) {
+  const [command, ...rest] = argv
   const a = parseArgs(rest)
   if (command === 'plan') return plan(a)
   if (command === 'dry') return dry(a)
   if (command === 'smoke') return void (await smoke(a))
   if (command === 'run') return run(a)
   if (command === 'score') return score(a)
-  if (command === 'ledger') return ledger()
+  if (command === 'ledger') return ledger(a)
   if (command === 'check-models') {
     const models = list(a.models).length ? list(a.models) : [...CANDIDATES]
     for (const m of models) priceOf(m)
@@ -404,7 +437,7 @@ async function main() {
 }
 
 if (process.argv[1]?.endsWith('cli.ts'))
-  main().catch((err) => {
+  runCommand(process.argv.slice(2)).catch((err) => {
     console.error(process.env.BENCH_DEBUG && err instanceof Error ? err.stack : err instanceof Error ? err.message : err)
     process.exit(err instanceof LedgerError ? 2 : 1)
   })

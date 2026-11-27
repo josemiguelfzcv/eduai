@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { errorResponse, HttpError, requireUser } from '../../../../lib/server/auth'
-import { lectureId } from '../../../../lib/server/lessons'
+import { completeSections, lectureId } from '../../../../lib/server/lessons'
 import { requireLearningLoop } from '../../../../lib/server/learning-data'
 
 type Context = { params: Promise<{ id: string }> }
@@ -20,10 +20,15 @@ export async function PUT(req: NextRequest, context: Context) {
     }
     if (typeof body.currentSection === 'string' && SECTION.test(body.currentSection))
       update.current_section = body.currentSection
-    if (Array.isArray(body.completed))
+    if (Array.isArray(body.completed)) {
+      // Only a section that was written and passed its checks can be read to the end.
+      const complete = await completeSections(db, id)
       update.completed_sections = [
-        ...new Set(body.completed.filter((s: unknown) => typeof s === 'string' && SECTION.test(s))),
+        ...new Set(
+          body.completed.filter((s: unknown) => typeof s === 'string' && SECTION.test(s) && complete?.has(s)),
+        ),
       ].slice(0, 20)
+    }
     const p = body.position
     if (p && SECTION.test(String(p.section)) && BLOCK.test(String(p.block)) && Number.isFinite(Number(p.offset)))
       update.position = { section: p.section, block: p.block, offset: Math.min(1, Math.max(0, Number(p.offset))) }

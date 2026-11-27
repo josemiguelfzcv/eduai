@@ -12,7 +12,7 @@ import { anthropicCost, openaiCost, outputRoom, priceOf, UnmeasuredUsageError, w
 // settled on its own. The call's finish reason is reported as the provider gave it; a cut-off answer is never
 // passed on as complete.
 
-export type Step = 'smoke' | 'transcribe' | 'outline' | 'section' | 'explanation' | 'verify'
+export type Step = 'smoke' | 'transcribe' | 'outline' | 'section' | 'explanation' | 'verify' | 'ask'
 
 export type ModelRequest = {
   callId: string

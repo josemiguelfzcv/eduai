@@ -4,7 +4,8 @@ import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import type { Lesson, Personalization, Segment } from '../lesson'
 import { getStyle } from '../learning-styles'
-import { estimateClaudeUsd, reserveUsage, settleUsage } from './budget'
+import { estimateModelUsd, reserveUsage, settleUsage } from './budget'
+import { providerOf } from './models'
 import { describeStudent, MAX_SOURCE_CHARS } from './prompts'
 import { recordUsage, tokensFromSdk } from './usage'
 
@@ -15,22 +16,25 @@ const MODEL_ID = process.env.LYCEO_MODEL || 'claude-sonnet-4-6'
 const GRADE_MODEL_ID = process.env.LYCEO_GRADE_MODEL || MODEL_ID
 
 /**
- * Runs one Claude call: reserves its worst-case cost against the daily limits (where configured), makes the call,
- * then logs and settles its real tokens, cost and latency, whether it succeeds or fails.
+ * Runs one model call (Claude or OpenAI, by the model's id): reserves its worst-case cost against the daily limits
+ * (where configured), makes the call, then logs and settles its real tokens, cost and latency, whether it succeeds or
+ * fails. `budget.maxOutputTokens` is the limit actually sent to the model.
  */
 export async function tracked<T extends { usage: Parameters<typeof tokensFromSdk>[0] }>(
   task: string,
   model: string,
   userId: string | null | undefined,
-  budget: { promptChars: number; maxOutputTokens: number; studySessionId?: number | null },
+  budget: { promptChars: number; maxOutputTokens: number; studySessionId?: number | null; fallbackFrom?: string },
   run: () => Promise<T>,
 ): Promise<T> {
+  const provider = providerOf(model)
+  const fallbackFrom = budget.fallbackFrom
   const reservation = await reserveUsage({
     task,
-    provider: 'anthropic',
+    provider,
     model,
     userId,
-    estimateUsd: estimateClaudeUsd(model, budget.promptChars, budget.maxOutputTokens),
+    estimateUsd: estimateModelUsd(model, budget.promptChars, budget.maxOutputTokens),
     studySessionId: budget.studySessionId,
   })
   const started = Date.now()
@@ -38,12 +42,12 @@ export async function tracked<T extends { usage: Parameters<typeof tokensFromSdk
     const result = await run()
     const tokens = tokensFromSdk(result.usage)
     const latencyMs = Date.now() - started
-    const record = recordUsage({ task, provider: 'anthropic', model, latencyMs, ok: true, tokens, userId })
+    const record = recordUsage({ task, provider, model, latencyMs, ok: true, tokens, userId, fallbackFrom })
     await settleUsage(reservation, { ok: true, costUsd: record.costUsd, tokens, latencyMs })
     return result
   } catch (err) {
     const latencyMs = Date.now() - started
-    recordUsage({ task, provider: 'anthropic', model, latencyMs, ok: false, userId })
+    recordUsage({ task, provider, model, latencyMs, ok: false, userId, fallbackFrom })
     await settleUsage(reservation, { ok: false, costUsd: null, latencyMs })
     throw err
   }
@@ -252,30 +256,23 @@ Student's answer: <answer>${answer}</answer>`
 }
 
 /** The model stopped before finishing its answer (it hit the output limit, a filter, or stopped for another reason). */
-export class IncompleteAnswerError extends Error {
-  constructor(
-    readonly task: string,
-    readonly finishReason: string,
-  ) {
-    super(`${task} stopped before it was finished (finish reason: ${finishReason})`)
-    this.name = 'IncompleteAnswerError'
-  }
-}
-
 /**
- * A model call whose text streams to the browser as it's written (a lesson section, an Ask Lyceo answer), with the
- * same guard as tracked(): reserved against the daily limits before it starts, settled with its real cost after.
- * `onDone` runs with the whole text before the stream closes, so what was shown is saved. It runs only when the
- * model's own finish reason says the answer is complete ("stop"): an answer cut off by the output limit (or stopped
- * for any other reason) is never saved as if it were whole. Its tokens are still settled at their real cost, and the
- * stream ends in an error so the browser shows it didn't finish. A call that fails saves nothing either.
+ * One streamed model call (a lesson section, an Ask Lyceo answer), with the same guard as tracked(): reserved
+ * against the daily limits before it starts, settled with its real tokens and cost after, whatever happens. Each chunk
+ * goes to `onText` as it arrives, and the call resolves with the whole text and the model's own finish reason ("stop"
+ * when the answer is complete, "length" when the output limit cut it off), so the caller can check it before anything
+ * is kept: a cut-off or failing answer is never saved as if it were whole. It rejects only when the call itself failed
+ * (the provider's error, or `signal` aborting it), after settling it.
  */
-export async function trackedTextStream(opts: {
+export async function trackedStreamCall(opts: {
   task: string
   model: string
   userId: string
   promptChars: number
   maxOutputTokens: number
+  fallbackFrom?: string
+  signal?: AbortSignal
+  onText?: (chunk: string) => void
   start: (
     signal: AbortSignal,
     onError: (error: unknown) => void,
@@ -284,75 +281,48 @@ export async function trackedTextStream(opts: {
     usage: PromiseLike<Parameters<typeof tokensFromSdk>[0]>
     finishReason: PromiseLike<string>
   }
-  onDone: (text: string) => Promise<void>
-}): Promise<Response> {
+}): Promise<{ text: string; finishReason: string; costUsd: number | null }> {
+  const provider = providerOf(opts.model)
   const reservation = await reserveUsage({
     task: opts.task,
-    provider: 'anthropic',
+    provider,
     model: opts.model,
     userId: opts.userId,
-    estimateUsd: estimateClaudeUsd(opts.model, opts.promptChars, opts.maxOutputTokens),
+    estimateUsd: estimateModelUsd(opts.model, opts.promptChars, opts.maxOutputTokens),
   })
   const started = Date.now()
   const abort = new AbortController()
+  const stop = () => abort.abort(opts.signal?.reason)
+  if (opts.signal?.aborted) stop()
+  opts.signal?.addEventListener('abort', stop, { once: true })
   let failure: unknown = null
-  const result = opts.start(abort.signal, (error) => (failure = error))
-  const encoder = new TextEncoder()
-  const fail = async () => {
+  let settled = false
+  const base = { task: opts.task, provider, model: opts.model, userId: opts.userId, fallbackFrom: opts.fallbackFrom }
+  try {
+    const result = opts.start(abort.signal, (error) => (failure ??= error))
+    let text = ''
+    for await (const chunk of result.textStream) {
+      text += chunk
+      opts.onText?.(chunk)
+    }
+    if (abort.signal.aborted) throw abort.signal.reason ?? new DOMException('Aborted', 'AbortError')
+    if (failure) throw failure
+    const [usage, finishReason] = await Promise.all([result.usage, result.finishReason])
+    const tokens = tokensFromSdk(usage)
     const latencyMs = Date.now() - started
-    recordUsage({
-      task: opts.task,
-      provider: 'anthropic',
-      model: opts.model,
-      latencyMs,
-      ok: false,
-      userId: opts.userId,
-    })
-    await settleUsage(reservation, { ok: false, costUsd: null, latencyMs })
+    const complete = finishReason === 'stop'
+    const record = recordUsage({ ...base, latencyMs, ok: complete, tokens, finishReason })
+    settled = true
+    await settleUsage(reservation, { ok: complete, costUsd: record.costUsd, tokens, latencyMs })
+    return { text, finishReason, costUsd: record.costUsd }
+  } catch (err) {
+    if (!settled) {
+      const latencyMs = Date.now() - started
+      recordUsage({ ...base, latencyMs, ok: false })
+      await settleUsage(reservation, { ok: false, costUsd: null, latencyMs })
+    }
+    throw err
+  } finally {
+    opts.signal?.removeEventListener('abort', stop)
   }
-  const body = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let text = ''
-      let settled = false
-      try {
-        for await (const chunk of result.textStream) {
-          text += chunk
-          controller.enqueue(encoder.encode(chunk))
-        }
-        if (failure || !text.trim()) throw failure ?? new Error('The model returned no text')
-        const [usage, finishReason] = await Promise.all([result.usage, result.finishReason])
-        const tokens = tokensFromSdk(usage)
-        const complete = finishReason === 'stop'
-        const latencyMs = Date.now() - started
-        const record = recordUsage({
-          task: opts.task,
-          provider: 'anthropic',
-          model: opts.model,
-          latencyMs,
-          ok: complete,
-          tokens,
-          finishReason,
-          userId: opts.userId,
-        })
-        // The tokens were generated either way, so they are charged at their real cost.
-        settled = true
-        await settleUsage(reservation, { ok: complete, costUsd: record.costUsd, tokens, latencyMs })
-        if (!complete) throw new IncompleteAnswerError(opts.task, finishReason)
-        await opts.onDone(text)
-        controller.close()
-      } catch (err) {
-        if (!settled) await fail()
-        if (err instanceof IncompleteAnswerError) console.warn(`${err.message}; not saved`)
-        else console.error(`${opts.task} stream failed`, err)
-        controller.error(err)
-      }
-    },
-    cancel() {
-      // The student closed the page: stop writing.
-      abort.abort()
-    },
-  })
-  return new Response(body, {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' },
-  })
 }

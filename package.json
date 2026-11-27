@@ -18,10 +18,12 @@
     "db:server-role": "node scripts/db/server-role.mjs",
     "check:staging": "node --conditions=react-server --import tsx scripts/check-staging.ts",
     "cleanup:deletions": "node --conditions=react-server --import tsx scripts/cleanup-deletions.ts",
-    "bench:teach": "node --conditions=react-server --import tsx bench/teach/cli.ts"
+    "bench:teach": "node --conditions=react-server --import tsx bench/teach/cli.ts",
+    "bench:ask": "node --conditions=react-server --import tsx bench/ask/run.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.66",
+    "@ai-sdk/openai": "3.0.145",
     "@aws-sdk/client-s3": "^3.1026.0",
     "@aws-sdk/s3-request-presigner": "^3.1026.0",
     "@elevenlabs/elevenlabs-js": "^2.42.0",
@@ -45,7 +47,6 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@ai-sdk/openai": "3.0.145",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

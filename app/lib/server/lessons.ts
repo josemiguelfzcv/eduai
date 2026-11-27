@@ -1,19 +1,27 @@
 import 'server-only'
-import { anthropic } from '@ai-sdk/anthropic'
 import { generateText, Output, streamText } from 'ai'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { checkAnswer, checkPlan, checkSection, type CheckIssue, type SectionExpectation } from '../lesson-checks'
 import { STATE_LABEL } from '../mastery'
+import type { StreamEvent } from '../stream-events'
 import type { LectureSummary, LectureView, LessonMessage, MaterialRole } from '../views'
 import { cleanOutline, type OutlineSection, type ReadingAnchor } from '../written-lesson'
-import { tracked, trackedTextStream } from './ai'
+import { tracked, trackedStreamCall } from './ai'
+import { buildAskContext } from './ask-context'
 import { HttpError } from './auth'
 import { loadLearning, materialInfos, materialPages } from './learning-data'
+import { eventResponse, failureOf, withFallback } from './model-call'
+import { escalation, route, type Route } from './model-routing'
+import { languageModel, outputRoom, providerOptions } from './models'
 import { outlineRequest, sectionPages, sectionRequest, studentNotesText, TEACHER } from './prompts'
+import { askRequestV2, assignOrphans, LESSON_V2, planRequest, readPlan, rewriteRequest, sectionRequestV2, type LessonPlan } from './prompts-v2'
+import { SECTION_FAILED, writeCheckedSection, type ModelRequest, type SectionOutcome } from './section-writer'
 
 // The written lesson of each lecture, and Ask Lyceo beside it. The outline is planned once from the lecture's pages
-// and skill map; each section is written when the student reaches it and kept; Ask Lyceo answers with the section,
-// the pages and what the student's answers so far say about each skill. Everything is read and written with the
-// student's own session (row-level security); the model calls go through the daily limits.
+// and skill map; each section is written when the student reaches it, checked (lesson-checks.ts), rewritten if it
+// fails (section-writer.ts), and kept with its status; Ask Lyceo answers with the section, the pages and what the
+// student's answers so far say about each skill. Which model does what is decided in model-routing.ts. Everything is
+// read and written with the student's own session (row-level security); the model calls go through the daily limits.
 
 export const LESSON_PROMPT_VERSION = 'lesson-v1'
 
@@ -22,9 +30,10 @@ export function lectureId(raw: string) {
   if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(404, 'That lecture does not exist.')
   return id
 }
-const MODEL = process.env.LYCEO_MODEL || 'claude-sonnet-4-6'
-
 type DbResult<T> = { data: T | null; error: { message: string; code?: string } | null }
+
+/** The columns 0009_lesson_reliability.sql adds aren't there yet: Lyceo works as before without them. */
+const missingColumn = (e: { code?: string } | null) => e?.code === '42703' || e?.code === 'PGRST204'
 function must<T>(r: DbResult<T>): T {
   if (r.error) throw new Error(r.error.message)
   return r.data as T
@@ -85,6 +94,7 @@ export async function courseMaterials(db: SupabaseClient, courseId: number): Pro
     >,
   ])
   const progress = new Map(must(lessons).map((l) => [l.material_id, l]))
+  const notComplete = await failedSections(db)
   return inCourseOrder(must(materials).filter((m) => m.status !== 'failed' && m.status !== 'pending')).map((m) => {
     const lesson = progress.get(m.id)
     return {
@@ -95,10 +105,30 @@ export async function courseMaterials(db: SupabaseClient, courseId: number): Pro
       lectureDate: m.lecture_date,
       status: m.status,
       sections: lesson?.outline.length ?? 0,
-      completed: lesson?.completed_sections.length ?? 0,
+      completed: lesson?.completed_sections.filter((sid) => !notComplete.has(`${m.id}:${sid}`)).length ?? 0,
       openedAt: lesson?.opened_at ?? null,
     }
   })
+}
+
+/** The sections, across the student's lessons, that were checked and didn't pass ("material:section"). */
+async function failedSections(db: SupabaseClient): Promise<Set<string>> {
+  const r = (await db
+    .from('lesson_sections')
+    .select('section_id, status, material_lessons!inner(material_id)')
+    .eq('status', 'failed')) as unknown as DbResult<{ section_id: string; material_lessons: { material_id: number } }[]>
+  if (missingColumn(r.error)) return new Set()
+  return new Set(must(r).map((x) => `${x.material_lessons.material_id}:${x.section_id}`))
+}
+
+/** The sections of a lecture's lesson that are kept and passed their checks, or null if it has no lesson. */
+export async function completeSections(db: SupabaseClient, materialId: number): Promise<Set<string> | null> {
+  const lesson = await lessonOf(db, materialId)
+  if (!lesson) return null
+  const kept = await sectionRows(db, lesson.id)
+  const done = new Set<string>()
+  for (const row of kept.rows) if ((await statusOf(db, lesson, row, kept.migrated)) === 'complete') done.add(row.section_id)
+  return done
 }
 
 type LessonRow = {
@@ -107,16 +137,117 @@ type LessonRow = {
   current_section: string | null
   completed_sections: string[]
   position: ReadingAnchor | null
+  plan: LessonPlan | null
 }
 
-async function lessonOf(db: SupabaseClient, materialId: number) {
-  return must(
-    (await db
-      .from('material_lessons')
-      .select('id, outline, current_section, completed_sections, position')
-      .eq('material_id', materialId)
-      .maybeSingle()) as DbResult<LessonRow>,
-  )
+const LESSON_COLUMNS = 'id, outline, current_section, completed_sections, position'
+
+async function lessonOf(db: SupabaseClient, materialId: number): Promise<LessonRow | null> {
+  const select = (columns: string) =>
+    db.from('material_lessons').select(columns).eq('material_id', materialId).maybeSingle() as unknown as Promise<
+      DbResult<LessonRow>
+    >
+  let result = await select(`${LESSON_COLUMNS}, plan`)
+  if (missingColumn(result.error)) result = await select(LESSON_COLUMNS)
+  const row = must(result)
+  return row ? { ...row, plan: row.plan ?? null } : null
+}
+
+// ---------- the sections kept, and their status ----------
+
+type SectionRow = {
+  section_id: string
+  content: string
+  /** Null for a section written before statuses were kept: it is checked again when read. */
+  status: 'complete' | 'failed' | null
+  attempts: number
+  problems: (CheckIssue & { level?: 'error' | 'warning' })[]
+}
+
+async function sectionRows(db: SupabaseClient, lessonId: number): Promise<{ rows: SectionRow[]; migrated: boolean }> {
+  const select = (columns: string) =>
+    db.from('lesson_sections').select(columns).eq('lesson_id', lessonId) as unknown as Promise<DbResult<SectionRow[]>>
+  const full = await select('section_id, content, status, attempts, problems')
+  if (!missingColumn(full.error)) return { rows: must(full), migrated: true }
+  const legacy = must(await select('section_id, content'))
+  return { rows: legacy.map((r) => ({ ...r, status: null, attempts: 1, problems: [] })), migrated: false }
+}
+
+/** What the plan holds a section responsible for: its concepts (with their core results) and a worked example. */
+function expectationOf(section: OutlineSection, plan: LessonPlan | null): SectionExpectation {
+  const core = new Map((plan?.concepts ?? []).map((c) => [c.name, c.keyResult ?? null]))
+  return {
+    id: section.id,
+    title: section.title,
+    kind: section.kind,
+    minutes: section.minutes,
+    concepts: (section.concepts ?? []).map((name) => ({ name, keyResult: core.get(name) ?? null })),
+    workedExample: !!section.workedExample,
+  }
+}
+
+/** A section's status. One kept before statuses existed is checked now, and its status kept, so it isn't again. */
+async function statusOf(db: SupabaseClient, lesson: LessonRow, row: SectionRow, migrated: boolean) {
+  if (row.status) return row.status
+  const section = lesson.outline.find((s) => s.id === row.section_id)
+  if (!section) return 'failed' as const
+  const result = checkSection(row.content, expectationOf(section, lesson.plan))
+  const status = result.ok ? ('complete' as const) : ('failed' as const)
+  row.status = status
+  row.problems = result.errors.map((e) => ({ ...e, level: 'error' as const }))
+  if (migrated) {
+    const { error } = await db
+      .from('lesson_sections')
+      .update({ status, problems: row.problems, checked_at: new Date().toISOString() })
+      .eq('lesson_id', lesson.id)
+      .eq('section_id', row.section_id)
+      .is('status', null)
+    if (error) console.warn('could not keep a section status', error.message)
+  }
+  return status
+}
+
+/** Keeps a section's outcome. A complete section is never replaced; a failed draft is kept only where it can be. */
+async function saveSection(
+  db: SupabaseClient,
+  lesson: LessonRow,
+  sectionId: string,
+  outcome: SectionOutcome,
+  model: string,
+  migrated: boolean,
+) {
+  if (!migrated && outcome.status === 'failed') return
+  const row = {
+    content: outcome.content.trim().slice(0, 60_000),
+    model,
+    ...(migrated
+      ? {
+          status: outcome.status,
+          attempts: Math.min(50, outcome.attempts),
+          problems: [
+            ...outcome.problems.map((p) => ({ ...p, level: 'error' })),
+            ...outcome.warnings.map((p) => ({ ...p, level: 'warning' })),
+          ]
+            .slice(0, 20)
+            .map((p) => ({ code: p.code, message: p.message.slice(0, 300), level: p.level })),
+          checked_at: new Date().toISOString(),
+        }
+      : {}),
+  }
+  const inserted = await db.from('lesson_sections').insert({ lesson_id: lesson.id, section_id: sectionId, ...row })
+  if (inserted.error && inserted.error.code !== '23505') throw new Error(inserted.error.message)
+  // Kept meanwhile by another request, or a failed draft from before: replace it unless it is complete.
+  if (inserted.error && migrated) {
+    const updated = await db
+      .from('lesson_sections')
+      .update(row)
+      .eq('lesson_id', lesson.id)
+      .eq('section_id', sectionId)
+      .or('status.is.null,status.eq.failed')
+    if (updated.error) throw new Error(updated.error.message)
+  }
+  if (outcome.status === 'complete' && !lesson.current_section)
+    await db.from('material_lessons').update({ current_section: sectionId }).eq('id', lesson.id)
 }
 
 /** The lecture as the learning environment shows it: its place in the course, its lesson, its conversation. */
@@ -156,13 +287,13 @@ export async function lectureView(
     >,
     loadLearning(db, { courseId, ...clock }),
   ])
-  const sections = lesson
-    ? must(
-        (await db.from('lesson_sections').select('section_id, content').eq('lesson_id', lesson.id)) as DbResult<
-          { section_id: string; content: string }[]
-        >,
-      )
-    : []
+  const kept = lesson ? await sectionRows(db, lesson.id) : { rows: [], migrated: true }
+  const complete: Record<string, string> = {}
+  const failed: Record<string, string> = {}
+  for (const row of kept.rows) {
+    if ((await statusOf(db, lesson!, row, kept.migrated)) === 'complete') complete[row.section_id] = row.content
+    else failed[row.section_id] = SECTION_FAILED.checks
+  }
   const lectures = siblings.filter((s) => s.role === 'lecture')
   const index = lectures.findIndex((l) => l.id === id)
   const skillIds = materialInfos(learning).find((x) => x.id === id)?.skillIds ?? []
@@ -187,9 +318,11 @@ export async function lectureView(
       ? {
           id: lesson.id,
           outline: lesson.outline,
-          sections: Object.fromEntries(sections.map((s) => [s.section_id, s.content])),
+          sections: complete,
+          failed,
           currentSection: lesson.current_section,
-          completed: lesson.completed_sections,
+          // Read and complete: a section that didn't pass its checks doesn't count as read.
+          completed: lesson.completed_sections.filter((id) => id in complete),
           position: lesson.position,
         }
       : null,
@@ -250,7 +383,7 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
           )) as DbResult<{ id: number; name: string; objective: string | null; status: string }[]>,
       ).filter((s) => s.status === 'active')
     : []
-  const { system, prompt, maxOutputTokens, schema } = outlineRequest({
+  const planInput = {
     courseName: course.data?.name,
     lectureTitle: m.title,
     skills: skillRows.map((s) => ({
@@ -261,40 +394,77 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
     })),
     pages,
     graded: m.policy === 'graded',
-  })
-  const { output } = await tracked(
-    'lesson-outline',
-    MODEL,
-    userId,
-    { promptChars: system.length + prompt.length, maxOutputTokens },
-    () =>
-      generateText({
-        model: anthropic(MODEL),
-        system,
-        prompt,
-        maxOutputTokens,
-        output: Output.object({ schema }),
-      }),
-  )
-  const outline = cleanOutline(output.sections, {
-    skillIds: new Set(skillRows.map((s) => s.id)),
-    pages: new Set(pages.map((p) => p.n)),
-  })
+  }
+  const known = { skillIds: new Set(skillRows.map((s) => s.id)), pages: new Set(pages.map((p) => p.n)) }
+  const rt = route('lesson-plan')
+  let outline: OutlineSection[]
+  let plan: LessonPlan | null = null
+  let model = rt.model
+  if (rt.profile === 'v2') {
+    const req = planRequest(planInput)
+    const done = await withFallback(rt, (id, fallbackFrom) => {
+      const maxOutputTokens = outputRoom(id, req.maxOutputTokens)
+      return tracked(
+        'lesson-plan',
+        id,
+        userId,
+        { promptChars: req.system.length + req.prompt.length, maxOutputTokens, fallbackFrom },
+        () =>
+          generateText({
+            model: languageModel(id),
+            system: req.system,
+            prompt: req.prompt,
+            maxOutputTokens,
+            providerOptions: providerOptions(id),
+            output: Output.object({ schema: req.schema }),
+          }),
+      )
+    })
+    model = done.model
+    const read = readPlan(done.value.output, cleanOutline(done.value.output.sections, known))
+    plan = read.plan
+    outline = assignOrphans(read.outline, read.plan)
+    const checked = checkPlan({
+      concepts: plan.concepts,
+      sections: outline.map((s) => ({ ...s, concepts: s.concepts ?? [] })),
+    })
+    if (!checked.ok || checked.warnings.length)
+      console.warn(JSON.stringify({ event: 'lesson_plan_check', material: materialId, errors: checked.errors, warnings: checked.warnings }))
+  } else {
+    const { system, prompt, maxOutputTokens, schema } = outlineRequest(planInput)
+    const { output } = await tracked(
+      'lesson-outline',
+      model,
+      userId,
+      { promptChars: system.length + prompt.length, maxOutputTokens },
+      () =>
+        generateText({
+          model: languageModel(model),
+          system,
+          prompt,
+          maxOutputTokens,
+          output: Output.object({ schema }),
+        }),
+    )
+    outline = cleanOutline(output.sections, known)
+  }
   if (!outline.length) throw new HttpError(502, 'Lyceo couldn’t plan this lesson. Try again.')
-  const inserted = await db
-    .from('material_lessons')
-    .insert({ material_id: materialId, outline, model: MODEL, prompt_version: LESSON_PROMPT_VERSION })
-    .select('id, outline, current_section, completed_sections, position')
-    .single()
+  const row = { material_id: materialId, outline, model, prompt_version: plan ? LESSON_V2 : LESSON_PROMPT_VERSION }
+  const insert = (values: Record<string, unknown>) =>
+    db.from('material_lessons').insert(values).select(LESSON_COLUMNS).single() as unknown as Promise<DbResult<LessonRow>>
+  let inserted = await insert(plan ? { ...row, plan } : row)
+  if (plan && missingColumn(inserted.error)) inserted = await insert(row)
   if (inserted.error?.code === '23505') return (await lessonOf(db, materialId))!
-  return must(inserted as DbResult<LessonRow>)
+  return { ...must(inserted), plan }
 }
 
 // ---------- a section ----------
 
 /**
- * Writes one section of the lesson, streaming it to the browser, and keeps it. If it was written already, returns
- * it whole instead.
+ * One section of the lesson. Kept and complete already: JSON {content}. Otherwise its writing streams as events
+ * (stream-events.ts): the text as it's written, its checks, a rewrite of that section alone if it fails them, and how
+ * it ended. A section that couldn't be made to pass is kept as a failed draft (not shown), and the next request
+ * starts by rewriting it. A section is only written after every section before it is complete: it builds on them.
  */
 export async function writeSection(
   db: SupabaseClient,
@@ -307,13 +477,15 @@ export async function writeSection(
   if (!lesson) throw new HttpError(409, 'Plan the lesson first.')
   const index = lesson.outline.findIndex((s) => s.id === sectionId)
   if (index < 0) throw new HttpError(404, 'That section is not in this lesson.')
-  const { data: written } = await db
-    .from('lesson_sections')
-    .select('content')
-    .eq('lesson_id', lesson.id)
-    .eq('section_id', sectionId)
-    .maybeSingle()
-  if (written) return Response.json({ content: written.content })
+  const kept = await sectionRows(db, lesson.id)
+  const byId = new Map(kept.rows.map((r) => [r.section_id, r]))
+  const mine = byId.get(sectionId)
+  if (mine && (await statusOf(db, lesson, mine, kept.migrated)) === 'complete') return Response.json({ content: mine.content })
+  for (const before of lesson.outline.slice(0, index)) {
+    const row = byId.get(before.id)
+    if (!row || (await statusOf(db, lesson, row, kept.migrated)) !== 'complete')
+      throw new HttpError(409, `“${before.title}” has to be finished before this section.`)
+  }
 
   const section = lesson.outline[index]
   const [m, pages, view] = await Promise.all([
@@ -322,52 +494,125 @@ export async function writeSection(
     lectureView(db, userId, materialId, clock),
   ])
   const skills = view.skills.filter((s) => section.skillIds.includes(s.id))
-  const previous = index > 0 ? view.lesson?.sections[lesson.outline[index - 1].id] : undefined
+  const written = view.lesson?.sections ?? {}
   const notes = await studentNotes(db, userId, skills)
-  const { system, prompt, maxOutputTokens } = sectionRequest({
-    lectureTitle: m.title,
-    outline: lesson.outline,
-    sectionId,
-    skillNames: skills.map((s) => s.name),
-    previous,
-    pages,
-    notes,
-    graded: m.policy === 'graded',
-  })
+  const rt = route('lesson-section')
+  const graded = m.policy === 'graded'
+  const first: ModelRequest =
+    rt.profile === 'v2'
+      ? sectionRequestV2({
+          lectureTitle: m.title,
+          outline: lesson.outline,
+          plan: lesson.plan,
+          sectionId,
+          skillNames: skills.map((s) => s.name),
+          written,
+          pages,
+          notes,
+          graded,
+        })
+      : sectionRequest({
+          lectureTitle: m.title,
+          outline: lesson.outline,
+          sectionId,
+          skillNames: skills.map((s) => s.name),
+          previous: index > 0 ? written[lesson.outline[index - 1].id] : undefined,
+          pages,
+          notes,
+          graded,
+        })
+  const expect = expectationOf(section, lesson.plan)
+  let wroteWith = rt.model
 
-  return trackedTextStream({
-    task: 'lesson-section',
-    model: MODEL,
-    userId,
-    promptChars: system.length + prompt.length,
-    maxOutputTokens,
-    start: (abortSignal, onError) =>
-      streamText({
-        model: anthropic(MODEL),
-        system,
-        prompt,
-        maxOutputTokens,
-        abortSignal,
-        onError: ({ error }) => onError(error),
-      }),
-    onDone: async (text) => {
-      const saved = await db
-        .from('lesson_sections')
-        .insert({ lesson_id: lesson.id, section_id: sectionId, content: text.trim().slice(0, 60_000), model: MODEL })
-      // Written meanwhile by another request: keep that one.
-      if (saved.error && saved.error.code !== '23505') throw new Error(saved.error.message)
-      if (!lesson.current_section)
-        await db.from('material_lessons').update({ current_section: sectionId }).eq('id', lesson.id)
-    },
+  return eventResponse(async (emit, signal) => {
+    await writeCheckedSection({
+      expect,
+      first,
+      rewrite: (draft, problems) => rewriteRequest(first, draft, problems),
+      previous: mine
+        ? {
+            draft: mine.content,
+            problems: mine.problems.filter((p) => p.level !== 'warning'),
+            attempts: mine.attempts,
+          }
+        : null,
+      call: async (req, attempt, onText, callSignal) => {
+        const done = await streamRouted(rt, {
+          task: attempt > 1 || mine ? 'lesson-section-rewrite' : 'lesson-section',
+          userId,
+          req,
+          signal: callSignal,
+          onText,
+          emit,
+        })
+        wroteWith = done.model
+        return done.value
+      },
+      classify: (err) => (failureOf(err).kind === 'config' ? 'config' : 'provider'),
+      // Lyceo's own refusal (a daily limit, say) is shown with its own message.
+      messageOf: (err) => (err instanceof HttpError ? err.message : undefined),
+      emit,
+      signal,
+      save: (outcome) => saveSection(db, lesson, sectionId, outcome, wroteWith, kept.migrated),
+    })
+  }, SECTION_FAILED.unknown)
+}
+
+/**
+ * One streamed call on a route, falling back to its fallback model if the provider fails. A draft already streamed
+ * from the failed model is withdrawn ("reset") before the fallback's text streams.
+ */
+async function streamRouted(
+  rt: Route,
+  o: {
+    task: string
+    userId: string
+    req: ModelRequest | { system: string; messages: { role: 'user' | 'assistant'; content: string }[]; maxOutputTokens: number }
+    signal: AbortSignal
+    onText: (chunk: string) => void
+    emit: (e: StreamEvent) => void
+  },
+) {
+  let streamed = false
+  const chars = o.req.system.length + ('prompt' in o.req ? o.req.prompt.length : o.req.messages.reduce((n, x) => n + x.content.length, 0))
+  return withFallback(rt, (model, fallbackFrom) => {
+    if (fallbackFrom && streamed) o.emit({ type: 'reset' })
+    const maxOutputTokens = outputRoom(model, o.req.maxOutputTokens)
+    return trackedStreamCall({
+      task: o.task,
+      model,
+      userId: o.userId,
+      promptChars: chars,
+      maxOutputTokens,
+      fallbackFrom,
+      signal: o.signal,
+      onText: (chunk) => {
+        streamed = true
+        o.onText(chunk)
+      },
+      start: (abortSignal, onError) =>
+        streamText({
+          model: languageModel(model),
+          system: o.req.system,
+          ...('prompt' in o.req ? { prompt: o.req.prompt } : { messages: o.req.messages }),
+          maxOutputTokens,
+          providerOptions: providerOptions(model),
+          abortSignal,
+          onError: ({ error }) => onError(error),
+        }),
+    })
   })
 }
 
 // ---------- Ask Lyceo ----------
 
+export const ASK_FAILED = 'Lyceo couldn’t answer that just now. Try asking again.'
+
 /**
- * Answers a question beside the lesson, streaming it, and keeps both sides of the conversation. A question about a
- * passage carries the passage. The answer draws on the section being read, the lecture's pages and what the
- * student's answers so far show.
+ * Answers a question beside the lesson, streaming it as events, and keeps both sides of the conversation. A question
+ * about a passage carries the passage. The answer is checked before it is kept (it exists, its math draws); one that
+ * fails is rewritten once. Under LYCEO_AI_ROUTING=v2 the quick model answers, and a question that needs more
+ * (model-routing.ts: escalation) goes to the stronger model, as does a rewrite.
  */
 export async function askLyceo(
   db: SupabaseClient,
@@ -385,10 +630,11 @@ export async function askLyceo(
           quote: ask.context.quote?.replace(/\s+/g, ' ').trim().slice(0, 1500),
         }
       : null
-  const [m, view, pages] = await Promise.all([
+  const [m, view, pages, plan] = await Promise.all([
     getLectureMaterial(db, userId, materialId),
     lectureView(db, userId, materialId, clock),
     materialPages(db, materialId),
+    lessonOf(db, materialId).then((l) => l?.plan ?? null),
   ])
   const saved = await db
     .from('lesson_messages')
@@ -398,9 +644,41 @@ export async function askLyceo(
   const lesson = view.lesson
   const sectionId = context?.sectionId ?? lesson?.currentSection ?? lesson?.outline[0]?.id
   const section = lesson?.outline.find((s) => s.id === sectionId)
-  const sectionText = sectionId ? lesson?.sections[sectionId] : undefined
   const notes = await studentNotes(db, userId, view.skills)
-  const system = `${TEACHER}
+  const quick = route('ask')
+  const question = context?.quote ? `About this passage: "${context.quote}"\n\n${message}` : message
+  let system: string
+  let messages: { role: 'user' | 'assistant'; content: string }[]
+  let first: Route = quick
+  let stronger: Route = quick
+  if (quick.profile === 'v2') {
+    const built = buildAskContext({
+      lectureTitle: m.title,
+      outline: lesson?.outline ?? [],
+      sections: lesson?.sections ?? {},
+      plan,
+      sectionId,
+      quote: context?.quote ?? null,
+      question: message,
+      history: view.messages,
+      skills: view.skills,
+      pages,
+    })
+    ;({ system, messages } = askRequestV2({ background: built.background, history: built.history, question, notes }))
+    stronger = route('ask-escalated')
+    const decided = escalation({
+      question: message,
+      quote: context?.quote,
+      history: view.messages.map((x) => ({ role: x.role, content: x.content })),
+      strugglingSkills: built.struggling,
+      graded: m.policy === 'graded',
+    })
+    if (decided.escalate) first = stronger
+    console.log(JSON.stringify({ event: 'ask_route', model: first.model, escalated: decided.escalate, reasons: decided.reasons }))
+  } else {
+    // Today's Ask Lyceo, unchanged.
+    const sectionText = sectionId ? lesson?.sections[sectionId] : undefined
+    system = `${TEACHER}
 
 You are "Ask Lyceo", the course assistant beside the lesson the student is reading. They ask without leaving the lesson.
 - Answer the question they asked, at the depth they asked for: usually 60 to 250 words; a derivation when they ask for one.
@@ -410,45 +688,71 @@ You are "Ask Lyceo", the course assistant beside the lesson the student is readi
 - Markdown: **bold** sparingly, short lists when they help, displayed math between $$ lines. No headings.
 
 ${notes}`
-  const background = `Lecture: ${m.title}
+    const background = `Lecture: ${m.title}
 ${lesson ? `The lesson's sections: ${lesson.outline.map((s) => s.title).join(' | ')}` : ''}
 ${section ? `The student is reading: ${section.title}` : ''}
 ${sectionText ? `\nThat section's text:\n${sectionText.slice(0, 9000)}\n` : ''}
 The lecture's pages:
 ${sectionPages(pages, section?.pages ?? [], 14_000)}`
-  const history = view.messages.slice(-12).map((x) => ({
-    role: x.role === 'student' ? ('user' as const) : ('assistant' as const),
-    content:
-      x.role === 'student' && x.context?.quote ? `About this passage: "${x.context.quote}"\n\n${x.content}` : x.content,
-  }))
-  const question = context?.quote ? `About this passage: "${context.quote}"\n\n${message}` : message
-  const messages = [
-    { role: 'user' as const, content: `Background for this conversation (not from the student):\n${background}` },
-    { role: 'assistant' as const, content: 'Understood. I will answer from this lecture.' },
-    ...history,
-    { role: 'user' as const, content: question },
-  ]
-  const maxOutputTokens = 1500
-  return trackedTextStream({
-    task: 'ask-lyceo',
-    model: MODEL,
-    userId,
-    promptChars: system.length + messages.reduce((n, x) => n + x.content.length, 0),
-    maxOutputTokens,
-    start: (abortSignal, onError) =>
-      streamText({
-        model: anthropic(MODEL),
-        system,
-        messages,
-        maxOutputTokens,
-        abortSignal,
-        onError: ({ error }) => onError(error),
-      }),
-    onDone: async (text) => {
-      const answer = await db
-        .from('lesson_messages')
-        .insert({ material_id: materialId, role: 'lyceo', content: text.trim().slice(0, 20_000), context: null })
-      if (answer.error) throw new Error(answer.error.message)
-    },
-  })
+    const history = view.messages.slice(-12).map((x) => ({
+      role: x.role === 'student' ? ('user' as const) : ('assistant' as const),
+      content:
+        x.role === 'student' && x.context?.quote ? `About this passage: "${x.context.quote}"\n\n${x.content}` : x.content,
+    }))
+    messages = [
+      { role: 'user', content: `Background for this conversation (not from the student):\n${background}` },
+      { role: 'assistant', content: 'Understood. I will answer from this lecture.' },
+      ...history,
+      { role: 'user', content: question },
+    ]
+  }
+
+  return eventResponse(async (emit, left) => {
+    // The route may run for 120 seconds: a call still running at 110 is stopped, and a rewrite starts only early enough
+    // to finish, so the student is always told how it ended.
+    const started = Date.now()
+    const signal = AbortSignal.any([left, AbortSignal.timeout(110_000)])
+    const tries = [first, first === stronger ? first : stronger]
+    for (let i = 0; i < tries.length; i++) {
+      if (i && Date.now() - started > 50_000) break
+      emit({ type: 'state', state: i ? 'retrying' : 'generating', attempt: i + 1 })
+      if (i) emit({ type: 'reset' })
+      let done
+      try {
+        done = await streamRouted(tries[i], {
+          task: tries[i] === stronger && stronger !== quick ? 'ask-lyceo-escalated' : 'ask-lyceo',
+          userId,
+          req: { system, messages, maxOutputTokens: 1500 },
+          signal,
+          onText: (text) => emit({ type: 'delta', text }),
+          emit,
+        })
+      } catch (err) {
+        if (left.aborted) return
+        const kind = failureOf(err).kind
+        const message =
+          err instanceof HttpError
+            ? err.message
+            : kind === 'config'
+              ? 'Ask Lyceo isn’t available right now because of a setup problem on our side.'
+              : ASK_FAILED
+        emit({ type: 'failed', message, retryable: kind !== 'config' })
+        return
+      }
+      emit({ type: 'state', state: 'validating', attempt: i + 1 })
+      const text = done.value.text.trim()
+      const checked = checkAnswer(text)
+      const cut = done.value.finishReason !== 'stop'
+      if (checked.ok && !cut) {
+        const answer = await db
+          .from('lesson_messages')
+          .insert({ material_id: materialId, role: 'lyceo', content: text.slice(0, 20_000), context: null })
+        if (answer.error) throw new Error(answer.error.message)
+        emit({ type: 'complete', content: text })
+        return
+      }
+      console.warn(JSON.stringify({ event: 'ask_check_failed', attempt: i + 1, cut, problems: checked.errors.map((e) => e.code) }))
+    }
+    emit({ type: 'failed', message: ASK_FAILED, retryable: true })
+  }, ASK_FAILED)
 }

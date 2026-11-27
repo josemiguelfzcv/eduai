@@ -8,7 +8,7 @@ export const maxDuration = 120
 
 type Context = { params: Promise<{ id: string }> }
 
-/** Ask Lyceo: a question beside the lesson, answered as plain text streamed while it's written. */
+/** Ask Lyceo: a question beside the lesson, answered as events (lib/stream-events.ts) while it's written and checked. */
 export async function POST(req: NextRequest, context: Context) {
   try {
     const { user, db } = await requireUser(req)

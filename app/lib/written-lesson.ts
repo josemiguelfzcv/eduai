@@ -4,15 +4,21 @@
 //
 // The model writes each section in a small Markdown dialect:
 //
-//   Plain paragraphs, **bold**, *italic*, inline math $...$ and display math on its own lines: $$ ... $$
-//   - bulleted and 1. numbered lists
+//   Plain paragraphs, **bold**, *italic*, inline math $...$ (or \(...\)) and display math on its own lines:
+//   $$ ... $$ (or \[ ... \])
+//   - bulleted and 1. numbered lists; a numbered list interrupted by a formula keeps counting after it
+//   | tables | with a header row | and a |---| separator row |
 //   ### A subheading
+//   ```code```, kept as written
 //   :::definition What is a moment generating function?      boxes: definition, theorem, example, note,
 //   ...                                                       takeaways, practice; ":::" alone closes the box
 //   :::takeaways                                              a box inside an example becomes its side note
 //   - ...
 //   :::
 //   :::
+//
+// Generated text is untrusted: nothing here produces HTML. The page escapes every piece of text it draws
+// (lesson-render.ts), and a box of an unknown kind becomes a note rather than unbalancing the boxes around it.
 
 export type SectionKind = 'foundations' | 'concept' | 'derivation' | 'example' | 'practice' | 'summary'
 
@@ -24,16 +30,25 @@ export type OutlineSection = {
   skillIds: number[]
   pages: number[]
   minutes: number
+  /** Lesson v2: the names of the plan's concepts this section is responsible for teaching. */
+  concepts?: string[]
+  /** Lesson v2: whether the section must work an example with concrete numbers. */
+  workedExample?: boolean
 }
 
 export const BOX_KINDS = ['definition', 'theorem', 'example', 'note', 'takeaways', 'practice'] as const
 export type BoxKind = (typeof BOX_KINDS)[number]
 
+export type TableAlign = 'left' | 'center' | 'right' | null
+
 export type Block =
   | { type: 'paragraph'; id: string; text: string }
   | { type: 'heading'; id: string; text: string }
-  | { type: 'list'; id: string; ordered: boolean; items: string[] }
+  /** `start`: the number of the first item of a numbered list (it goes on counting after a formula). */
+  | { type: 'list'; id: string; ordered: boolean; start: number; items: string[] }
   | { type: 'math'; id: string; tex: string }
+  | { type: 'table'; id: string; header: string[]; align: TableAlign[]; rows: string[][] }
+  | { type: 'code'; id: string; text: string }
   | {
       type: 'box'
       id: string
@@ -46,6 +61,61 @@ export type Block =
 
 type Container = { blocks: Block[]; box: Extract<Block, { type: 'box' }> | null }
 
+/** Other names models give boxes, read as the nearest kind the page draws. */
+const BOX_ALIASES: Record<string, BoxKind> = {
+  warning: 'note',
+  caution: 'note',
+  pitfall: 'note',
+  mistake: 'note',
+  tip: 'note',
+  remark: 'note',
+  important: 'note',
+  intuition: 'note',
+  lemma: 'theorem',
+  proposition: 'theorem',
+  corollary: 'theorem',
+  result: 'theorem',
+  formula: 'theorem',
+  proof: 'theorem',
+  exercise: 'practice',
+  problem: 'practice',
+  check: 'practice',
+  summary: 'takeaways',
+}
+
+/**
+ * The cells of a table row, split on the pipes that separate cells: not on an escaped \| nor inside $...$, where a
+ * pipe is part of the formula (|x|, P(A | B)).
+ */
+export function tableCells(line: string): string[] {
+  let row = line.trim()
+  if (row.startsWith('|')) row = row.slice(1)
+  if (row.endsWith('|') && !row.endsWith('\\|')) row = row.slice(0, -1)
+  const cells: string[] = []
+  let cell = ''
+  let math = false
+  for (let i = 0; i < row.length; i++) {
+    const c = row[i]
+    if (c === '\\' && row[i + 1] === '|') {
+      cell += '|'
+      i++
+    } else if (c === '\\') {
+      cell += c + (row[i + 1] ?? '')
+      i++
+    } else if (c === '$') {
+      math = !math
+      cell += c
+    } else if (c === '|' && !math) {
+      cells.push(cell.trim())
+      cell = ''
+    } else cell += c
+  }
+  cells.push(cell.trim())
+  return cells
+}
+
+const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/
+
 /** Parses a section's text into blocks. Ids are `${sectionId}-b${n}` in reading order, stable as text is appended. */
 export function parseSection(sectionId: string, source: string): Block[] {
   const root: Container = { blocks: [], box: null }
@@ -55,20 +125,59 @@ export function parseSection(sectionId: string, source: string): Block[] {
   const top = () => stack[stack.length - 1]
 
   let paragraph: string[] = []
-  let list: { ordered: boolean; items: string[] } | null = null
-  let math: string[] | null = null
+  let list: { ordered: boolean; start: number; items: string[] } | null = null
+  let math: { lines: string[]; close: '$$' | '\\]' } | null = null
+  let code: string[] | null = null
+  let table: string[] = []
 
   const flushParagraph = () => {
     if (paragraph.length) top().blocks.push({ type: 'paragraph', id: id(), text: paragraph.join(' ').trim() })
     paragraph = []
   }
   const flushList = () => {
-    if (list?.items.length) top().blocks.push({ type: 'list', id: id(), ordered: list.ordered, items: list.items })
+    if (list?.items.length)
+      top().blocks.push({ type: 'list', id: id(), ordered: list.ordered, start: list.start, items: list.items })
     list = null
+  }
+  const flushTable = () => {
+    if (!table.length) return
+    const [head, rule, ...body] = table
+    if (rule !== undefined && TABLE_RULE.test(rule.trim())) {
+      const header = tableCells(head)
+      const align: TableAlign[] = tableCells(rule).map((c) =>
+        c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : null,
+      )
+      // Every row as wide as the header: short rows are padded, long ones cut.
+      const rows = body.map((r) => {
+        const cells = tableCells(r).slice(0, header.length)
+        return [...cells, ...Array(Math.max(0, header.length - cells.length)).fill('')]
+      })
+      top().blocks.push({ type: 'table', id: id(), header, align: align.slice(0, header.length), rows })
+    } else {
+      // Pipes without a header rule are not a table: shown as the text they are (the checks report it).
+      top().blocks.push({ type: 'paragraph', id: id(), text: table.map((l) => l.trim()).join(' ') })
+    }
+    table = []
   }
   const flush = () => {
     flushParagraph()
     flushList()
+    flushTable()
+  }
+  /**
+   * A numbered list that resumes right after a formula (or several) goes on counting from the list before it, so
+   * "1. ... $$...$$ 2. ..." reads 1, 2 and not 1, 1.
+   */
+  const startOf = (written: number) => {
+    const blocks = top().blocks
+    let i = blocks.length - 1
+    while (i >= 0 && blocks[i].type === 'math') i--
+    const before = blocks[i]
+    if (i < blocks.length - 1 && before?.type === 'list' && before.ordered) {
+      const next = before.start + before.items.length
+      return written <= 1 || written < next ? next : written
+    }
+    return written
   }
 
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
@@ -76,26 +185,59 @@ export function parseSection(sectionId: string, source: string): Block[] {
     const line = raw.trimEnd()
     const trimmed = line.trim()
 
-    if (math) {
-      // Inside display math: until a line ending in $$.
-      if (trimmed.endsWith('$$')) {
-        math.push(trimmed.slice(0, -2))
-        top().blocks.push({ type: 'math', id: id(), tex: math.join('\n').trim() })
-        math = null
-      } else math.push(line)
+    if (code) {
+      // Inside a code block: kept as written until the closing fence.
+      if (/^(```|~~~)/.test(trimmed)) {
+        top().blocks.push({ type: 'code', id: id(), text: code.join('\n') })
+        code = null
+      } else code.push(raw)
       continue
     }
+
+    if (math) {
+      // Inside display math: until a line ending in $$ (or \] when it opened with \[).
+      if (trimmed.endsWith(math.close)) {
+        math.lines.push(trimmed.slice(0, -math.close.length))
+        top().blocks.push({ type: 'math', id: id(), tex: math.lines.join('\n').trim() })
+        math = null
+      } else math.lines.push(line)
+      continue
+    }
+
+    if (/^(```|~~~)/.test(trimmed)) {
+      flush()
+      code = []
+      continue
+    }
+
+    if (trimmed.startsWith('|')) {
+      flushParagraph()
+      flushList()
+      table.push(trimmed)
+      continue
+    }
+    flushTable()
 
     const fence = /^:{3,}\s*([a-z]+)?\s*(.*)$/.exec(trimmed)
     if (fence) {
       flush()
-      const kind = fence[1] as BoxKind | undefined
-      if (kind && (BOX_KINDS as readonly string[]).includes(kind)) {
+      const named = fence[1]?.toLowerCase()
+      const kind = named
+        ? (BOX_KINDS as readonly string[]).includes(named)
+          ? (named as BoxKind)
+          : (BOX_ALIASES[named] ?? 'note')
+        : undefined
+      if (kind) {
         const box: Extract<Block, { type: 'box' }> = {
           type: 'box',
           id: id(),
           kind,
-          title: fence[2].trim() || null,
+          // An unknown kind keeps its own name as the title when it has none ("Proof", "Intuition").
+          title:
+            fence[2].trim() ||
+            (named && named !== kind && !(BOX_KINDS as readonly string[]).includes(named)
+              ? named[0].toUpperCase() + named.slice(1)
+              : null),
           blocks: [],
           aside: null,
           open: true,
@@ -112,12 +254,15 @@ export function parseSection(sectionId: string, source: string): Block[] {
       continue
     }
 
-    if (trimmed.startsWith('$$')) {
-      flush()
+    const opener = trimmed.startsWith('$$') ? '$$' : trimmed.startsWith('\\[') ? '\\[' : null
+    if (opener) {
+      flushParagraph()
+      flushList()
+      const close = opener === '$$' ? '$$' : '\\]'
       const rest = trimmed.slice(2)
-      if (rest.endsWith('$$') && rest.length > 2)
-        top().blocks.push({ type: 'math', id: id(), tex: rest.slice(0, -2).trim() })
-      else math = [rest]
+      if (rest.endsWith(close) && rest.length > close.length)
+        top().blocks.push({ type: 'math', id: id(), tex: rest.slice(0, -close.length).trim() })
+      else math = { lines: [rest], close }
       continue
     }
 
@@ -126,20 +271,34 @@ export function parseSection(sectionId: string, source: string): Block[] {
       continue
     }
 
-    const heading = /^#{2,4}\s+(.*)$/.exec(trimmed)
+    // A horizontal rule separates nothing the page doesn't already separate.
+    if (/^(\*\s*){3,}$|^(-\s*){3,}$|^(_\s*){3,}$/.test(trimmed)) {
+      flush()
+      continue
+    }
+
+    const heading = /^#{1,6}\s+(.*)$/.exec(trimmed)
     if (heading) {
       flush()
       top().blocks.push({ type: 'heading', id: id(), text: heading[1].trim() })
       continue
     }
 
-    const item = /^(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(trimmed)
+    const item = /^(?:([-*•+])|(\d+)[.)])\s+(.*)$/.exec(trimmed)
     if (item) {
       flushParagraph()
       const ordered = !!item[2]
       if (list && list.ordered !== ordered) flushList()
-      if (!list) list = { ordered, items: [] }
+      if (!list) list = { ordered, start: ordered ? startOf(Number(item[2])) : 1, items: [] }
       list.items.push(item[3])
+      continue
+    }
+
+    const quote = /^>\s?(.*)$/.exec(trimmed)
+    if (quote) {
+      // A quoted line reads as the text it quotes.
+      flushList()
+      if (quote[1].trim()) paragraph.push(quote[1].trim())
       continue
     }
 
@@ -152,8 +311,9 @@ export function parseSection(sectionId: string, source: string): Block[] {
     paragraph.push(trimmed)
   }
   flush()
-  // An unfinished formula (still streaming) shows what has arrived so far.
-  if (math) top().blocks.push({ type: 'math', id: id(), tex: math.join('\n').trim() })
+  // An unfinished formula or code block (still streaming) shows what has arrived so far.
+  if (math) top().blocks.push({ type: 'math', id: id(), tex: math.lines.join('\n').trim() })
+  if (code) top().blocks.push({ type: 'code', id: id(), text: code.join('\n') })
   return root.blocks
 }
 
@@ -204,6 +364,10 @@ export function blockText(b: Block): string {
       return b.items.join(' ')
     case 'math':
       return `$$${b.tex}$$`
+    case 'table':
+      return [b.header, ...b.rows].map((r) => r.join(' | ')).join('; ')
+    case 'code':
+      return b.text
     case 'box':
       return [b.title ?? '', ...b.blocks.map(blockText), b.aside ? blockText(b.aside) : ''].filter(Boolean).join(' ')
   }

@@ -7,7 +7,7 @@ import { deleteJSON } from '../../lib/supabase'
 import { ChatIcon, CloseIcon, MoreIcon, PersonIcon, PlusIcon, SendIcon } from './icons'
 import { LaurelMark } from './LaurelMark'
 import { RichText } from './LessonDocument'
-import { postStream } from './stream'
+import { postEvents } from './stream'
 
 // Ask Lyceo: a conversation beside the lesson. Asking never moves the lesson; the conversation scrolls on its own and
 // is kept per lecture. A question can carry a passage of the lesson (selected, or a box's "Ask about this").
@@ -67,10 +67,10 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
     setError(null)
     setAnswer('')
     try {
-      const text = await postStream(
+      const text = await postEvents(
         `/api/lectures/${lectureId}/ask`,
         { message, context: asked.context, ...clockBody() },
-        (t) => setAnswer(t),
+        { onDraft: (t) => setAnswer(t) },
       )
       setMessages((m) => [
         ...m,

@@ -105,7 +105,9 @@ describe('server modules against the staging schema', { skip: skipReason }, () =
     })
     const [row] =
       await db.admin`select status, cost_usd::float as cost, price_version from private.ai_usage where id = ${r!.id}`
-    assert.deepEqual(row, { status: 'settled', cost: 0.0371, price_version: '2026-11-22' })
+    // The price table that priced it (usage.ts PRICE_VERSION), so stored costs say which prices they used.
+    const { PRICE_VERSION } = await import('../../app/lib/server/usage')
+    assert.deepEqual(row, { status: 'settled', cost: 0.0371, price_version: PRICE_VERSION })
 
     await db.admin`update private.usage_limits set daily_usd = 0.05 where scope = 'student'`
     try {

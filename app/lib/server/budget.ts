@@ -1,7 +1,7 @@
 import 'server-only'
 import { HttpError } from './auth'
 import { pgCode, trustedDb } from './trusted-db'
-import { CLAUDE_PER_MTOK, PRICE_VERSION, TRANSCRIPTION_PER_MIN, VOICE_PER_1K_CHARS, type TokenCounts } from './usage'
+import { CLAUDE_PER_MTOK, OPENAI_PER_MTOK, PRICE_VERSION, TRANSCRIPTION_PER_MIN, VOICE_PER_1K_CHARS, type TokenCounts } from './usage'
 
 // Usage limits that hold even when many requests arrive at once. Before every paid call the server reserves its cost
 // in Postgres (private.usage_reserve, one atomic statement per limit); afterwards it settles the real cost. Students
@@ -44,6 +44,19 @@ export function estimateClaudeUsd(model: string, promptChars: number, maxOutputT
   const input = longPrompt ? 0.5 : price.input
   const output = longPrompt ? 2.5 : price.output
   return round6((inputTokens * input + maxOutputTokens * output) / 1e6)
+}
+
+/**
+ * A ceiling for one model call on either provider. An OpenAI prompt may be written to its cache on OpenAI's own
+ * initiative, billed above plain input, so the whole prompt is reserved at the cache-write price. `maxOutputTokens`
+ * is the limit actually sent, reasoning included.
+ */
+export function estimateModelUsd(model: string, promptChars: number, maxOutputTokens: number) {
+  const price = OPENAI_PER_MTOK[model]
+  if (!price) return estimateClaudeUsd(model, promptChars, maxOutputTokens)
+  const inputTokens = Math.ceil(promptChars / CHARS_PER_TOKEN) + 500
+  const long = inputTokens > 272_000
+  return round6(((long ? 2 : 1) * inputTokens * price.cacheWrite + (long ? 1.5 : 1) * maxOutputTokens * price.output) / 1e6)
 }
 
 export function estimateVoiceUsd(model: string, characters: number) {

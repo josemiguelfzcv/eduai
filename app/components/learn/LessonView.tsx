@@ -11,7 +11,8 @@ import { LaurelMark } from './LaurelMark'
 import { SectionBody, type AskAbout } from './LessonDocument'
 import { Breadcrumbs } from '../shell/Breadcrumbs'
 import { HEADER } from '../shell/Shell'
-import { postStream, putKeepalive } from './stream'
+import type { StreamState } from '../../lib/stream-events'
+import { postEvents, putKeepalive, WritingFailed } from './stream'
 import { useReadingPosition } from './useReadingPosition'
 
 // The main lesson. Lyceo teaches the lecture section by section: each section is written when the student reaches
@@ -33,7 +34,14 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
   const lectureId = view.lecture.id
   // Each section's text as far as it has arrived, and which ones are complete.
   const [texts, setTexts] = useState<Record<string, string>>(lesson?.sections ?? {})
+  // Complete means written and passed Lyceo's checks: only then can the student go on.
   const [finished, setFinished] = useState<ReadonlySet<string>>(() => new Set(Object.keys(lesson?.sections ?? {})))
+  // Sections that couldn't be written to standard, with what Lyceo said; they wait for the student to retry.
+  const [failures, setFailures] = useState<Record<string, { message: string; retryable: boolean }>>(() =>
+    failuresOf(lesson?.failed),
+  )
+  // What Lyceo is doing with a section being written: writing, checking it, or rewriting it.
+  const [states, setStates] = useState<Record<string, StreamState>>({})
   const [problem, setProblem] = useState<string | null>(null)
   const [completed, setCompleted] = useState<string[]>(lesson?.completed ?? [])
   const [current, setCurrent] = useState<string | null>(lesson?.currentSection ?? lesson?.outline[0]?.id ?? null)
@@ -50,7 +58,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
   const shown = outline.slice(0, index + 1)
   const next: OutlineSection | undefined = outline[index + 1]
   const section = outline[index]
-  const writing = (id: string) => !finished.has(id) && !(id === section?.id && problem)
+  const writing = (id: string) => !finished.has(id) && !failures[id] && !(id === section?.id && problem)
 
   // Plan the lesson the first time the lecture is opened.
   useEffect(() => {
@@ -61,30 +69,41 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
         setView(v)
         setTexts(v.lesson?.sections ?? {})
         setFinished(new Set(Object.keys(v.lesson?.sections ?? {})))
+        setFailures(failuresOf(v.lesson?.failed))
         setCurrent(v.lesson?.currentSection ?? v.lesson?.outline[0]?.id ?? null)
       })
       .catch((e) => setProblem(e instanceof Error ? e.message : 'Could not plan this lesson.'))
       .finally(() => (planning.current = false))
   }, [lesson, view.lecture.status, lectureId, setView])
 
-  /** Writes a section, its text arriving as it streams. A failure on the section being read is shown. */
+  /**
+   * Writes a section, its text arriving as it streams; a draft that fails Lyceo's checks is replaced by its rewrite.
+   * The section is complete only when the server says it passed. A failure on a section the student is reading is
+   * shown on it, with a retry; one prepared ahead is tried again when the student gets there.
+   */
   const write = useCallback(
     async (id: string, shown: boolean) => {
       inFlight.current.add(id)
+      setFailures((all) => without(all, id))
       try {
-        const text = await postStream(`/api/lectures/${lectureId}/sections/${id}`, clockBody(), (t) =>
-          setTexts((all) => ({ ...all, [id]: t })),
-        )
+        const text = await postEvents(`/api/lectures/${lectureId}/sections/${id}`, clockBody(), {
+          onDraft: (t) => setTexts((all) => ({ ...all, [id]: t })),
+          onState: (state) => setStates((all) => ({ ...all, [id]: state })),
+        })
         setTexts((all) => ({ ...all, [id]: text }))
         setFinished((all) => new Set([...all, id]))
       } catch (e) {
-        setTexts((all) => {
-          const rest = { ...all }
-          delete rest[id]
-          return rest
-        })
-        if (shown) setProblem(e instanceof Error ? e.message : 'Could not write this section.')
+        setTexts((all) => without(all, id))
+        if (shown)
+          setFailures((all) => ({
+            ...all,
+            [id]: {
+              message: e instanceof Error ? e.message : 'Could not write this section.',
+              retryable: !(e instanceof WritingFailed) || e.retryable,
+            },
+          }))
       } finally {
+        setStates((all) => without(all, id))
         inFlight.current.delete(id)
       }
     },
@@ -93,11 +112,13 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
 
   // The section being read is written if it isn't yet; once it is, the next one is prepared quietly.
   useEffect(() => {
-    if (!lesson || !section || problem) return
+    if (!lesson || !section || problem || failures[section.id]) return
     if (!finished.has(section.id)) {
       if (!inFlight.current.has(section.id)) write(section.id, true)
-    } else if (next && !finished.has(next.id) && !inFlight.current.has(next.id)) write(next.id, false)
-  }, [lesson, section, next, finished, problem, write])
+    } else if (next && !finished.has(next.id) && !failures[next.id] && !inFlight.current.has(next.id))
+      write(next.id, false)
+  }, [lesson, section, next, finished, failures, problem, write])
+  const lessonComplete = outline.length > 0 && outline.every((s) => finished.has(s.id))
 
   const save = useCallback(
     (body: { currentSection?: string; completed?: string[]; position?: ReadingAnchor }) =>
@@ -290,14 +311,33 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
                           {texts[s.id] ? (
                             <SectionBody sectionId={s.id} text={texts[s.id]} onAsk={onAsk} />
                           ) : writing(s.id) ? (
-                            <p className="flex items-center gap-3 text-[0.92rem] text-ink-soft">
-                              <span className="spinner" aria-hidden="true" /> Lyceo is writing this section
+                            <p className="flex items-center gap-3 text-[0.92rem] text-ink-soft" aria-live="polite">
+                              <span className="spinner" aria-hidden="true" /> {WRITING_LABEL[states[s.id] ?? 'generating']}
                             </p>
                           ) : null}
                           {writing(s.id) && texts[s.id] && (
                             <p className="mt-4 flex items-center gap-2 text-[0.86rem] text-ink-soft" aria-live="polite">
-                              <span className="spinner" aria-hidden="true" /> Writing
+                              <span className="spinner" aria-hidden="true" />{' '}
+                              {states[s.id] === 'validating'
+                                ? 'Checking'
+                                : states[s.id] === 'retrying'
+                                  ? 'Rewriting the parts that didn’t come out right'
+                                  : 'Writing'}
                             </p>
+                          )}
+                          {failures[s.id] && (
+                            <div role="alert" className="border-l-2 border-terracotta pl-4">
+                              <p className="text-terracotta">{failures[s.id].message}</p>
+                              {failures[s.id].retryable && (
+                                <button
+                                  type="button"
+                                  className="mt-2 text-[0.92rem] text-grove underline underline-offset-4"
+                                  onClick={() => write(s.id, true)}
+                                >
+                                  Try again
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                       </section>
@@ -323,6 +363,10 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
                         <button type="button" onClick={goOn} className={PRIMARY}>
                           <PlayIcon size={17} /> Continue: {next.title}
                         </button>
+                      ) : !lessonComplete ? (
+                        <p className="text-[0.92rem] text-ink-soft">
+                          A section above didn’t come out right. Once it’s rewritten, you can finish the lecture.
+                        </p>
                       ) : completed.includes(section.id) ? (
                         view.nextId && courseId ? (
                           <Link
@@ -424,4 +468,21 @@ function Notice({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   )
+}
+
+const WRITING_LABEL: Record<StreamState, string> = {
+  generating: 'Lyceo is writing this section',
+  validating: 'Lyceo is checking this section',
+  retrying: 'Lyceo is rewriting the parts of this section that didn’t come out right',
+}
+
+function failuresOf(failed: Record<string, string> | undefined) {
+  return Object.fromEntries(Object.entries(failed ?? {}).map(([id, message]) => [id, { message, retryable: true }]))
+}
+
+function without<T>(all: Record<string, T>, id: string): Record<string, T> {
+  if (!(id in all)) return all
+  const rest = { ...all }
+  delete rest[id]
+  return rest
 }

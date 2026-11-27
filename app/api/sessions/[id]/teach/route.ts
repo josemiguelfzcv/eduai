@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { errorResponse, HttpError, requireUser } from '../../../../lib/server/auth'
-import { writeExplanation, writePractice } from '../../../../lib/server/learning'
+import { writeExplanation, writeExplanationV2, writePractice } from '../../../../lib/server/learning'
+import { route } from '../../../../lib/server/model-routing'
+import type { ExplanationExpectation } from '../../../../lib/lesson-checks'
 import {
   loadSession,
   requireLearningLoop,
@@ -75,7 +77,7 @@ export async function POST(req: NextRequest, context: Context) {
       : { data: [] }
 
     const round = (used + 1) as 1 | 2
-    const explained = await writeExplanation({
+    const input = {
       skill: ctx,
       question: { prompt: item.prompt, choices: item.choices },
       answer: last.answer ?? '',
@@ -85,7 +87,24 @@ export async function POST(req: NextRequest, context: Context) {
       round,
       userId: user.id,
       studySessionId: id,
-    })
+    }
+    const isGraded = (graded ?? []).length > 0
+    const correct = correctAnswer(item.format, item.choices, k.key.accepted)
+    const explained =
+      route('explanation').profile === 'v2'
+        ? await writeExplanationV2({
+            ...input,
+            correctAnswer: correct.text,
+            expect: { correct: correct.expect, graded: isGraded },
+            graded: isGraded,
+            // The second round is told what the first said, so it can take another approach.
+            firstExplanation:
+              round === 2
+                ? (session.items.filter((i) => i.type === 'explanation' && i.skill_id === item.skill_id).at(-1)?.prompt ??
+                  null)
+                : null,
+          })
+        : await writeExplanation(input)
 
     // The citation is kept only if its words are really on that page of the student's material.
     const sources_ = citation(ctx.excerpts, explained.page, explained.quote)
@@ -109,7 +128,7 @@ export async function POST(req: NextRequest, context: Context) {
         slot,
         explanation: explanationText,
         previous: item.prompt,
-        graded: (graded ?? []).length > 0,
+        graded: isGraded,
         userId: user.id,
         studySessionId: id,
       })
@@ -139,4 +158,23 @@ export async function POST(req: NextRequest, context: Context) {
   } catch (err) {
     return errorResponse(err, 'Could not write the explanation. You can go on to the next question.')
   }
+}
+
+/** The correct answer from the answer key, as the explanation must state it and as the check looks for it. */
+function correctAnswer(
+  format: string | undefined,
+  choices: string[] | undefined,
+  accepted: string[],
+): { text: string; expect: ExplanationExpectation['correct'] } {
+  const first = accepted[0] ?? ''
+  if (format === 'choice' && choices?.length) {
+    const index = 'ABCDE'.indexOf(first.trim().toUpperCase())
+    const text = choices[index] ?? ''
+    return { text: `${first.trim().toUpperCase()}. ${text}`, expect: { type: 'choice', letter: first.trim().toUpperCase(), text } }
+  }
+  const raw = first.replace(/,/g, '').trim()
+  const fraction = raw.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/)
+  const value = fraction ? Number(fraction[1]) / Number(fraction[2]) : Number(raw.replace(/%$/, '')) / (raw.endsWith('%') ? 100 : 1)
+  if (format === 'number' && Number.isFinite(value)) return { text: first, expect: { type: 'number', value } }
+  return { text: first, expect: { type: 'text', text: first } }
 }

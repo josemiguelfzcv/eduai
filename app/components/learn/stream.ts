@@ -1,15 +1,28 @@
 'use client'
 
+import { followEvents, readEvents, type StreamState } from '../../lib/stream-events'
 import { ApiError, supabase } from '../../lib/supabase'
 
+/** Lyceo couldn't write a complete answer, and said why; `retryable` is false when trying again can't help yet. */
+export class WritingFailed extends ApiError {
+  constructor(
+    message: string,
+    public retryable: boolean,
+  ) {
+    super(message, retryable ? 502 : 503)
+  }
+}
+
 /**
- * POSTs with the student's session and reads a text answer as it streams, calling `onText` with everything so far.
- * A JSON answer (already written) is passed through whole. Resolves with the full text.
+ * POSTs with the student's session and follows an answer written as events (lib/stream-events.ts): `onDraft` gets the
+ * text as it stands (a rewrite replaces a draft that failed Lyceo's checks), `onState` what Lyceo is doing. A JSON
+ * answer (written and kept already) is passed through whole. Resolves with the content that was kept; rejects with
+ * WritingFailed, carrying the server's own message, when no complete answer could be written.
  */
-export async function postStream(
+export async function postEvents(
   url: string,
   body: unknown,
-  onText: (text: string) => void,
+  on: { onDraft?: (text: string) => void; onState?: (state: StreamState, attempt: number) => void },
   signal?: AbortSignal,
 ): Promise<string> {
   const { data } = await supabase.auth.getSession()
@@ -27,31 +40,40 @@ export async function postStream(
     const problem = type.includes('json') ? await res.json().catch(() => null) : null
     throw new ApiError(problem?.error ?? 'Something went wrong. Try again.', res.status)
   }
-  if (type.includes('json')) {
+  if (type.includes('application/json')) {
     const { content } = (await res.json()) as { content: string }
-    onText(content)
+    on.onDraft?.(content)
     return content
   }
+  const follow = followEvents()
   const reader = res.body!.getReader()
   const decoder = new TextDecoder()
-  let text = ''
+  let buffer = ''
+  const take = (events: ReturnType<typeof readEvents>['events']) => {
+    for (const e of events) {
+      follow.apply(e)
+      if (e.type === 'delta' || e.type === 'reset') on.onDraft?.(follow.draft)
+      else if (e.type === 'state') on.onState?.(e.state, e.attempt)
+    }
+  }
   for (;;) {
     let chunk: ReadableStreamReadResult<Uint8Array>
     try {
       chunk = await reader.read()
     } catch (err) {
-      // The server ends the stream in an error when the answer stopped before it was finished (cut off by the
-      // output limit, or the call failed). Nothing was saved, so the reader sees what happened and can retry.
       if (signal?.aborted) throw err
-      throw new ApiError('Lyceo stopped before finishing this, so it wasn’t saved. Try again.', 502)
+      throw new WritingFailed('The connection to Lyceo dropped before it finished. Try again.', true)
     }
     if (chunk.done) break
-    text += decoder.decode(chunk.value, { stream: true })
-    onText(text)
+    const read = readEvents(buffer + decoder.decode(chunk.value, { stream: true }))
+    buffer = read.rest
+    take(read.events)
   }
-  text += decoder.decode()
-  if (!text.trim()) throw new ApiError('Lyceo didn’t finish writing. Try again.', 502)
-  return text
+  take(readEvents(`${buffer}${decoder.decode()}\n`).events)
+  const end = follow.end
+  if (!end) throw new WritingFailed('Lyceo stopped before finishing this. Try again.', true)
+  if ('content' in end) return end.content
+  throw new WritingFailed(end.message, end.retryable)
 }
 
 /** PUT with the student's session, kept alive while the page closes. */

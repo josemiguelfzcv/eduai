@@ -9,8 +9,8 @@ export const maxDuration = 300
 type Context = { params: Promise<{ id: string; sectionId: string }> }
 
 /**
- * One section of the lesson. Written already: JSON {content}. Not yet: its text streams as it's written (plain
- * text), and is kept when it's done.
+ * One section of the lesson. Written and complete already: JSON {content}. Not yet: it is written, checked and, if
+ * it fails its checks, rewritten, as events (lib/stream-events.ts); it is kept as complete only once it passes.
  */
 export async function POST(req: NextRequest, context: Context) {
   try {

@@ -71,6 +71,7 @@ export function Blocks({
               <List
                 key={b.id}
                 {...leaf(b.id)}
+                {...(b.ordered && b.start !== 1 ? { start: b.start } : {})}
                 className={`${b.ordered ? 'list-decimal' : 'list-disc'} space-y-1 pl-5 marker:text-[#8a7a5a] ${
                   compact ? 'lesson-text' : PROSE
                 }`}
@@ -81,6 +82,52 @@ export function Blocks({
               </List>
             )
           }
+          case 'table':
+            return (
+              <div key={b.id} {...leaf(b.id)} className="max-w-full overflow-x-auto">
+                <table
+                  className={`w-full border-collapse font-sans ${compact ? 'text-[0.85em]' : 'text-[0.9rem]'} text-[#24231f]`}
+                >
+                  <thead>
+                    <tr className="border-b border-[#d9cbb0]">
+                      {b.header.map((cell, i) => (
+                        <th
+                          key={i}
+                          scope="col"
+                          style={{ textAlign: b.align[i] ?? 'left' }}
+                          className="px-2.5 py-1.5 font-semibold"
+                          dangerouslySetInnerHTML={{ __html: renderInline(cell) }}
+                        />
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.rows.map((row, r) => (
+                      <tr key={r} className="border-b border-[#ecdfca] last:border-0">
+                        {row.map((cell, i) => (
+                          <td
+                            key={i}
+                            style={{ textAlign: b.align[i] ?? 'left' }}
+                            className="px-2.5 py-1.5 align-top"
+                            dangerouslySetInnerHTML={{ __html: renderInline(cell) }}
+                          />
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          case 'code':
+            return (
+              <pre
+                key={b.id}
+                {...leaf(b.id)}
+                className="max-w-full overflow-x-auto rounded-[10px] border border-[#ecdfca] bg-[#f8efe1] px-3.5 py-2 font-mono text-[0.82rem] leading-relaxed text-[#2e2c26]"
+              >
+                <code>{b.text}</code>
+              </pre>
+            )
           case 'math':
             return (
               <div

@@ -129,7 +129,10 @@ function answerFor(system: string, prompt: string, structured: boolean, provider
 }
 
 /** A fetch that answers like the Anthropic Messages API and the OpenAI Responses API, for dry runs. */
-export function fakeProviders() {
+/** A canned answer for a request the teaching fakes don't know (the Ask Lyceo harness supplies its own). */
+export type FakeAnswer = (system: string, prompt: string, structured: boolean, provider: string) => { text: string; object?: Json } | null
+
+export function fakeProviders(custom?: FakeAnswer) {
   let overloadedOnce = false
   const calls = { anthropic: 0, openai: 0, models: 0 }
   const fetcher = async (input: unknown, init?: RequestInit): Promise<Response> => {
@@ -166,7 +169,7 @@ export function fakeProviders() {
         return json(400, { type: 'error', error: { type: 'invalid_request_error', message: '"thinking.type.disabled" is not supported for this model.' } })
       const tool = ((body.tools as Json[]) ?? []).find((t) => t.name === 'json')
       const structured = Boolean(tool) || Boolean((body.output_config as Json | undefined)?.format)
-      const answer = answerFor(system, prompt, structured, 'anthropic')
+      const answer = custom?.(system, prompt, structured, 'anthropic') ?? answerFor(system, prompt, structured, 'anthropic')
       const max = Number(body.max_tokens)
       let text = answer.text
       const visible = Math.ceil(text.length / CHARS_PER_TOKEN)
@@ -206,7 +209,7 @@ export function fakeProviders() {
       const messages = items.filter((m) => m.role === 'user')
       const prompt = allText('', messages)
       const structured = Boolean((body.text as Json | undefined)?.format)
-      const answer = answerFor(system, prompt, structured, 'openai')
+      const answer = custom?.(system, prompt, structured, 'openai') ?? answerFor(system, prompt, structured, 'openai')
       const max = Number(body.max_output_tokens)
       const visible = Math.ceil(answer.text.length / CHARS_PER_TOKEN)
       // It reasons before it answers, about 30% on top of the answer, and the reasoning counts toward the limit.

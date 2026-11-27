@@ -144,3 +144,126 @@ describe('the reading position', () => {
     assert.equal(scrollFor(anchor, { top: 260, height: 520 }), 390)
   })
 })
+
+// ---------- rendering problems seen in benchmark lessons ----------
+
+describe('rendering what models actually write', () => {
+  test('a Markdown table is a table, with alignment, and pipes inside formulas stay in their cell', () => {
+    const blocks = parseSection(
+      's2',
+      `The surrogate's weights:
+
+| Feature | Weight $w_i$ | Meaning |
+|:---|---:|:---:|
+| rain | $+1.47$ | more rain, more delay |
+| $|x - x'|$ | $0.20$ | distance \\| kernel |
+| short row |
+
+After the table.`,
+    )
+    const table = blocks.find((b) => b.type === 'table')
+    assert.ok(table && table.type === 'table', 'the table was left as raw text')
+    assert.deepEqual(table.header, ['Feature', 'Weight $w_i$', 'Meaning'])
+    assert.deepEqual(table.align, ['left', 'right', 'center'])
+    assert.deepEqual(table.rows[1], ["$|x - x'|$", '$0.20$', 'distance | kernel'])
+    assert.deepEqual(table.rows[2], ['short row', '', ''], 'short rows are padded to the header')
+    assert.equal(blocks.at(-1)?.type, 'paragraph')
+  })
+
+  test('pipes without a header rule stay text, so the checks can report them', () => {
+    const blocks = parseSection('s1', '| a | b |\n| 1 | 2 |')
+    assert.deepEqual(
+      blocks.map((b) => b.type),
+      ['paragraph'],
+    )
+  })
+
+  test('a numbered list keeps counting after a displayed formula', () => {
+    const blocks = parseSection(
+      's3',
+      `1. Compute the scores:
+$$S = QK^\\top$$
+2. Scale them by $\\sqrt{d_k}$.
+$$\\tilde S = S / \\sqrt{d_k}$$
+1. Apply the softmax row by row.
+
+A new list after a paragraph starts again:
+
+1. First
+2. Second`,
+    )
+    const lists = blocks.filter((b) => b.type === 'list')
+    assert.deepEqual(
+      lists.map((l) => (l.type === 'list' ? [l.start, l.items.length] : null)),
+      [
+        [1, 1],
+        [2, 1],
+        [3, 1],
+        [1, 2],
+      ],
+    )
+  })
+
+  test('\\[ \\] and \\( \\) are formulas too', () => {
+    const blocks = parseSection('s1', 'The objective:\n\\[\n\\xi(x) = \\arg\\min_g L(f, g, \\pi_x)\n\\]\nwhere \\(g\\) is simple.')
+    assert.deepEqual(
+      blocks.map((b) => b.type),
+      ['paragraph', 'math', 'paragraph'],
+    )
+    assert.match(blocks[1].type === 'math' ? blocks[1].tex : '', /arg\\min_g/)
+    assert.match(renderInline('where \\(g\\) is simple'), /class="katex"/)
+  })
+
+  test('a box of an unknown kind becomes a note and closes itself, not the example around it', () => {
+    const blocks = parseSection(
+      's4',
+      `:::example Fitting LIME
+Sample around $x$.
+:::warning Careful
+The kernel width matters.
+:::
+Then fit the weighted linear model.
+:::
+After the example.`,
+    )
+    const example = blocks[0]
+    assert.ok(example.type === 'box' && example.kind === 'example')
+    assert.deepEqual(
+      example.blocks.map((b) => b.type),
+      ['paragraph', 'box', 'paragraph'],
+      'the closing of the warning closed the example',
+    )
+    const warning = example.blocks[1]
+    assert.ok(warning.type === 'box' && warning.kind === 'note' && warning.title === 'Careful')
+    assert.equal(blocks[1].type, 'paragraph')
+    const proof = parseSection('s5', ':::proof\nBy linearity.\n:::')[0]
+    assert.ok(proof.type === 'box' && proof.kind === 'theorem' && proof.title === 'Proof')
+  })
+
+  test('a stray closing fence is ignored and an unclosed box stays marked open', () => {
+    const blocks = parseSection('s1', 'Text.\n:::\n:::definition Kernel\nA weight.')
+    assert.deepEqual(
+      blocks.map((b) => b.type),
+      ['paragraph', 'box'],
+    )
+    assert.ok(blocks[1].type === 'box' && blocks[1].open)
+  })
+
+  test('headings of any level, code kept as written, rules and quote markers dropped', () => {
+    const blocks = parseSection('s1', '# Attention\n\n---\n\n> Attention is a weighted average.\n\n```python\nw = softmax(s)\n```')
+    assert.deepEqual(
+      blocks.map((b) => b.type),
+      ['heading', 'paragraph', 'code'],
+    )
+    assert.equal(blocks[1].type === 'paragraph' ? blocks[1].text : '', 'Attention is a weighted average.')
+    assert.equal(blocks[2].type === 'code' ? blocks[2].text : '', 'w = softmax(s)')
+  })
+
+  test('generated HTML and links never become markup', () => {
+    const html = renderInline('<img src=x onerror="alert(1)"> and $\\href{javascript:alert(1)}{click}$')
+    assert.doesNotMatch(html, /<img|onerror="|href="javascript/i)
+    const cell = parseSection('s1', '| a |\n|---|\n| <script>alert(1)</script> |')[0]
+    assert.ok(cell.type === 'table')
+    assert.doesNotMatch(renderInline(cell.rows[0][0]), /<script/i)
+  })
+})

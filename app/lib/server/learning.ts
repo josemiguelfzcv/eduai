@@ -6,8 +6,13 @@ import type { Facet } from '../mastery'
 import type { GeneratedQuestion } from '../questions'
 import type { PageText, ProposedIdea } from '../skill-map'
 import type { PlannedQuestion } from '../study'
+import { checkExplanation, type ExplanationExpectation } from '../lesson-checks'
 import { tracked } from './ai'
+import { withFallback } from './model-call'
+import { route } from './model-routing'
+import { languageModel, outputRoom, providerOptions } from './models'
 import { explanationRequest, pagesForPrompt, skillBlock, TUTOR, type ExplanationInput, type SkillContext } from './prompts'
+import { explanationRequestV2, explanationText, type ExplanationInputV2 } from './prompts-v2'
 
 export { pagesForPrompt, type SkillContext }
 
@@ -178,6 +183,55 @@ export async function writeExplanation(opts: ExplanationInput & { userId: string
       }),
   )
   return output
+}
+
+/**
+ * Corrective feedback v2 (LYCEO_AI_ROUTING=v2): names the misconception, explains why it fails, works an example,
+ * goes back to the question that was missed and gives its correct answer (on graded work: the method and a hint, never
+ * the answer), and ends with a way to check themselves. A second round takes a different approach from the first.
+ * Checked before it is shown (checkExplanation): one that doesn't state the right answer, or gives away a graded one,
+ * is rewritten once; if it still doesn't, the answer line is set from the answer key itself.
+ */
+export async function writeExplanationV2(
+  opts: ExplanationInputV2 & { expect: ExplanationExpectation; userId: string; studySessionId: number },
+) {
+  const req = explanationRequestV2(opts)
+  const rt = route('explanation')
+  const ask = (prompt: string) =>
+    withFallback(rt, (model, fallbackFrom) => {
+      const maxOutputTokens = outputRoom(model, req.maxOutputTokens)
+      return tracked(
+        'explain',
+        model,
+        opts.userId,
+        { promptChars: req.system.length + prompt.length, maxOutputTokens, studySessionId: opts.studySessionId, fallbackFrom },
+        () =>
+          generateText({
+            model: languageModel(model),
+            system: req.system,
+            prompt,
+            maxOutputTokens,
+            providerOptions: providerOptions(model),
+            output: Output.object({ schema: req.schema }),
+          }),
+      )
+    })
+  let out = (await ask(req.prompt)).value.output
+  let checked = checkExplanation(explanationText({ ...out, backToQuestion: '' }), out.backToQuestion, opts.expect)
+  if (!checked.ok) {
+    console.warn(JSON.stringify({ event: 'explanation_check_failed', attempt: 1, problems: checked.errors.map((e) => e.code) }))
+    const again = `${req.prompt}\n\nA first version of this explanation had these problems; write it again without them:\n${checked.errors.map((e) => `- ${e.message}`).join('\n')}`
+    out = (await ask(again)).value.output
+    checked = checkExplanation(explanationText({ ...out, backToQuestion: '' }), out.backToQuestion, opts.expect)
+  }
+  if (!checked.ok) {
+    console.warn(JSON.stringify({ event: 'explanation_check_failed', attempt: 2, problems: checked.errors.map((e) => e.code) }))
+    if (checked.errors.some((e) => e.code === 'answer-missing'))
+      out = { ...out, backToQuestion: `Back to the question: the correct answer is ${opts.correctAnswer}.` }
+    if (checked.errors.some((e) => e.code === 'answer-given'))
+      out = { ...out, backToQuestion: 'Back to the question: try it again now, using the reasoning above step by step.' }
+  }
+  return { explanation: explanationText(out), page: out.page, quote: out.quote, inMaterial: out.inMaterial }
 }
 
 export async function writePractice(opts: {

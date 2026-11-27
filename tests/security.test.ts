@@ -132,12 +132,13 @@ test('every paid call reserves its cost first', () => {
   }
   const grading = read('app/lib/server/grading.ts')
   assert.equal((grading.match(/generateText\(/g) ?? []).length, (grading.match(/tracked\(/g) ?? []).length)
-  // Written lessons and Ask Lyceo: every call, streamed or not, goes through the same reservation.
+  // Written lessons and Ask Lyceo: every call, streamed or not, on either provider, goes through the same reservation
+  // (a routed call returns tracked() from inside withFallback, so it may be returned rather than awaited).
   for (const f of ['app/lib/server/lessons.ts', 'app/lib/server/learning.ts']) {
     const src = read(f)
     const count = (re: RegExp) => (src.match(re) ?? []).length
-    assert.equal(count(/generateText\(/g), count(/await tracked\(/g), `${f} has an unreserved generateText`)
-    assert.equal(count(/streamText\(/g), count(/trackedTextStream\(/g), `${f} has an unreserved streamText`)
+    assert.equal(count(/generateText\(/g), count(/(?:await|return) tracked\(/g), `${f} has an unreserved generateText`)
+    assert.equal(count(/streamText\(/g), count(/trackedStreamCall\(/g), `${f} has an unreserved streamText`)
   }
 })
 

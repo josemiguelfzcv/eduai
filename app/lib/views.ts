@@ -114,8 +114,10 @@ export type LectureView = {
   lesson: {
     id: number
     outline: import('./written-lesson').OutlineSection[]
-    /** The text of each section written so far. */
+    /** The text of each section written so far that passed Lyceo's checks. */
     sections: Record<string, string>
+    /** Sections that were written but didn't pass the checks, with what to tell the student. Their drafts stay on the server. */
+    failed?: Record<string, string>
     currentSection: string | null
     completed: string[]
     position: import('./written-lesson').ReadingAnchor | null

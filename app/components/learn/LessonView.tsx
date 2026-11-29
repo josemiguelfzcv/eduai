@@ -8,7 +8,8 @@ import type { OutlineSection, ReadingAnchor } from '../../lib/written-lesson'
 import { postJSON, putJSON } from '../../lib/supabase'
 import { DEPTH_DESCRIPTION, DEPTH_LABEL, type TechnicalDepth } from '../../lib/depth'
 import { DepthChoice, DepthSwitch } from './DepthControl'
-import { ArrowLeftIcon, ArrowRightIcon, ChatIcon, ClockIcon, PlayIcon, SparkleIcon } from './icons'
+import { ArrowLeftIcon, ArrowRightIcon, ChatIcon, ClockIcon, MoreIcon, PlayIcon, SparkleIcon } from './icons'
+import { DeleteLecture } from './DeleteLecture'
 import { LaurelMark } from './LaurelMark'
 import { SectionBody, type AskAbout } from './LessonDocument'
 import { Breadcrumbs } from '../shell/Breadcrumbs'
@@ -29,9 +30,11 @@ type Props = {
   onPractice: (skillIds: number[]) => Promise<void>
   /** Called when the lesson's progress changed, so the sidebar can update. */
   onProgress: () => void
+  /** Called once the lecture has been deleted: leave it for the course. */
+  onDeleted: () => void
 }
 
-export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProgress }: Props) {
+export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProgress, onDeleted }: Props) {
   const lesson = view.lesson
   const lectureId = view.lecture.id
   // Each section's text as far as it has arrived, and which ones are complete.
@@ -51,6 +54,11 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
   const contentRef = useRef<HTMLDivElement>(null)
   const inFlight = useRef(new Set<string>())
   const [planning, setPlanning] = useState(false)
+  // The lecture's own menu (delete), and the deletion panel once asked for.
+  const [menu, setMenu] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const noun =
+    view.lecture.role === 'assignment' ? 'assignment' : view.lecture.role === 'reading' ? 'reading' : view.lecture.role === 'lecture' ? 'lecture' : 'material'
   // The lecture's technical depth. A change is saved before the next section is asked for, so every section request
   // reads one depth on the server; sections already written, or being written, keep theirs.
   const [depth, setDepthState] = useState<TechnicalDepth>(view.depth)
@@ -251,8 +259,48 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
                 label="Next lecture"
                 icon={<ArrowRightIcon size={18} />}
               />
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMenu((v) => !v)}
+                  aria-label={`More for this ${noun}`}
+                  aria-haspopup="menu"
+                  aria-expanded={menu}
+                  className="grid size-10 place-items-center rounded-full border border-[#e2d5bf] bg-[#fffaf2] text-[#1d1c19] shadow-[0_1px_2px_rgba(80,60,30,0.08)] transition-colors hover:border-gold"
+                >
+                  <MoreIcon size={18} />
+                </button>
+                {menu && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-12 z-20 w-56 rounded-xl border border-line bg-panel py-1.5 shadow-xl"
+                  >
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setMenu(false)
+                        setDeleting(true)
+                      }}
+                      className="block w-full px-4 py-2 text-left text-[0.92rem] text-terracotta hover:bg-ink/[0.04]"
+                    >
+                      Delete this {noun}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
+          {deleting && (
+            <div className="mt-4">
+              <DeleteLecture
+                materialId={lectureId}
+                noun={noun}
+                onDeleted={onDeleted}
+                onCancel={() => setDeleting(false)}
+              />
+            </div>
+          )}
           {total > 0 && (
             <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-3">
               <div

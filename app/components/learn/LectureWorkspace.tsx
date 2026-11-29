@@ -143,6 +143,10 @@ export function LectureWorkspace({
       onAsk={ask}
       onPractice={practice}
       onProgress={() => workspace?.reload()}
+      onDeleted={() => {
+        workspace?.reload()
+        router.push(`/courses/${view.lecture.courseId ?? courseId}`)
+      }}
     />
   )
 }

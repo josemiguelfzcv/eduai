@@ -5,6 +5,7 @@ import { deleteMaterialFiles, privateUploadsEnabled } from '../../../lib/server/
 import { forgetMaterial } from '../../../lib/server/records'
 import { requireLearningLoop } from '../../../lib/server/learning-data'
 import { materialView } from '../../../lib/server/material-map'
+import { deletionImpact, ideasChoice, removeIdeas } from '../../../lib/server/material-delete'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -65,13 +66,18 @@ export async function PATCH(req: NextRequest, context: Context) {
   }
 }
 
-/** Deletes a material: its file first, then the row. If the file can't be deleted, the row stays so it can be retried. */
+/**
+ * Deletes a material: its file first, then (with ?ideas=remove) the ideas only it taught, then the row, which takes
+ * its written lesson and Ask Lyceo conversation with it. If a step fails, the row stays so it can be retried.
+ * ?ideas=keep (the default) leaves its ideas in the course's progress, as before.
+ */
 export async function DELETE(req: NextRequest, context: Context) {
   try {
     if (!privateUploadsEnabled()) throw new HttpError(404, 'This part of Lyceo is not available yet.')
     const { user, db } = await requireUser(req)
     const id = Number((await context.params).id)
     if (!Number.isSafeInteger(id)) throw new HttpError(404, 'That material does not exist.')
+    const ideas = ideasChoice(req.nextUrl.searchParams.get('ideas'))
 
     const { data: material, error } = await db
       .from('materials')
@@ -82,9 +88,12 @@ export async function DELETE(req: NextRequest, context: Context) {
     if (error) throw error
     if (!material) throw new HttpError(404, 'That material does not exist.')
 
+    // Measured before anything goes: which ideas only this material teaches.
+    const impact = ideas === 'remove' ? await deletionImpact(db, user.id, id) : null
     await deleteMaterialFiles(user.id, id)
+    const removed = impact ? await removeIdeas(db, impact.onlyHere.map((s) => s.id)) : { deleted: 0, hidden: 0 }
     await forgetMaterial(user.id, id)
-    return NextResponse.json({ deleted: true })
+    return NextResponse.json({ deleted: true, ideas: removed })
   } catch (err) {
     return errorResponse(err, 'Could not delete the material. Nothing was deleted.')
   }

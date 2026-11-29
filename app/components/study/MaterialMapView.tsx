@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import type { IdeaView, MaterialView } from '../../lib/views'
 import { Theo } from '../Theo'
+import { DeleteLecture } from '../learn/DeleteLecture'
 
 // A material's skill map, drawn from its view and the page's state. It opens like a lesson: the chalkboard says what
 // Lyceo found and holds the one button that matters. Below, each idea sits next to the page it comes from.
@@ -18,6 +19,7 @@ export type MaterialMapProps = {
   /** Where the learning environment is on: open the material as a written lesson (the main way to study it). */
   onLesson?: () => void
   onAskDelete: (ask: boolean) => void
+  /** Called once the material has been deleted (the deletion panel makes the request). */
   onDelete: () => void
 }
 
@@ -202,15 +204,14 @@ export function MaterialMapView(p: MaterialMapProps) {
           </Link>
         )}
         {p.confirmDelete ? (
-          <span className="flex flex-wrap items-center gap-3">
-            <span>Delete this file? Its ideas and your answers stay in the course.</span>
-            <button type="button" className="btn btn-quiet py-2" onClick={p.onDelete} disabled={p.busy !== null}>
-              {p.busy === 'delete' ? 'Deleting' : 'Delete'}
-            </button>
-            <button type="button" className="underline underline-offset-4" onClick={() => p.onAskDelete(false)}>
-              Keep it
-            </button>
-          </span>
+          <div className="w-full">
+            <DeleteLecture
+              materialId={m.id}
+              noun="material"
+              onDeleted={p.onDelete}
+              onCancel={() => p.onAskDelete(false)}
+            />
+          </div>
         ) : (
           <button
             type="button"

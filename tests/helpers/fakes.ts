@@ -15,7 +15,15 @@ const MIGRATION_0010 = ['depth', 'technical_depth']
  * An in-memory stand-in for the student's Supabase client. `unmigrated` answers as Postgres would before 0009 and
  * 0010; `before0010` as it would with 0009 applied and 0010 not yet (where staging is until 0010 is applied).
  */
-export function memoryDb(seed: Record<string, Row[]>, opts: { unmigrated?: boolean; before0010?: boolean } = {}) {
+export function memoryDb(
+  seed: Record<string, Row[]>,
+  opts: {
+    unmigrated?: boolean
+    before0010?: boolean
+    /** Row-level security on deletes: a row this refuses is left in place, with no error (as Postgres does). */
+    deletable?: (table: string, row: Row, tables: Record<string, Row[]>) => boolean
+  } = {},
+) {
   const missing = [...(opts.unmigrated ? MIGRATION_0009 : []), ...(opts.unmigrated || opts.before0010 ? MIGRATION_0010 : [])]
   const tables: Record<string, Row[]> = structuredClone(seed)
   const log: { op: 'insert' | 'update'; table: string; row: Row; count?: number }[] = []
@@ -73,8 +81,9 @@ export function memoryDb(seed: Record<string, Row[]>, opts: { unmigrated?: boole
         return { data: hit, error: null }
       }
       if (mode === 'delete') {
-        tables[table] = list.filter((r) => !hit.includes(r))
-        return { data: null, error: null }
+        const gone = hit.filter((r) => opts.deletable?.(table, r, tables) ?? true)
+        tables[table] = list.filter((r) => !gone.includes(r))
+        return { data: gone, error: null }
       }
       if (table === 'lesson_sections' && columns.includes('material_lessons!inner'))
         return {

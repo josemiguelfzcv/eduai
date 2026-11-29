@@ -7,7 +7,7 @@ import { AppShell, LoadingNote, useRequiredUser } from '../../components/AppShel
 import { startQuickCheck } from '../../components/study/client'
 import { MaterialMapView } from '../../components/study/MaterialMapView'
 import type { IdeaView, MaterialView } from '../../lib/views'
-import { deleteJSON, getJSON, postJSON } from '../../lib/supabase'
+import { getJSON, postJSON } from '../../lib/supabase'
 
 /** A material's skill map: every idea with its page, and a yes or no only for what Lyceo wasn't sure of. */
 export default function MaterialMap() {
@@ -79,16 +79,8 @@ export default function MaterialMap() {
     }
   }
 
-  const remove = async () => {
-    setBusy('delete')
-    try {
-      await deleteJSON(`/api/materials/${id}`)
-      router.push(view?.material.courseId ? `/courses/${view.material.courseId}` : '/dashboard')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not delete it.')
-      setBusy(null)
-    }
-  }
+  // Deleted by the deletion panel, which shows what goes with it first: leave for the course.
+  const remove = () => router.push(view?.material.courseId ? `/courses/${view.material.courseId}` : '/dashboard')
 
   if (!view) {
     return (

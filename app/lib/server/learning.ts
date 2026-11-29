@@ -7,9 +7,10 @@ import type { GeneratedQuestion } from '../questions'
 import type { PageText, ProposedIdea } from '../skill-map'
 import type { PlannedQuestion } from '../study'
 import { checkExplanation, type ExplanationExpectation } from '../lesson-checks'
+import { checkSkillMap, type MapIssue } from '../skill-map-checks'
 import { tracked } from './ai'
 import { withFallback } from './model-call'
-import { route } from './model-routing'
+import { route, skillMapEscalation, type Route } from './model-routing'
 import { languageModel, outputRoom, providerOptions } from './models'
 import { explanationRequest, pagesForPrompt, skillBlock, TUTOR, type ExplanationInput, type SkillContext } from './prompts'
 import { explanationRequestV2, explanationText, type ExplanationInputV2 } from './prompts-v2'
@@ -73,21 +74,95 @@ ${existing}
 Material: ${opts.title}
 ${pagesForPrompt(opts.pages)}`
   const maxOutputTokens = 2500
-  const { output } = await tracked(
-    'map-skills',
-    MODEL,
-    opts.userId,
-    { promptChars: system.length + prompt.length, maxOutputTokens },
-    () =>
-      generateText({
-        model: anthropic(MODEL),
-        system,
-        prompt,
-        maxOutputTokens,
-        output: Output.object({ schema: mapSchema }),
-      }),
-  )
-  return output.ideas
+  const rt = route('skill-map')
+  if (rt.profile !== 'v2') {
+    // Today's skill map, unchanged.
+    const { output } = await tracked(
+      'map-skills',
+      MODEL,
+      opts.userId,
+      { promptChars: system.length + prompt.length, maxOutputTokens },
+      () =>
+        generateText({
+          model: anthropic(MODEL),
+          system,
+          prompt,
+          maxOutputTokens,
+          output: Output.object({ schema: mapSchema }),
+        }),
+    )
+    return output.ideas
+  }
+  return mapWithChecks({ ...opts, system, prompt, maxOutputTokens, rt })
+}
+
+/**
+ * Skill mapping under v2: GPT-6 Luna, its map checked (skill-map-checks.ts) before it is accepted. A map that fails
+ * the checks is asked for once more on Luna, told exactly what failed; if it still fails and an escalation model is
+ * configured (LYCEO_MODEL_SKILL_MAP_ESCALATION), once on that model. At most three calls, then the map with the
+ * fewest problems is used: verifyIdeas still keeps only real pages and marks unverified ideas inferred. A provider
+ * failure falls back only if LYCEO_AI_FALLBACK=legacy says so; otherwise it is reported as it is.
+ */
+async function mapWithChecks(o: {
+  title: string
+  pages: PageText[]
+  existing: { id: number; name: string; objective: string | null }[]
+  userId: string
+  system: string
+  prompt: string
+  maxOutputTokens: number
+  rt: Route
+}): Promise<ProposedIdea[]> {
+  const escalation = skillMapEscalation()
+  const ask = async (rt: Route, task: string, prompt: string, escalatedFrom?: string) =>
+    (
+      await withFallback(rt, (model, fallbackFrom) => {
+        const maxOutputTokens = outputRoom(model, o.maxOutputTokens)
+        return tracked(
+          task,
+          model,
+          o.userId,
+          { promptChars: o.system.length + prompt.length, maxOutputTokens, fallbackFrom, escalatedFrom },
+          () =>
+            generateText({
+              model: languageModel(model),
+              system: o.system,
+              prompt,
+              maxOutputTokens,
+              providerOptions: providerOptions(model),
+              output: Output.object({ schema: mapSchema }),
+            }),
+        )
+      })
+    ).value.output.ideas
+  const again = (ideas: ProposedIdea[], problems: MapIssue[]) => `${o.prompt}
+
+A first map of this material didn't pass Lyceo's checks:
+${JSON.stringify({ ideas }).slice(0, 12_000)}
+
+What has to change:
+${problems.map((p) => `- ${p.message}`).join('\n')}
+
+Write the whole map again with every problem fixed. Keep the ideas that were right.`
+
+  let ideas = await ask(o.rt, 'map-skills', o.prompt)
+  let check = checkSkillMap(ideas, o.pages, o.existing)
+  let best = { ideas, check }
+  const tries: { rt: Route; task: string; escalatedFrom?: string }[] = [
+    { rt: o.rt, task: 'map-skills-retry' },
+    ...(escalation ? [{ rt: escalation, task: 'map-skills-escalated', escalatedFrom: o.rt.model }] : []),
+  ]
+  for (const t of tries) {
+    if (check.ok) break
+    console.warn(JSON.stringify({ event: 'skill_map_check_failed', model: o.rt.model, problems: check.errors.map((e) => e.code) }))
+    ideas = await ask(t.rt, t.task, again(best.ideas, best.check.errors), t.escalatedFrom)
+    check = checkSkillMap(ideas, o.pages, o.existing)
+    if (check.ok || check.errors.length < best.check.errors.length || (check.errors.length === best.check.errors.length && check.kept > best.check.kept))
+      best = { ideas, check }
+  }
+  if (!best.check.ok)
+    console.warn(JSON.stringify({ event: 'skill_map_accepted_with_problems', problems: best.check.errors.map((e) => e.code), kept: best.check.kept }))
+  return best.ideas
 }
 
 // ---------- questions ----------

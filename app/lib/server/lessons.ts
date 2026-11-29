@@ -1,6 +1,7 @@
 import 'server-only'
 import { generateText, Output, streamText } from 'ai'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { DEFAULT_DEPTH, parseDepth, type TechnicalDepth } from '../depth'
 import { checkAnswer, checkPlan, checkSection, type CheckIssue, type SectionExpectation } from '../lesson-checks'
 import { STATE_LABEL } from '../mastery'
 import type { StreamEvent } from '../stream-events'
@@ -14,7 +15,21 @@ import { eventResponse, failureOf, withFallback } from './model-call'
 import { escalation, route, type Route } from './model-routing'
 import { languageModel, outputRoom, providerOptions } from './models'
 import { outlineRequest, sectionPages, sectionRequest, studentNotesText, TEACHER } from './prompts'
-import { askRequestV2, assignOrphans, LESSON_V2, planRequest, readPlan, rewriteRequest, sectionRequestV2, type LessonPlan } from './prompts-v2'
+import {
+  ASK_DEPTH,
+  askRequestV2,
+  assignOrphans,
+  completeOrientation,
+  depthNote,
+  INTUITIVE_ASK,
+  intuitiveQuestion,
+  planRequest,
+  readPlan,
+  rewriteRequest,
+  sectionRequestV2,
+  withIntroduction,
+  type LessonPlan,
+} from './prompts-v2'
 import { SECTION_FAILED, writeCheckedSection, type ModelRequest, type SectionOutcome } from './section-writer'
 
 // The written lesson of each lecture, and Ask Lyceo beside it. The outline is planned once from the lecture's pages
@@ -138,19 +153,60 @@ type LessonRow = {
   completed_sections: string[]
   position: ReadingAnchor | null
   plan: LessonPlan | null
+  /** The lecture's technical depth (0010). Null for a lesson made before it, or before the migration. */
+  depth: TechnicalDepth | null
 }
 
 const LESSON_COLUMNS = 'id, outline, current_section, completed_sections, position'
 
+/**
+ * Selects with the columns later migrations added, dropping them, newest first, while the database doesn't have them
+ * yet: the lesson works as before until 0009 and 0010 are applied.
+ */
+async function selectTolerant<T>(run: (columns: string) => PromiseLike<DbResult<T>>, base: string, added: string[]) {
+  for (let n = added.length; n >= 0; n--) {
+    const result = await run([base, ...added.slice(0, n)].join(', '))
+    if (!missingColumn(result.error)) return result
+  }
+  return run(base)
+}
+
 async function lessonOf(db: SupabaseClient, materialId: number): Promise<LessonRow | null> {
-  const select = (columns: string) =>
-    db.from('material_lessons').select(columns).eq('material_id', materialId).maybeSingle() as unknown as Promise<
-      DbResult<LessonRow>
-    >
-  let result = await select(`${LESSON_COLUMNS}, plan`)
-  if (missingColumn(result.error)) result = await select(LESSON_COLUMNS)
+  const result = await selectTolerant(
+    (columns) =>
+      db.from('material_lessons').select(columns).eq('material_id', materialId).maybeSingle() as unknown as Promise<
+        DbResult<LessonRow>
+      >,
+    LESSON_COLUMNS,
+    ['plan', 'depth'],
+  )
   const row = must(result)
-  return row ? { ...row, plan: row.plan ?? null } : null
+  return row ? { ...row, plan: row.plan ?? null, depth: parseDepth(row.depth) } : null
+}
+
+/** The student's own depth for lectures they haven't started (0010), or Medium. */
+async function preferredDepth(db: SupabaseClient, userId: string): Promise<TechnicalDepth> {
+  const { data, error } = await db.from('users').select('technical_depth').eq('id', userId).maybeSingle()
+  if (error && !missingColumn(error)) throw new Error(error.message)
+  return parseDepth((data as { technical_depth?: unknown } | null)?.technical_depth) ?? DEFAULT_DEPTH
+}
+
+/**
+ * Sets a lecture's technical depth (and makes it the student's own default for lectures they start next). It applies
+ * to sections not written yet; nothing already written is changed or written again. Ownership: the lecture is the
+ * student's (checked by getLectureMaterial), and both rows are written with their own session (row-level security).
+ */
+export async function setDepth(db: SupabaseClient, userId: string, materialId: number, value: unknown) {
+  const depth = parseDepth(value)
+  if (!depth) throw new HttpError(400, 'Technical depth is low, medium or high.')
+  await getLectureMaterial(db, userId, materialId)
+  const lesson = await db.from('material_lessons').update({ depth }).eq('material_id', materialId)
+  const user = await db.from('users').update({ technical_depth: depth }).eq('id', userId)
+  if (missingColumn(lesson.error) || missingColumn(user.error))
+    throw new HttpError(503, 'Technical depth can’t be saved until the database is updated (migration 0010).')
+  if (lesson.error) throw new Error(lesson.error.message)
+  if (user.error) throw new Error(user.error.message)
+  return depth
 }
 
 // ---------- the sections kept, and their status ----------
@@ -162,19 +218,32 @@ type SectionRow = {
   status: 'complete' | 'failed' | null
   attempts: number
   problems: (CheckIssue & { level?: 'error' | 'warning' })[]
+  /** The depth it was written at (0010); null before. */
+  depth: TechnicalDepth | null
 }
 
-async function sectionRows(db: SupabaseClient, lessonId: number): Promise<{ rows: SectionRow[]; migrated: boolean }> {
+async function sectionRows(
+  db: SupabaseClient,
+  lessonId: number,
+): Promise<{ rows: SectionRow[]; migrated: boolean; withDepth: boolean }> {
   const select = (columns: string) =>
     db.from('lesson_sections').select(columns).eq('lesson_id', lessonId) as unknown as Promise<DbResult<SectionRow[]>>
-  const full = await select('section_id, content, status, attempts, problems')
-  if (!missingColumn(full.error)) return { rows: must(full), migrated: true }
+  const full = await select('section_id, content, status, attempts, problems, depth')
+  if (!missingColumn(full.error))
+    return { rows: must(full).map((r) => ({ ...r, depth: parseDepth(r.depth) })), migrated: true, withDepth: true }
+  const reliable = await select('section_id, content, status, attempts, problems')
+  if (!missingColumn(reliable.error))
+    return { rows: must(reliable).map((r) => ({ ...r, depth: null })), migrated: true, withDepth: false }
   const legacy = must(await select('section_id, content'))
-  return { rows: legacy.map((r) => ({ ...r, status: null, attempts: 1, problems: [] })), migrated: false }
+  return {
+    rows: legacy.map((r) => ({ ...r, status: null, attempts: 1, problems: [], depth: null })),
+    migrated: false,
+    withDepth: false,
+  }
 }
 
 /** What the plan holds a section responsible for: its concepts (with their core results) and a worked example. */
-function expectationOf(section: OutlineSection, plan: LessonPlan | null): SectionExpectation {
+function expectationOf(section: OutlineSection, plan: LessonPlan | null, validPages?: number[]): SectionExpectation {
   const core = new Map((plan?.concepts ?? []).map((c) => [c.name, c.keyResult ?? null]))
   return {
     id: section.id,
@@ -183,7 +252,14 @@ function expectationOf(section: OutlineSection, plan: LessonPlan | null): Sectio
     minutes: section.minutes,
     concepts: (section.concepts ?? []).map((name) => ({ name, keyResult: core.get(name) ?? null })),
     workedExample: !!section.workedExample,
+    validPages,
+    roadmap: section.kind === 'introduction' ? (plan?.concepts ?? []).map((c) => c.name) : undefined,
   }
+}
+
+/** A lesson v1 request at a depth: Medium leaves it exactly as it was; Low and High add their rules. */
+function withDepth<T extends { system: string }>(req: T, depth: TechnicalDepth): T {
+  return { ...req, system: `${req.system}${depthNote(depth)}` }
 }
 
 /** A section's status. One kept before statuses existed is checked now, and its status kept, so it isn't again. */
@@ -215,11 +291,13 @@ async function saveSection(
   outcome: SectionOutcome,
   model: string,
   migrated: boolean,
+  depth: TechnicalDepth | null,
 ) {
   if (!migrated && outcome.status === 'failed') return
   const row = {
     content: outcome.content.trim().slice(0, 60_000),
     model,
+    ...(depth ? { depth } : {}),
     ...(migrated
       ? {
           status: outcome.status,
@@ -234,7 +312,12 @@ async function saveSection(
         }
       : {}),
   }
-  const inserted = await db.from('lesson_sections').insert({ lesson_id: lesson.id, section_id: sectionId, ...row })
+  let inserted = await db.from('lesson_sections').insert({ lesson_id: lesson.id, section_id: sectionId, ...row })
+  // Before 0010, the depth it was written at has nowhere to go: keep the section without it.
+  if (depth && missingColumn(inserted.error)) {
+    delete (row as { depth?: string }).depth
+    inserted = await db.from('lesson_sections').insert({ lesson_id: lesson.id, section_id: sectionId, ...row })
+  }
   if (inserted.error && inserted.error.code !== '23505') throw new Error(inserted.error.message)
   // Kept meanwhile by another request, or a failed draft from before: replace it unless it is complete.
   if (inserted.error && migrated) {
@@ -259,7 +342,7 @@ export async function lectureView(
 ): Promise<LectureView> {
   const m = await getLectureMaterial(db, userId, id)
   const courseId = m.academy_course_id
-  const [course, siblings, lesson, messages, learning] = await Promise.all([
+  const [course, siblings, lesson, messages, learning, preferred] = await Promise.all([
     courseId === null
       ? Promise.resolve(null)
       : (
@@ -286,6 +369,7 @@ export async function lectureView(
       >
     >,
     loadLearning(db, { courseId, ...clock }),
+    preferredDepth(db, userId),
   ])
   const kept = lesson ? await sectionRows(db, lesson.id) : { rows: [], migrated: true }
   const complete: Record<string, string> = {}
@@ -314,6 +398,8 @@ export async function lectureView(
     total: lectures.length,
     prevId: index > 0 ? lectures[index - 1].id : null,
     nextId: index >= 0 && index + 1 < lectures.length ? lectures[index + 1].id : null,
+    // The lecture's own depth once its lesson is planned; before, the student's default, to start it with.
+    depth: lesson?.depth ?? preferred,
     lesson: lesson
       ? {
           id: lesson.id,
@@ -354,10 +440,17 @@ async function studentNotes(db: SupabaseClient, userId: string, skills: LectureV
 
 // ---------- the outline ----------
 
-/** Plans the written lesson of a mapped lecture once; later calls return the same lesson. */
-export async function ensureLesson(db: SupabaseClient, userId: string, materialId: number) {
+/**
+ * Plans the written lesson of a mapped lecture once; later calls return the same lesson. `depth` is the technical
+ * depth the student chose before it was planned (else their default): it is kept with the lesson, and becomes their
+ * default for the next lecture. The plan itself is the same at every depth, so every depth covers the same ideas.
+ */
+export async function ensureLesson(db: SupabaseClient, userId: string, materialId: number, depthIn?: unknown) {
   const existing = await lessonOf(db, materialId)
   if (existing) return existing
+  const chosen = depthIn === undefined || depthIn === null ? null : parseDepth(depthIn)
+  if (depthIn !== undefined && depthIn !== null && !chosen) throw new HttpError(400, 'Technical depth is low, medium or high.')
+  const depth = chosen ?? (await preferredDepth(db, userId))
   const m = await getLectureMaterial(db, userId, materialId)
   if (m.status !== 'mapped') throw new HttpError(409, 'Lyceo hasn’t mapped this material yet.')
   const [pages, sources, course] = await Promise.all([
@@ -422,14 +515,29 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
     })
     model = done.model
     const read = readPlan(done.value.output, cleanOutline(done.value.output.sections, known))
-    plan = read.plan
-    outline = assignOrphans(read.outline, read.plan)
+    const pageNumbers = pages.map((p) => p.n)
+    // Every new lesson opens with its introduction, and the orientation it is written from is complete: what the
+    // planner left thin is filled from its own plan, never by another model call.
+    const introduced = withIntroduction(assignOrphans(read.outline, read.plan), read.plan, pageNumbers)
+    const completed = completeOrientation(introduced.plan, introduced.outline, m.title)
+    plan = completed.plan
+    outline = introduced.outline
     const checked = checkPlan({
       concepts: plan.concepts,
       sections: outline.map((s) => ({ ...s, concepts: s.concepts ?? [] })),
+      orientation: plan.orientation ?? null,
+      validPages: pageNumbers,
     })
-    if (!checked.ok || checked.warnings.length)
-      console.warn(JSON.stringify({ event: 'lesson_plan_check', material: materialId, errors: checked.errors, warnings: checked.warnings }))
+    if (!checked.ok || checked.warnings.length || completed.filled.length)
+      console.warn(
+        JSON.stringify({
+          event: 'lesson_plan_check',
+          material: materialId,
+          errors: checked.errors.map((e) => e.code),
+          warnings: checked.warnings.map((e) => e.code),
+          filled: completed.filled,
+        }),
+      )
   } else {
     const { system, prompt, maxOutputTokens, schema } = outlineRequest(planInput)
     const { output } = await tracked(
@@ -449,13 +557,20 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
     outline = cleanOutline(output.sections, known)
   }
   if (!outline.length) throw new HttpError(502, 'Lyceo couldn’t plan this lesson. Try again.')
-  const row = { material_id: materialId, outline, model, prompt_version: plan ? LESSON_V2 : LESSON_PROMPT_VERSION }
+  const row = { material_id: materialId, outline, model, prompt_version: plan ? plan.version : LESSON_PROMPT_VERSION }
   const insert = (values: Record<string, unknown>) =>
     db.from('material_lessons').insert(values).select(LESSON_COLUMNS).single() as unknown as Promise<DbResult<LessonRow>>
-  let inserted = await insert(plan ? { ...row, plan } : row)
+  // Newest columns first; a database without 0010 (depth) or 0009 (plan) still keeps the lesson.
+  let inserted = await insert({ ...row, ...(plan ? { plan } : {}), depth })
+  if (missingColumn(inserted.error)) inserted = await insert(plan ? { ...row, plan } : row)
   if (plan && missingColumn(inserted.error)) inserted = await insert(row)
   if (inserted.error?.code === '23505') return (await lessonOf(db, materialId))!
-  return { ...must(inserted), plan }
+  const kept = must(inserted)
+  if (chosen) {
+    const { error } = await db.from('users').update({ technical_depth: chosen }).eq('id', userId)
+    if (error && !missingColumn(error)) console.warn('could not keep the student’s depth', error.message)
+  }
+  return { ...kept, plan, depth }
 }
 
 // ---------- a section ----------
@@ -498,6 +613,9 @@ export async function writeSection(
   const notes = await studentNotes(db, userId, skills)
   const rt = route('lesson-section')
   const graded = m.policy === 'graded'
+  // The depth is read once, now, and this whole request (every attempt) uses it: a change made while it runs applies
+  // to the next section, never halfway through this one.
+  const depth = lesson.depth ?? (await preferredDepth(db, userId))
   const first: ModelRequest =
     rt.profile === 'v2'
       ? sectionRequestV2({
@@ -510,19 +628,26 @@ export async function writeSection(
           pages,
           notes,
           graded,
+          depth,
         })
-      : sectionRequest({
-          lectureTitle: m.title,
-          outline: lesson.outline,
-          sectionId,
-          skillNames: skills.map((s) => s.name),
-          previous: index > 0 ? written[lesson.outline[index - 1].id] : undefined,
-          pages,
-          notes,
-          graded,
-        })
-  const expect = expectationOf(section, lesson.plan)
+      : withDepth(
+          sectionRequest({
+            lectureTitle: m.title,
+            outline: lesson.outline,
+            sectionId,
+            skillNames: skills.map((s) => s.name),
+            previous: index > 0 ? written[lesson.outline[index - 1].id] : undefined,
+            pages,
+            notes,
+            graded,
+          }),
+          depth,
+        )
+  const expect = expectationOf(section, lesson.plan, pages.map((p) => p.n))
   let wroteWith = rt.model
+  // A failed draft is rewritten from where it got to only at the depth it was written at; at another depth the
+  // section is written afresh, so it doesn't mix two ways of teaching.
+  const resumable = mine && (!mine.depth || mine.depth === depth)
 
   return eventResponse(async (emit, signal) => {
     await writeCheckedSection({
@@ -531,19 +656,20 @@ export async function writeSection(
       rewrite: (draft, problems) => rewriteRequest(first, draft, problems),
       previous: mine
         ? {
-            draft: mine.content,
-            problems: mine.problems.filter((p) => p.level !== 'warning'),
+            draft: resumable ? mine.content : '',
+            problems: resumable ? mine.problems.filter((p) => p.level !== 'warning') : [],
             attempts: mine.attempts,
           }
         : null,
       call: async (req, attempt, onText, callSignal) => {
         const done = await streamRouted(rt, {
-          task: attempt > 1 || mine ? 'lesson-section-rewrite' : 'lesson-section',
+          task: attempt > 1 || resumable ? 'lesson-section-rewrite' : 'lesson-section',
           userId,
           req,
           signal: callSignal,
           onText,
           emit,
+          depth,
         })
         wroteWith = done.model
         return done.value
@@ -553,7 +679,7 @@ export async function writeSection(
       messageOf: (err) => (err instanceof HttpError ? err.message : undefined),
       emit,
       signal,
-      save: (outcome) => saveSection(db, lesson, sectionId, outcome, wroteWith, kept.migrated),
+      save: (outcome) => saveSection(db, lesson, sectionId, outcome, wroteWith, kept.migrated, depth),
     })
   }, SECTION_FAILED.unknown)
 }
@@ -571,6 +697,8 @@ async function streamRouted(
     signal: AbortSignal
     onText: (chunk: string) => void
     emit: (e: StreamEvent) => void
+    /** For the usage record: the depth the call was made at. */
+    depth?: TechnicalDepth
   },
 ) {
   let streamed = false
@@ -579,6 +707,7 @@ async function streamRouted(
     if (fallbackFrom && streamed) o.emit({ type: 'reset' })
     const maxOutputTokens = outputRoom(model, o.req.maxOutputTokens)
     return trackedStreamCall({
+      depth: o.depth,
       task: o.task,
       model,
       userId: o.userId,
@@ -618,11 +747,13 @@ export async function askLyceo(
   db: SupabaseClient,
   userId: string,
   materialId: number,
-  ask: { message: string; context: { sectionId?: string; quote?: string } | null },
+  ask: { message: string; context: { sectionId?: string; quote?: string } | null; intent?: unknown },
   clock: { tz: string | null; today: string },
 ): Promise<Response> {
-  const message = ask.message.trim().slice(0, 4000)
-  if (!message) throw new HttpError(400, 'Write a question first.')
+  // "Explain more intuitively" is the only other intent; its instructions are Lyceo's own, never the client's.
+  if (ask.intent !== undefined && ask.intent !== null && ask.intent !== 'intuitive')
+    throw new HttpError(400, 'That kind of question isn’t supported.')
+  const intuitive = ask.intent === 'intuitive'
   const context =
     ask.context && (ask.context.quote || ask.context.sectionId)
       ? {
@@ -630,12 +761,19 @@ export async function askLyceo(
           quote: ask.context.quote?.replace(/\s+/g, ' ').trim().slice(0, 1500),
         }
       : null
-  const [m, view, pages, plan] = await Promise.all([
+  if (intuitive && !context?.quote) throw new HttpError(400, 'Select a passage of the lesson to explain.')
+  const message = intuitive ? INTUITIVE_ASK : ask.message.trim().slice(0, 4000)
+  if (!message) throw new HttpError(400, 'Write a question first.')
+  const [m, view, pages, row] = await Promise.all([
     getLectureMaterial(db, userId, materialId),
     lectureView(db, userId, materialId, clock),
     materialPages(db, materialId),
-    lessonOf(db, materialId).then((l) => l?.plan ?? null),
+    lessonOf(db, materialId),
   ])
+  const plan = row?.plan ?? null
+  // The lecture's depth, read once for this answer; a request for a more intuitive explanation is answered at Low,
+  // for that answer only, without changing the lecture's depth.
+  const depth: TechnicalDepth = intuitive ? 'low' : view.depth
   const saved = await db
     .from('lesson_messages')
     .insert({ material_id: materialId, role: 'student', content: message, context })
@@ -646,7 +784,11 @@ export async function askLyceo(
   const section = lesson?.outline.find((s) => s.id === sectionId)
   const notes = await studentNotes(db, userId, view.skills)
   const quick = route('ask')
-  const question = context?.quote ? `About this passage: "${context.quote}"\n\n${message}` : message
+  const question = intuitive
+    ? intuitiveQuestion(context!.quote!)
+    : context?.quote
+      ? `About this passage: "${context.quote}"\n\n${message}`
+      : message
   let system: string
   let messages: { role: 'user' | 'assistant'; content: string }[]
   let first: Route = quick
@@ -664,7 +806,7 @@ export async function askLyceo(
       skills: view.skills,
       pages,
     })
-    ;({ system, messages } = askRequestV2({ background: built.background, history: built.history, question, notes }))
+    ;({ system, messages } = askRequestV2({ background: built.background, history: built.history, question, notes, depth }))
     stronger = route('ask-escalated')
     const decided = escalation({
       question: message,
@@ -676,7 +818,7 @@ export async function askLyceo(
     if (decided.escalate) first = stronger
     console.log(JSON.stringify({ event: 'ask_route', model: first.model, escalated: decided.escalate, reasons: decided.reasons }))
   } else {
-    // Today's Ask Lyceo, unchanged.
+    // Today's Ask Lyceo, unchanged at Medium depth (Low and High add one line).
     const sectionText = sectionId ? lesson?.sections[sectionId] : undefined
     system = `${TEACHER}
 
@@ -685,7 +827,7 @@ You are "Ask Lyceo", the course assistant beside the lesson the student is readi
 - When they quote a passage, explain that passage first.
 - Use the lecture's notation and the lesson's wording. If the answer goes beyond the lecture, say so briefly.
 - Never write out answers to a graded assignment's problems: explain the idea and let them do the work.
-- Markdown: **bold** sparingly, short lists when they help, displayed math between $$ lines. No headings.
+- Markdown: **bold** sparingly, short lists when they help, displayed math between $$ lines. No headings.${depth === 'medium' ? '' : `\n- ${ASK_DEPTH[depth]}`}
 
 ${notes}`
     const background = `Lecture: ${m.title}
@@ -726,6 +868,7 @@ ${sectionPages(pages, section?.pages ?? [], 14_000)}`
           signal,
           onText: (text) => emit({ type: 'delta', text }),
           emit,
+          depth,
         })
       } catch (err) {
         if (left.aborted) return

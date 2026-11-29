@@ -1,7 +1,8 @@
 import 'server-only'
 import { z } from 'zod'
 import type { PageText } from '../skill-map'
-import type { CheckIssue, PlanConcept, PlannedConcept } from '../lesson-checks'
+import type { TechnicalDepth } from '../depth'
+import type { CheckIssue, Orientation, PlanConcept, PlannedConcept } from '../lesson-checks'
 import { parseSection, type Block, type OutlineSection, type SectionKind } from '../written-lesson'
 import { FORMAT, MAX_SOURCE_CHARS, outlineSchema, pagesForPrompt, sectionPages, skillBlock, TEACHER, TUTOR, type OutlineSkill, type SkillContext } from './prompts'
 
@@ -12,6 +13,8 @@ import { FORMAT, MAX_SOURCE_CHARS, outlineSchema, pagesForPrompt, sectionPages, 
 // properties stated of the exact object they hold for. Used when LYCEO_AI_ROUTING=v2; lesson v1 stays as it was.
 
 export const LESSON_V2 = 'lesson-v2'
+/** Lesson v2 with an orientation in the plan and an introduction section first (Teaching Experience, phase 2). */
+export const LESSON_V2_1 = 'lesson-v2.1'
 
 // ---------- the plan ----------
 
@@ -22,13 +25,27 @@ const conceptSchema = z.object({
   mistakes: z.array(z.string()).describe('The mistakes students most often make with it, one sentence each'),
 })
 
+const orientationSchema = z.object({
+  problem: z.string().describe('The problem or question this lecture is about, in plain words a newcomer understands'),
+  whyItMatters: z.string().describe('Why it matters: where it is used, or what goes wrong without it, as the lecture supports'),
+  prerequisites: z.array(z.string()).describe('What the student needs to know already, each in plain words'),
+  roadmap: z.string().describe('How the main concepts connect, in teaching order, naming each by its exact concept name'),
+  outcomes: z.array(z.string()).describe('What the student will be able to explain or do by the end, each starting with a verb'),
+  hook: z
+    .string()
+    .describe('A concrete example, motivating problem, analogy or application the lecture uses or supports; empty if none fits'),
+  pages: z.array(z.number()).describe('The lecture pages this orientation draws on'),
+})
+
 export const planSchema = z.object({
+  orientation: orientationSchema,
   concepts: z.array(conceptSchema),
   notation: z
     .array(z.object({ symbol: z.string().describe('As the lecture writes it, in LaTeX'), meaning: z.string() }))
     .describe('Every symbol the lecture uses, with what it means there'),
   sections: z.array(
     outlineSchema.shape.sections.element.extend({
+      kind: z.enum(['introduction', 'foundations', 'concept', 'derivation', 'example', 'practice', 'summary']),
       concepts: z.array(z.string()).describe('The exact names of the concepts this section is responsible for teaching'),
       workedExample: z.boolean().describe('True when the section must work an example with concrete numbers'),
     }),
@@ -36,9 +53,11 @@ export const planSchema = z.object({
 })
 
 export type LessonPlan = {
-  version: typeof LESSON_V2
+  version: typeof LESSON_V2 | typeof LESSON_V2_1
   concepts: (PlanConcept & PlannedConcept & { mistakes: string[] })[]
   notation: { symbol: string; meaning: string }[]
+  /** Lesson v2.1: what the introduction establishes. Absent from lessons planned before. */
+  orientation?: Orientation
 }
 
 /** The request that plans a lecture's lesson (v2). Its output is read by readPlan. */
@@ -57,7 +76,8 @@ export function planRequest(opts: {
 Plan a written lesson that teaches this lecture so the student understands it, not only reads it. Study the lecture first, then plan:
 - concepts: the ideas the student must understand, in teaching order. For each: its name as a syllabus would name it, what it depends on (earlier concepts by their exact names, or prior knowledge the lecture assumes), the definition or result at its core in the lecture's notation, and the mistakes students most often make with it.
 - notation: every symbol the lecture uses and what it means there, exactly as the lecture writes it.
-- sections: between 3 and 8, in teaching order. Each is responsible for one or two concepts (their exact names) and comes after every concept they depend on. Give the lecture pages it draws on, whether it must work an example with concrete numbers, and its reading time: about 3 minutes for a light idea, up to 12 for a hard derivation. Start with the foundations the lecture assumes, if any; end with a short section that ties the ideas together.
+- orientation: what a professor would establish before teaching anything: the problem the lecture solves, in plain words; why it matters; what the student needs to know already; how the main concepts connect (by their exact names, in teaching order); what the student will be able to explain or do by the end; a concrete example, motivating problem, analogy or application to open with, from the lecture or supported by it; and the pages all this draws on. Only what the lecture supports.
+- sections: between 4 and 9, in teaching order. The first is the introduction (kind "introduction"): it orients the student using the orientation, teaches no concept formally (no concepts of its own), and takes 3 to 5 minutes. After it, each section is responsible for one or two concepts (their exact names) and comes after every concept they depend on. Give the lecture pages it draws on, whether it must work an example with concrete numbers, and its reading time: about 3 minutes for a light idea, up to 12 for a hard derivation. After the introduction come the foundations the lecture assumes, if any; end with a short section that ties the ideas together.
 Every concept is taught by exactly one section, and every skill below by at least one. Only plan what the material supports.${opts.graded ? '\nThis material is a graded assignment: plan lessons on the ideas it practices; never on solving its problems.' : ''}`
   const prompt = `Course: ${opts.courseName ?? 'Course'}
 Lecture: ${opts.lectureTitle}
@@ -101,7 +121,71 @@ export function readPlan(
     .map((n) => ({ symbol: clean(n.symbol, 80), meaning: clean(n.meaning, 200) }))
     .filter((n) => n.symbol && n.meaning)
     .slice(0, 60)
-  return { outline: sections, plan: { version: LESSON_V2, concepts, notation } }
+  const o = raw.orientation
+  const list = (xs: unknown[] | undefined, max: number) =>
+    (xs ?? []).map((x) => clean(x, 300)).filter(Boolean).slice(0, max)
+  const orientation: Orientation = {
+    problem: clean(o?.problem, 600),
+    whyItMatters: clean(o?.whyItMatters, 600),
+    prerequisites: list(o?.prerequisites, 6),
+    roadmap: clean(o?.roadmap, 900),
+    outcomes: list(o?.outcomes, 6),
+    hook: clean(o?.hook, 600),
+    pages: [...new Set((o?.pages ?? []).map(Number).filter((n) => Number.isInteger(n)))].slice(0, 8),
+  }
+  return { outline: sections, plan: { version: LESSON_V2_1, concepts, notation, orientation } }
+}
+
+/**
+ * Makes the lesson open with its introduction: the planner's, moved first if it put it elsewhere, or one made from
+ * the orientation if it planned none. The sections are numbered again (s1 is always the introduction). Pages the
+ * material doesn't have are dropped from the orientation.
+ */
+export function withIntroduction(outline: OutlineSection[], plan: LessonPlan, validPages: number[]): { outline: OutlineSection[]; plan: LessonPlan } {
+  const valid = new Set(validPages)
+  const orientation = plan.orientation && { ...plan.orientation, pages: plan.orientation.pages.filter((n) => valid.has(n)) }
+  const intros = outline.filter((s) => s.kind === 'introduction')
+  const rest = outline.filter((s) => s.kind !== 'introduction')
+  const intro: OutlineSection = intros[0]
+    ? { ...intros[0], concepts: [], workedExample: false, minutes: Math.min(5, Math.max(3, intros[0].minutes)) }
+    : {
+        id: 'intro',
+        title: 'What this lecture is about',
+        goal: orientation?.problem || 'See what this lecture is about, why it matters and where it is going.',
+        kind: 'introduction',
+        skillIds: [],
+        pages: orientation?.pages.length ? orientation.pages.slice(0, 4) : validPages.slice(0, 2),
+        minutes: 4,
+        concepts: [],
+        workedExample: false,
+      }
+  const sections = [intro, ...rest].slice(0, 12).map((s, i) => ({ ...s, id: `s${i + 1}` }))
+  return { outline: sections, plan: { ...plan, ...(orientation ? { orientation } : {}) } }
+}
+
+/**
+ * Completes an orientation the planner left thin, from the rest of its own plan (never by asking a model again): the
+ * map from the concepts in order, the outcomes from the sections' goals. Returns what it had to fill in.
+ */
+export function completeOrientation(plan: LessonPlan, outline: OutlineSection[], lectureTitle: string): { plan: LessonPlan; filled: string[] } {
+  const o = plan.orientation
+  if (!o) return { plan, filled: [] }
+  const filled: string[] = []
+  const few = (t: string) => t.split(/\s+/).filter(Boolean).length < 6
+  const next = { ...o }
+  if (few(next.roadmap) && plan.concepts.length) {
+    next.roadmap = `The lecture builds up in this order: ${plan.concepts.map((c) => c.name).join(', then ')}.`
+    filled.push('roadmap')
+  }
+  if (!next.outcomes.some((x) => x.split(/\s+/).length >= 3)) {
+    next.outcomes = outline.filter((s) => s.kind !== 'introduction').map((s) => s.goal).filter(Boolean).slice(0, 5)
+    filled.push('outcomes')
+  }
+  if (few(next.problem)) {
+    next.problem = outline.find((s) => s.kind === 'introduction')?.goal || `What ${lectureTitle} is about and the problem it addresses.`
+    filled.push('problem')
+  }
+  return { plan: { ...plan, orientation: next }, filled }
 }
 
 /**
@@ -115,10 +199,10 @@ export function assignOrphans(outline: OutlineSection[], plan: LessonPlan): Outl
   for (const c of plan.concepts) {
     if (taught.has(c.name)) continue
     const want = words(c.name)
-    let best = out.findIndex((s) => s.kind !== 'summary' && s.kind !== 'practice')
+    let best = out.findIndex((s) => s.kind !== 'summary' && s.kind !== 'practice' && s.kind !== 'introduction')
     let score = 0
     out.forEach((s, i) => {
-      if (s.kind === 'summary') return
+      if (s.kind === 'summary' || s.kind === 'introduction') return
       const have = words(`${s.title} ${s.goal}`)
       const n = [...want].filter((w) => have.has(w)).length
       if (n > score) {
@@ -164,6 +248,68 @@ const KIND_RULE: Partial<Record<SectionKind, string>> = {
     '- This is the closing section: tie the lesson’s ideas together (how they connect and when to use which), briefly. Don’t re-teach them.',
 }
 
+/**
+ * How a section is taught at each technical depth. Each changes the path to understanding; none changes what is
+ * taught: the concepts, results, formulas and worked examples the plan holds the section to are the same at every
+ * depth, and so are the checks.
+ */
+export const DEPTH_RULES: Record<TechnicalDepth, string> = {
+  low: `Technical depth: Low (intuitive). The student is meeting this material for the first time.
+- Start from motivation and intuition: what the idea is for, through a concrete example or an everyday analogy, before any definition.
+- Explain each unfamiliar term in plain words before relying on it, and say what every symbol stands for the first time it appears.
+- Bring the mathematics in progressively: the idea in words, then a small case with numbers, then the general formula. Show every intermediate step of a derivation, with a short reason for each.
+- Tie each abstract definition back to the example.`,
+  medium: `Technical depth: Medium (balanced). The student has some familiarity with the area.
+- Balance intuition, formal statements and applications: motivate each definition in a sentence or two, then state it precisely.
+- Include the worked examples and the essential derivations, with the steps a university student needs.
+- Keep university-level rigor: precise statements, and the assumptions where they matter.`,
+  high: `Technical depth: High (technical). The student is comfortable with the foundations.
+- Lead with precise, formal definitions and statements in the lecture's notation; keep the motivation to a sentence or two.
+- Include the relevant derivations in full, stating the assumptions each step uses.
+- Discuss assumptions, limitations and theoretical implications, and connections to more advanced results where the lecture supports them (say when you go beyond it).
+- Use precise disciplinary terminology without re-explaining standard background, but don't skip steps that aren't standard.`,
+}
+
+/**
+ * Today's (v1) prompts at a depth other than Medium: the depth's rules, appended. Medium adds nothing, so lesson v1
+ * at its default is exactly what it was.
+ */
+export function depthNote(depth: TechnicalDepth) {
+  return depth === 'medium' ? '' : `\n\n${DEPTH_RULES[depth]}\n${SAME_AT_EVERY_DEPTH}`
+}
+
+/** The same at every depth: depth chooses the path, never what is examinable. */
+const SAME_AT_EVERY_DEPTH =
+  'Whatever the depth, the section teaches the same concepts, results and formulas, with the same accuracy and the same worked examples: depth changes the path to understanding, never what is examinable. Low never drops mathematics a student needs for an exam; High never drops the brief orientation that says what the section is for.'
+
+const INTRO_DEPTH: Record<TechnicalDepth, string> = {
+  low: 'Take your time (about 4 to 5 minutes of reading): lead with the example or an everyday analogy, and say in plain words what each main idea will be for.',
+  medium: 'About 3 to 4 minutes of reading: a concrete opening, then the map of the lecture.',
+  high: 'Keep it brief and precise (about 2 to 3 minutes of reading), but still say what problem the lecture solves and how its ideas connect before the technical sections begin.',
+}
+
+function introductionRules(plan: LessonPlan | null, depth: TechnicalDepth, graded: boolean) {
+  const o = plan?.orientation
+  const brief = o
+    ? `The orientation the plan gives you:
+- The problem: ${o.problem}
+- Why it matters: ${o.whyItMatters}
+- What the student needs already: ${o.prerequisites.join('; ') || '(nothing beyond the course so far)'}
+- How the main concepts connect: ${o.roadmap}
+- By the end, the student will: ${o.outcomes.join('; ')}
+${o.hook ? `- An opening example or application: ${o.hook}\n` : ''}- Pages: ${o.pages.length ? o.pages.join(', ') : '(see the pages below)'}`
+    : ''
+  return `You are writing the introduction of a written lesson: the professor's opening, before any technical content. After reading it, the student should know what they are about to learn, why it matters, what problem it solves, what they need to know already, how the lecture's main ideas fit together, and what they will be able to do by the end.
+- Make it read as natural prose, like a knowledgeable professor orienting a student: no heading for each of those points, and no list of goals unless it genuinely helps.
+- Open with something concrete: the example, motivating problem, analogy or application below, or one the lecture supports.
+- Introduce a technical term only once the student can see what it is for. No definitions or theorems here, and no formulas beyond, at most, one that frames the whole lecture: those belong to the sections that follow.
+- Name each of the lecture's main concepts, by the names below, as you show how they connect, so the student has the map before the journey.
+- Stay with what the lecture supports, and cite its pages, like (p. 3). Don't invent claims, numbers or sources.
+- ${INTRO_DEPTH[depth]}
+${graded ? '- This material is a graded assignment: orient them to the ideas it practices, never to its answers.\n' : ''}
+${brief}`
+}
+
 function sectionRules(section: OutlineSection, graded: boolean) {
   return `You are writing one section of a written lesson. The goal is understanding: after reading it, the student should be able to explain the idea in their own words and use it on a problem they have not seen. Teach it the way an excellent professor's notes would:
 - Open with the question the idea answers, and give the intuition in plain words before any notation.
@@ -188,6 +334,8 @@ export function sectionRequestV2(opts: {
   pages: PageText[]
   notes: string
   graded: boolean
+  /** The depth this request was made at: read once, when it started, and used for every attempt. */
+  depth: TechnicalDepth
 }) {
   const index = opts.outline.findIndex((s) => s.id === opts.sectionId)
   const section = opts.outline[index]
@@ -200,9 +348,15 @@ export function sectionRequestV2(opts: {
     .map((s) => digestOf(s.id, s.title, opts.written[s.id]))
   const previous = index > 0 ? opts.written[opts.outline[index - 1].id] : undefined
   const next = opts.outline[index + 1]
+  const intro = section.kind === 'introduction'
+  const rules = intro
+    ? introductionRules(opts.plan, opts.depth, opts.graded)
+    : `${sectionRules(section, opts.graded)}
+${DEPTH_RULES[opts.depth]}
+${SAME_AT_EVERY_DEPTH}`
   const system = `${TEACHER}
 
-${sectionRules(section, opts.graded)}
+${rules}
 ${FORMAT}
 
 ${opts.notes}`
@@ -215,7 +369,7 @@ ${(opts.plan?.notation ?? []).map((n) => `- ${n.symbol}: ${n.meaning}`).join('\n
 
 This section: ${section.title}
 Its goal: ${section.goal}
-${opts.skillNames.length ? `Skills it teaches: ${opts.skillNames.join('; ')}\n` : ''}${concepts.length ? `Concepts it is responsible for:\n${concepts.map((c) => `- ${c.name}. Builds on: ${c.dependsOn.join('; ') || 'nothing earlier'}. Core: ${c.keyResult ?? '(see the lecture)'}. Common mistakes: ${c.mistakes.join(' ') || 'none listed'}`).join('\n')}\n` : ''}
+${opts.skillNames.length ? `Skills it teaches: ${opts.skillNames.join('; ')}\n` : ''}${concepts.length ? `Concepts it is responsible for:\n${concepts.map((c) => `- ${c.name}. Builds on: ${c.dependsOn.join('; ') || 'nothing earlier'}. Core: ${c.keyResult ?? '(see the lecture)'}. Common mistakes: ${c.mistakes.join(' ') || 'none listed'}`).join('\n')}\n` : ''}${intro && opts.plan?.concepts.length ? `The lecture's main concepts, in teaching order (name each): ${opts.plan.concepts.map((c) => c.name).join('; ')}\n` : ''}
 What earlier sections already taught (build on it; don't teach it again):
 ${earlier.join('\n') || '(this is the first section)'}
 ${previous ? `\nThe previous section in full, to continue from:\n${previous.slice(-12_000)}\n` : ''}${next ? `\nThe next section, "${next.title}", will teach: ${next.goal} Leave that to it.\n` : ''}
@@ -347,9 +501,11 @@ export function askRequestV2(o: {
   history: { role: 'user' | 'assistant'; content: string }[]
   question: string
   notes: string
+  /** The lecture's depth, or Low for a request to explain a passage more intuitively. */
+  depth: TechnicalDepth
 }) {
   return {
-    system: `${TEACHER}\n\n${ASK_RULES}\n\n${o.notes}`,
+    system: `${TEACHER}\n\n${ASK_RULES}\n- ${ASK_DEPTH[o.depth]}\n\n${o.notes}`,
     messages: [
       { role: 'user' as const, content: `Background for this conversation (not from the student):\n${o.background}` },
       { role: 'assistant' as const, content: 'Understood. I will answer from this lecture and lesson.' },
@@ -358,4 +514,20 @@ export function askRequestV2(o: {
     ],
     maxOutputTokens: 1500,
   }
+}
+
+/** How Ask Lyceo answers at each depth. The facts, and what the answer covers, are the same at every depth. */
+export const ASK_DEPTH: Record<TechnicalDepth, string> = {
+  low: 'Technical depth: Low (intuitive). Answer in plain words first, with a concrete example or an everyday analogy; say what each term and symbol means as you use it; show every step.',
+  medium: 'Technical depth: Medium (balanced). Balance intuition and precision: a sentence of motivation, then the precise answer with the steps a university student needs.',
+  high: "Technical depth: High (technical). Answer precisely in the lecture's notation, state the assumptions that matter, and don't re-explain background the student already has.",
+}
+
+/** "Explain more intuitively": a re-explanation of a selected passage, answered at Low depth for that answer only. */
+export const INTUITIVE_ASK = 'Explain this more intuitively.'
+
+export function intuitiveQuestion(quote: string) {
+  return `About this passage: "${quote}"
+
+Explain this passage more intuitively than the lesson does: start with what it is for, in plain words, with a concrete example or an everyday analogy; say what each term and symbol in it means; then connect back to the passage itself. Keep it accurate, and keep everything the passage says.`
 }

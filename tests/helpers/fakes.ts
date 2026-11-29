@@ -7,10 +7,16 @@ type Row = Record<string, unknown>
 type Result = { data: unknown; error: { code: string; message: string } | null }
 
 const KEYS: Record<string, string[]> = { lesson_sections: ['lesson_id', 'section_id'], material_lessons: ['material_id'] }
-/** Columns added by 0009_lesson_reliability.sql: an "unmigrated" database answers as Postgres would without them. */
-const NEW_COLUMNS = ['status', 'attempts', 'problems', 'checked_at', 'plan']
+/** Columns added by 0009_lesson_reliability.sql and 0010_technical_depth.sql. */
+const MIGRATION_0009 = ['status', 'attempts', 'problems', 'checked_at', 'plan']
+const MIGRATION_0010 = ['depth', 'technical_depth']
 
-export function memoryDb(seed: Record<string, Row[]>, opts: { unmigrated?: boolean } = {}) {
+/**
+ * An in-memory stand-in for the student's Supabase client. `unmigrated` answers as Postgres would before 0009 and
+ * 0010; `before0010` as it would with 0009 applied and 0010 not yet (where staging is until 0010 is applied).
+ */
+export function memoryDb(seed: Record<string, Row[]>, opts: { unmigrated?: boolean; before0010?: boolean } = {}) {
+  const missing = [...(opts.unmigrated ? MIGRATION_0009 : []), ...(opts.unmigrated || opts.before0010 ? MIGRATION_0010 : [])]
   const tables: Record<string, Row[]> = structuredClone(seed)
   const log: { op: 'insert' | 'update'; table: string; row: Row; count?: number }[] = []
   const from = (table: string) => {
@@ -19,7 +25,8 @@ export function memoryDb(seed: Record<string, Row[]>, opts: { unmigrated?: boole
     let columns = '*'
     let patch: Row | null = null
     let added: Row | null = null
-    const uses = (c: string) => columns.includes(c) || (patch !== null && c in patch) || (added !== null && c in added)
+    const named = (list: string, c: string) => list.split(',').some((x) => x.trim() === c)
+    const uses = (c: string) => named(columns, c) || (patch !== null && c in patch) || (added !== null && c in added)
     const q: Record<string, unknown> = {}
     q.select = (cols = '*') => {
       if (mode === 'select') columns = cols
@@ -42,7 +49,7 @@ export function memoryDb(seed: Record<string, Row[]>, opts: { unmigrated?: boole
     q.insert = (r: Row) => ((mode = 'insert'), (added = r), q)
     q.delete = () => ((mode = 'delete'), q)
     const run = (): Result => {
-      if (opts.unmigrated && ['lesson_sections', 'material_lessons'].includes(table) && NEW_COLUMNS.some(uses))
+      if (['lesson_sections', 'material_lessons', 'users'].includes(table) && missing.some(uses))
         return { data: null, error: { code: mode === 'select' ? '42703' : 'PGRST204', message: 'column does not exist' } }
       const list = (tables[table] ??= [])
       if (mode === 'insert') {
@@ -52,6 +59,7 @@ export function memoryDb(seed: Record<string, Row[]>, opts: { unmigrated?: boole
         const row: Row = {
           ...(table === 'material_lessons' ? { id: 100 + list.length, current_section: null, completed_sections: [], position: null } : {}),
           ...(table === 'lesson_sections' && !opts.unmigrated ? { status: null, attempts: 1, problems: [] } : {}),
+          ...(table === 'lesson_sections' && !missing.includes('depth') ? { depth: null } : {}),
           ...added,
         }
         list.push(row)

@@ -9,7 +9,8 @@ import { BookIcon, ChatIcon, ClipboardIcon, QuoteIcon, SparkleIcon } from './ico
 // id (data-block) so the reading position can point at it.
 
 /** Asks Lyceo about a section, or about a passage of it when `quote` is given. */
-export type AskAbout = (context: { sectionId: string; quote?: string }) => void
+/** Asks Lyceo about a section or a passage; "intuitive" asks for a more intuitive explanation of the passage at once. */
+export type AskAbout = (context: { sectionId: string; quote?: string; intent?: 'intuitive' }) => void
 
 /** The lesson's reading text: the serif at a comfortable size and leading, in lines of a readable length. */
 const PROSE = 'lesson-text max-w-[38rem] font-display text-[0.98rem] leading-[1.62] text-[#24231f]'

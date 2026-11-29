@@ -1,6 +1,7 @@
 // The shapes the learning loop's routes return, shared with the pages that show them. Types only.
 
 import type { SessionItem, SessionSummary } from './study'
+import type { TechnicalDepth } from './depth'
 
 export type JoinedIdea = {
   name: string
@@ -94,6 +95,8 @@ export type LessonMessage = {
 }
 
 export type LectureView = {
+  /** How this lecture is taught (lib/depth.ts): its lesson's depth, or before it is planned the student's default. */
+  depth: TechnicalDepth
   lecture: {
     id: number
     title: string

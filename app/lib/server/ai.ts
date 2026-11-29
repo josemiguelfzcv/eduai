@@ -6,6 +6,7 @@ import type { Lesson, Personalization, Segment } from '../lesson'
 import { getStyle } from '../learning-styles'
 import { estimateModelUsd, reserveUsage, settleUsage } from './budget'
 import { providerOf } from './models'
+import type { TechnicalDepth } from '../depth'
 import { describeStudent, MAX_SOURCE_CHARS } from './prompts'
 import { recordUsage, tokensFromSdk } from './usage'
 
@@ -24,11 +25,20 @@ export async function tracked<T extends { usage: Parameters<typeof tokensFromSdk
   task: string,
   model: string,
   userId: string | null | undefined,
-  budget: { promptChars: number; maxOutputTokens: number; studySessionId?: number | null; fallbackFrom?: string },
+  budget: {
+    promptChars: number
+    maxOutputTokens: number
+    studySessionId?: number | null
+    fallbackFrom?: string
+    /** For the usage record: the technical depth a lesson call was made at. */
+    depth?: TechnicalDepth
+    /** For the usage record: the model a call was escalated from (skill mapping). */
+    escalatedFrom?: string
+  },
   run: () => Promise<T>,
 ): Promise<T> {
   const provider = providerOf(model)
-  const fallbackFrom = budget.fallbackFrom
+  const { fallbackFrom, depth, escalatedFrom } = budget
   const reservation = await reserveUsage({
     task,
     provider,
@@ -42,12 +52,12 @@ export async function tracked<T extends { usage: Parameters<typeof tokensFromSdk
     const result = await run()
     const tokens = tokensFromSdk(result.usage)
     const latencyMs = Date.now() - started
-    const record = recordUsage({ task, provider, model, latencyMs, ok: true, tokens, userId, fallbackFrom })
+    const record = recordUsage({ task, provider, model, latencyMs, ok: true, tokens, userId, fallbackFrom, depth, escalatedFrom })
     await settleUsage(reservation, { ok: true, costUsd: record.costUsd, tokens, latencyMs })
     return result
   } catch (err) {
     const latencyMs = Date.now() - started
-    recordUsage({ task, provider, model, latencyMs, ok: false, userId, fallbackFrom })
+    recordUsage({ task, provider, model, latencyMs, ok: false, userId, fallbackFrom, depth, escalatedFrom })
     await settleUsage(reservation, { ok: false, costUsd: null, latencyMs })
     throw err
   }
@@ -271,6 +281,7 @@ export async function trackedStreamCall(opts: {
   promptChars: number
   maxOutputTokens: number
   fallbackFrom?: string
+  depth?: TechnicalDepth
   signal?: AbortSignal
   onText?: (chunk: string) => void
   start: (
@@ -297,7 +308,7 @@ export async function trackedStreamCall(opts: {
   opts.signal?.addEventListener('abort', stop, { once: true })
   let failure: unknown = null
   let settled = false
-  const base = { task: opts.task, provider, model: opts.model, userId: opts.userId, fallbackFrom: opts.fallbackFrom }
+  const base = { task: opts.task, provider, model: opts.model, userId: opts.userId, fallbackFrom: opts.fallbackFrom, depth: opts.depth }
   try {
     const result = opts.start(abort.signal, (error) => (failure ??= error))
     let text = ''

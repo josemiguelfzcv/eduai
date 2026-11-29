@@ -25,6 +25,10 @@ export type PlannedConcept = { name: string; keyResult?: string | null }
 export type SectionExpectation = Pick<OutlineSection, 'id' | 'title' | 'kind' | 'minutes'> & {
   concepts: PlannedConcept[]
   workedExample: boolean
+  /** The material's page numbers: a section may only cite pages that exist. Omitted, citations aren't checked. */
+  validPages?: number[]
+  /** For the introduction: the lesson's main concepts, which its map of the lecture names. */
+  roadmap?: string[]
 }
 
 const STOP = new Set(
@@ -168,6 +172,7 @@ function hasWorkedExample(blocks: Block[]) {
 
 /** What a section has to be for the minimum to count as teaching, by its kind. */
 const MIN_WORDS: Record<SectionKind, number> = {
+  introduction: 140,
   foundations: 180,
   concept: 220,
   derivation: 180,
@@ -178,6 +183,48 @@ const MIN_WORDS: Record<SectionKind, number> = {
 
 const NOT_TEACHING =
   /^(?:i(?:'|’)m sorry|i cannot|i can(?:'|’)t|as an ai|sorry,)|\b(?:lorem ipsum|todo:|\[(?:content|insert)[^\]]*\]|\(not written\)|section content goes here)\b/i
+
+/** The page numbers a text cites: (p. 12), p. 3, (pp. 4-6), [p. 7]. A range counts its first and last page. */
+export function citedPages(text: string): number[] {
+  const out = new Set<number>()
+  for (const m of text.matchAll(/\bpp?\.\s*(\d{1,4})(?:\s*[-–]\s*(\d{1,4}))?/gi)) {
+    out.add(Number(m[1]))
+    if (m[2]) out.add(Number(m[2]))
+  }
+  return [...out]
+}
+
+/**
+ * The introduction orients before it teaches, and that is checked by its structure, not by looking for words like
+ * "why": its opening is prose, not a formula or a definition; formal content (definition or theorem boxes, more than
+ * one displayed formula) is left to the sections that follow; it names the lesson's main concepts, by the plan's own
+ * names, so the student has the map; and it cites the lecture. Whether its prose explains the problem, the stakes and
+ * the outcomes well is beyond a deterministic check: the plan's orientation, checked by checkPlan, is the brief the
+ * introduction is written from.
+ */
+function checkIntroduction(text: string, blocks: Block[], parts: Leaf[], expect: SectionExpectation, errors: CheckIssue[], warnings: CheckIssue[]) {
+  const first = blocks.find((b) => b.type !== 'heading')
+  const opening = first?.type === 'paragraph' ? first.text : ''
+  if (!first || first.type !== 'paragraph' || words(opening).length < 20 || /\$\$|\\\[/.test(opening))
+    errors.push({ code: 'intro-opening', message: 'The introduction must open with plain prose that sets up the problem, not with a formula, a heading or a box.' })
+  const formal = blocks.filter((b) => b.type === 'box' && (b.kind === 'definition' || b.kind === 'theorem'))
+  if (formal.length)
+    errors.push({ code: 'intro-formal', message: 'Formal definitions and results belong to the sections that follow, not the introduction.' })
+  const displayed = parts.filter((p) => p.kind === 'math').length
+  if (displayed > 1)
+    errors.push({ code: 'intro-formal', message: `The introduction has ${displayed} displayed formulas; it orients in words (one formula that frames the lecture at most).` })
+  const roadmap = expect.roadmap ?? []
+  if (roadmap.length) {
+    const named = roadmap.filter((name) => conceptCoverage(blocks, { name }).nameShare >= 0.6)
+    if (named.length < Math.ceil(roadmap.length * 0.6))
+      errors.push({
+        code: 'intro-roadmap',
+        message: `The introduction should show how the lecture's main ideas connect, naming them; it names ${named.length} of ${roadmap.length} (${roadmap.filter((n) => !named.includes(n)).join('; ')} missing).`,
+      })
+  }
+  if (expect.validPages && !citedPages(text).length)
+    warnings.push({ code: 'intro-uncited', message: 'The introduction cites no page of the lecture.' })
+}
 
 /**
  * Checks a section before it is kept. `text` is what the model wrote (after `repairSection`); `expect` is what the
@@ -217,6 +264,12 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
   }
   if (expect.workedExample && !hasWorkedExample(blocks))
     errors.push({ code: 'example-missing', message: 'The plan asks for a worked example with numbers, and there is none.' })
+  if (expect.validPages) {
+    const bad = citedPages(text).filter((n) => !expect.validPages!.includes(n))
+    if (bad.length)
+      errors.push({ code: 'citation', message: `It cites ${bad.map((n) => `p. ${n}`).join(', ')}, which the lecture doesn't have: cite only its real pages.` })
+  }
+  if (expect.kind === 'introduction') checkIntroduction(text, blocks, parts, expect, errors, warnings)
 
   const paragraphs = prose.filter((p) => p.length > 120)
   if (new Set(paragraphs).size < paragraphs.length) warnings.push({ code: 'repeated', message: 'A paragraph is repeated word for word.' })
@@ -250,12 +303,53 @@ export type PlannedSection = Pick<OutlineSection, 'id' | 'title' | 'kind'> & { c
 export type PlanConcept = { name: string; dependsOn: string[] }
 
 /**
+ * What the introduction must establish, filled in by the planner as separate fields, so that its completeness is a
+ * matter of structure (each part present and substantive, its pages real), not of keywords in prose.
+ */
+export type Orientation = {
+  problem: string
+  whyItMatters: string
+  prerequisites: string[]
+  roadmap: string
+  outcomes: string[]
+  hook: string
+  pages: number[]
+}
+
+/**
  * Checks that a plan can be taught in order: every concept is taught by a section, and everything a concept builds on
  * is either taught in an earlier section or is prior knowledge (not a later concept of this lecture).
  */
-export function checkPlan(plan: { concepts: PlanConcept[]; sections: PlannedSection[] }): CheckResult {
+export function checkPlan(plan: {
+  concepts: PlanConcept[]
+  sections: PlannedSection[]
+  /** Lesson v2.1 and later: the orientation the introduction is written from. */
+  orientation?: Orientation | null
+  validPages?: number[]
+}): CheckResult {
   const errors: CheckIssue[] = []
   const warnings: CheckIssue[] = []
+  if (plan.orientation !== undefined) {
+    const o = plan.orientation
+    if (plan.sections[0]?.kind !== 'introduction')
+      errors.push({ code: 'intro-first', message: 'The lesson must open with an introduction section.' })
+    const substantive = (t: string | undefined) => words(t ?? '').length >= 6
+    const missing = !o
+      ? ['the whole orientation']
+      : [
+          !substantive(o.problem) && 'the problem the lecture solves',
+          !substantive(o.whyItMatters) && 'why it matters',
+          !o.prerequisites.some((x) => words(x).length >= 2) && 'what the student needs to know first',
+          !substantive(o.roadmap) && 'how the main concepts connect',
+          !o.outcomes.some((x) => words(x).length >= 3) && 'what the student will understand by the end',
+        ].filter((x): x is string => !!x)
+    if (missing.length) errors.push({ code: 'orientation-incomplete', message: `The plan's orientation is missing ${missing.join(', ')}.` })
+    if (o && plan.validPages) {
+      const bad = o.pages.filter((n) => !plan.validPages!.includes(n))
+      if (bad.length) errors.push({ code: 'citation', message: `The orientation cites pages the lecture doesn't have: ${bad.join(', ')}.` })
+      if (!o.pages.length) warnings.push({ code: 'orientation-uncited', message: 'The orientation cites no page of the lecture.' })
+    }
+  }
   const key = (n: string) => significant(n).join(' ')
   const taughtIn = new Map<string, number>()
   plan.sections.forEach((s, i) => s.concepts.forEach((c) => !taughtIn.has(key(c)) && taughtIn.set(key(c), i)))
@@ -273,7 +367,7 @@ export function checkPlan(plan: { concepts: PlanConcept[]; sections: PlannedSect
     }
   }
   plan.sections.forEach((s) => {
-    if (!s.concepts.length && s.kind !== 'summary' && s.kind !== 'practice')
+    if (!s.concepts.length && s.kind !== 'summary' && s.kind !== 'practice' && s.kind !== 'introduction')
       warnings.push({ code: 'section-without-concept', message: `"${s.title}" teaches none of the plan's concepts.` })
   })
   return { ok: errors.length === 0, errors, warnings, words: 0 }

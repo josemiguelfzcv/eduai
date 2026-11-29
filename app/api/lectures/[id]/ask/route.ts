@@ -28,6 +28,8 @@ export async function POST(req: NextRequest, context: Context) {
               quote: typeof ctx.quote === 'string' ? ctx.quote : undefined,
             }
           : null,
+        // Only "intuitive" is accepted (askLyceo checks it); the instructions for it are Lyceo's own.
+        intent: body.intent ?? null,
       },
       clientClock(body),
     )

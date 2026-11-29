@@ -20,7 +20,8 @@
 // Generated text is untrusted: nothing here produces HTML. The page escapes every piece of text it draws
 // (lesson-render.ts), and a box of an unknown kind becomes a note rather than unbalancing the boxes around it.
 
-export type SectionKind = 'foundations' | 'concept' | 'derivation' | 'example' | 'practice' | 'summary'
+/** introduction: the lesson's opening, which orients the student (what, why, the problem, what's needed, the map). */
+export type SectionKind = 'introduction' | 'foundations' | 'concept' | 'derivation' | 'example' | 'practice' | 'summary'
 
 export type OutlineSection = {
   id: string
@@ -387,7 +388,7 @@ export function cleanOutline(
   raw: { title?: unknown; goal?: unknown; kind?: unknown; skillIds?: unknown; pages?: unknown; minutes?: unknown }[],
   known: { skillIds: Set<number>; pages: Set<number> },
 ): OutlineSection[] {
-  const kinds: SectionKind[] = ['foundations', 'concept', 'derivation', 'example', 'practice', 'summary']
+  const kinds: SectionKind[] = ['introduction', 'foundations', 'concept', 'derivation', 'example', 'practice', 'summary']
   return raw
     .map((s) => ({
       title: String(s.title ?? '')

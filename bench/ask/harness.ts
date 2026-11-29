@@ -84,7 +84,7 @@ export function requestFor(c: AskCase) {
     strugglingSkills: built.struggling,
     graded: !!c.graded,
   })
-  return { req: askRequestV2({ background: built.background, history: built.history, question, notes }), decided }
+  return { req: askRequestV2({ background: built.background, history: built.history, question, notes, depth: 'medium' }), decided }
 }
 
 export async function runCase(c: AskCase, config: Config, ctx: CallContext, runId: string): Promise<AskResult> {

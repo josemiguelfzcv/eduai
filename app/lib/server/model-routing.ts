@@ -4,13 +4,19 @@ import { modelInfo, ModelConfigError, type Effort } from './models'
 // Which model does which job. One place, pure and tested: UI components never choose a model.
 //
 //   LYCEO_AI_ROUTING=legacy  (the default) today's setup: every task on LYCEO_MODEL, or claude-sonnet-4-6.
-//   LYCEO_AI_ROUTING=v2      the benchmark's findings: GPT-6.2 Sol writes lessons and corrective feedback;
-//                            GPT-6 Luna answers Ask Lyceo, escalating to Sol when a question needs more.
+//   LYCEO_AI_ROUTING=v2      GPT-6.2 Sol plans and writes lessons and corrective feedback; GPT-6 Luna maps materials
+//                            into skills and answers Ask Lyceo, escalating to Sol when a question needs more.
 //
-// Every other task (skill maps, Quick Check questions, grading, the voice lesson) stays on the legacy model in both,
-// until it has been measured. Per-task overrides: LYCEO_MODEL_LESSON, LYCEO_MODEL_EXPLANATION, LYCEO_MODEL_ASK,
-// LYCEO_MODEL_ASK_ESCALATION. LYCEO_AI_FALLBACK=none turns off falling back to the legacy model after a provider
-// failure. Switching LYCEO_AI_ROUTING back to legacy restores today's behaviour exactly.
+// Every other task (Quick Check questions, practice problems, grading, the voice lesson) stays on the legacy model in
+// both, until it has been measured. Per-task overrides: LYCEO_MODEL_LESSON, LYCEO_MODEL_EXPLANATION, LYCEO_MODEL_ASK,
+// LYCEO_MODEL_ASK_ESCALATION, LYCEO_MODEL_SKILL_MAP. Skill mapping can escalate a map that fails its checks to a
+// stronger model, only when LYCEO_MODEL_SKILL_MAP_ESCALATION names one (gpt-6.1-terra, say); unset, it doesn't.
+//
+// After a provider failure (an outage, no access), LYCEO_AI_FALLBACK decides what happens:
+//   unset   lessons, feedback and Ask Lyceo fall back to the legacy model (logged and recorded); skill mapping doesn't
+//   none    nothing falls back: the failure is reported as it is
+//   legacy  everything routed, skill mapping included, falls back to the legacy model
+// Switching LYCEO_AI_ROUTING back to legacy restores today's behaviour exactly.
 
 export type Task =
   | 'lesson-plan'
@@ -18,6 +24,7 @@ export type Task =
   | 'explanation'
   | 'ask'
   | 'ask-escalated'
+  | 'skill-map-escalated'
   | 'skill-map'
   | 'questions'
   | 'practice'
@@ -53,6 +60,17 @@ const V2: Partial<Record<Task, { model: string; override: string }>> = {
   explanation: { model: 'gpt-6.2-sol', override: 'LYCEO_MODEL_EXPLANATION' },
   ask: { model: 'gpt-6-luna', override: 'LYCEO_MODEL_ASK' },
   'ask-escalated': { model: 'gpt-6.2-sol', override: 'LYCEO_MODEL_ASK_ESCALATION' },
+  'skill-map': { model: 'gpt-6-luna', override: 'LYCEO_MODEL_SKILL_MAP' },
+}
+
+/** Tasks that fall back to the legacy model only when LYCEO_AI_FALLBACK=legacy says so. */
+const FALLBACK_ONLY_IF_ASKED: Task[] = ['skill-map', 'skill-map-escalated']
+
+function fallbackSetting(env: Env): 'default' | 'none' | 'legacy' {
+  const raw = (env.LYCEO_AI_FALLBACK ?? '').trim().toLowerCase()
+  if (raw === '') return 'default'
+  if (raw === 'none' || raw === 'legacy') return raw
+  throw new ModelConfigError(`LYCEO_AI_FALLBACK must be unset, "none" or "legacy", not "${env.LYCEO_AI_FALLBACK}".`)
 }
 
 /** The model for a task under the configured profile. Throws on an unknown model id rather than guessing. */
@@ -64,8 +82,28 @@ export function route(task: Task, env: Env = process.env): Route {
   if (!v2) return { task, profile, model: legacy, fallback: null }
   const model = env[v2.override]?.trim() || v2.model
   modelInfo(model)
-  const fallback = env.LYCEO_AI_FALLBACK?.trim().toLowerCase() === 'none' || model === legacy ? null : legacy
+  const setting = fallbackSetting(env)
+  const allowed = setting === 'legacy' || (setting === 'default' && !FALLBACK_ONLY_IF_ASKED.includes(task))
+  const fallback = !allowed || model === legacy ? null : legacy
   return { task, profile, model, fallback }
+}
+
+/**
+ * Skill mapping's escalation model, if one is configured (LYCEO_MODEL_SKILL_MAP_ESCALATION, v2 only), else null. It
+ * is used for a map that still fails its checks after a retry, never because a provider failed.
+ */
+export function skillMapEscalation(env: Env = process.env): Route | null {
+  if (profileOf(env) !== 'v2') return null
+  const model = env.LYCEO_MODEL_SKILL_MAP_ESCALATION?.trim()
+  if (!model) return null
+  modelInfo(model)
+  const legacy = legacyModel(env)
+  return {
+    task: 'skill-map-escalated',
+    profile: 'v2',
+    model,
+    fallback: fallbackSetting(env) === 'legacy' && model !== legacy ? legacy : null,
+  }
 }
 
 // ---------- Ask Lyceo: when Luna hands a question to Sol ----------

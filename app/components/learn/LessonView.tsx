@@ -5,7 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clockBody } from '../../lib/clock'
 import type { LectureView } from '../../lib/views'
 import type { OutlineSection, ReadingAnchor } from '../../lib/written-lesson'
-import { postJSON } from '../../lib/supabase'
+import { postJSON, putJSON } from '../../lib/supabase'
+import { DEPTH_DESCRIPTION, DEPTH_LABEL, type TechnicalDepth } from '../../lib/depth'
+import { DepthChoice, DepthSwitch } from './DepthControl'
 import { ArrowLeftIcon, ArrowRightIcon, ChatIcon, ClockIcon, PlayIcon, SparkleIcon } from './icons'
 import { LaurelMark } from './LaurelMark'
 import { SectionBody, type AskAbout } from './LessonDocument'
@@ -48,7 +50,12 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
   const [practicing, setPracticing] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const inFlight = useRef(new Set<string>())
-  const planning = useRef(false)
+  const [planning, setPlanning] = useState(false)
+  // The lecture's technical depth. A change is saved before the next section is asked for, so every section request
+  // reads one depth on the server; sections already written, or being written, keep theirs.
+  const [depth, setDepthState] = useState<TechnicalDepth>(view.depth)
+  const [depthNote, setDepthNote] = useState<string | null>(null)
+  const depthSaved = useRef<Promise<unknown>>(Promise.resolve())
 
   const outline = useMemo(() => lesson?.outline ?? [], [lesson])
   const index = Math.max(
@@ -60,21 +67,41 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
   const section = outline[index]
   const writing = (id: string) => !finished.has(id) && !failures[id] && !(id === section?.id && problem)
 
-  // Plan the lesson the first time the lecture is opened.
-  useEffect(() => {
-    if (lesson || planning.current || view.lecture.status !== 'mapped') return
-    planning.current = true
-    postJSON<LectureView>(`/api/lectures/${lectureId}/lesson`, clockBody())
+  // Plan the lesson once the student has chosen how deep it goes (the choice starts at their own default).
+  const plan = () => {
+    if (lesson || planning || view.lecture.status !== 'mapped') return
+    setPlanning(true)
+    setProblem(null)
+    postJSON<LectureView>(`/api/lectures/${lectureId}/lesson`, { ...clockBody(), depth })
       .then((v) => {
         setView(v)
+        setDepthState(v.depth)
         setTexts(v.lesson?.sections ?? {})
         setFinished(new Set(Object.keys(v.lesson?.sections ?? {})))
         setFailures(failuresOf(v.lesson?.failed))
         setCurrent(v.lesson?.currentSection ?? v.lesson?.outline[0]?.id ?? null)
       })
       .catch((e) => setProblem(e instanceof Error ? e.message : 'Could not plan this lesson.'))
-      .finally(() => (planning.current = false))
-  }, [lesson, view.lecture.status, lectureId, setView])
+      .finally(() => setPlanning(false))
+  }
+
+  /** Changes the depth for what Lyceo hasn't written yet. Nothing on the page is rewritten or asked for again. */
+  const changeDepth = (next: TechnicalDepth) => {
+    if (next === depth) return
+    const before = depth
+    setDepthState(next)
+    const busy = outline.filter((s) => states[s.id] && !finished.has(s.id))
+    setDepthNote(
+      `New sections will be written at ${DEPTH_LABEL[next]}: ${DEPTH_DESCRIPTION[next].toLowerCase()} What you’ve read stays as it is.${
+        busy.length ? ` “${busy[0].title}” is being written now, so it keeps ${DEPTH_LABEL[before]}.` : ''
+      }`,
+    )
+    if (!lesson) return
+    depthSaved.current = putJSON(`/api/lectures/${lectureId}/depth`, { depth: next }).catch((e) => {
+      setDepthState(before)
+      setDepthNote(e instanceof Error ? e.message : 'Could not save the technical depth.')
+    })
+  }
 
   /**
    * Writes a section, its text arriving as it streams; a draft that fails Lyceo's checks is replaced by its rewrite.
@@ -86,6 +113,8 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
       inFlight.current.add(id)
       setFailures((all) => without(all, id))
       try {
+        // A depth change still being saved goes first, so this section is written at the depth on screen.
+        await depthSaved.current
         const text = await postEvents(`/api/lectures/${lectureId}/sections/${id}`, clockBody(), {
           onDraft: (t) => setTexts((all) => ({ ...all, [id]: t })),
           onState: (state) => setStates((all) => ({ ...all, [id]: state })),
@@ -225,7 +254,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
             </div>
           </div>
           {total > 0 && (
-            <div className="mt-3.5 flex items-center gap-5">
+            <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-3">
               <div
                 className="h-2 flex-1 overflow-hidden rounded-full bg-[#ebdfcf]"
                 role="progressbar"
@@ -245,7 +274,13 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
                 {minutesLeft ? `${minutesLeft} min` : 'Done'}
                 <span className="sr-only">{minutesLeft ? ' left in this lecture' : ''}</span>
               </p>
+              <DepthSwitch value={depth} onChange={changeDepth} />
             </div>
+          )}
+          {total > 0 && depthNote && (
+            <p className="mt-2 text-[0.84rem] text-ink-soft" aria-live="polite">
+              {depthNote}
+            </p>
           )}
         </header>
 
@@ -259,11 +294,30 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
             </Notice>
           ) : !lesson ? (
             <Notice>
-              {problem ?? (
-                <span className="flex items-center gap-3">
-                  <span className="spinner" aria-hidden="true" /> Lyceo is planning this lesson from your lecture. It
-                  takes about half a minute.
+              {planning ? (
+                <span className="flex items-center gap-3" aria-live="polite">
+                  <span className="spinner" aria-hidden="true" /> Lyceo is planning this lesson from your lecture, at{' '}
+                  {DEPTH_LABEL[depth]} depth. It takes about a minute.
                 </span>
+              ) : (
+                <div>
+                  <h2 className="font-display text-[1.3rem] font-semibold leading-snug text-[#1d1c19]">
+                    How should Lyceo teach this lecture?
+                  </h2>
+                  <p className="mt-1.5 max-w-[42rem] text-[0.94rem] leading-relaxed text-ink-soft">
+                    Every depth covers the same ideas, results and formulas from your lecture; it changes the path to
+                    them. You can change it while you read: it applies to the sections Lyceo hasn’t written yet.
+                  </p>
+                  <DepthChoice value={depth} onChange={setDepthState} />
+                  {problem && (
+                    <p role="alert" className="mt-4 text-terracotta">
+                      {problem}
+                    </p>
+                  )}
+                  <button type="button" onClick={plan} className={`${PRIMARY} mt-6`}>
+                    <PlayIcon size={17} /> {problem ? 'Try again' : 'Write the lesson'}
+                  </button>
+                </div>
               )}
             </Notice>
           ) : (
@@ -409,18 +463,33 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
       </div>
 
       {selection && (
-        <button
-          type="button"
+        <div
           style={{ top: selection.top, left: selection.left }}
-          className="absolute z-10 -translate-x-1/2 rounded-full bg-grove px-4 py-2 text-[0.86rem] font-medium text-ivory shadow-lg"
+          className="absolute z-10 flex -translate-x-1/2 items-center rounded-full bg-grove text-[0.86rem] font-medium text-ivory shadow-lg"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            onAsk({ sectionId: selection.sectionId, quote: selection.quote })
-            setSelection(null)
-          }}
         >
-          Ask about this
-        </button>
+          <button
+            type="button"
+            className="rounded-l-full py-2 pl-4 pr-3 hover:bg-grove-soft"
+            onClick={() => {
+              onAsk({ sectionId: selection.sectionId, quote: selection.quote })
+              setSelection(null)
+            }}
+          >
+            Ask about this
+          </button>
+          <span aria-hidden="true" className="h-4 w-px bg-ivory/30" />
+          <button
+            type="button"
+            className="rounded-r-full py-2 pl-3 pr-4 hover:bg-grove-soft"
+            onClick={() => {
+              onAsk({ sectionId: selection.sectionId, quote: selection.quote, intent: 'intuitive' })
+              setSelection(null)
+            }}
+          >
+            Explain more intuitively
+          </button>
+        </div>
       )}
     </div>
   )

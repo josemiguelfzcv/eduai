@@ -12,8 +12,13 @@ import { postEvents } from './stream'
 // Ask Lyceo: a conversation beside the lesson. Asking never moves the lesson; the conversation scrolls on its own and
 // is kept per lecture. A question can carry a passage of the lesson (selected, or a box's "Ask about this").
 
-/** What a question is about: a section of the lesson, or a passage quoted from it. */
-export type AskContext = { sectionId?: string; quote?: string }
+/**
+ * What a question is about: a section of the lesson, or a passage quoted from it. With intent "intuitive" the panel
+ * asks at once for a more intuitive explanation of the passage (the lecture's own depth doesn't change).
+ */
+export type AskContext = { sectionId?: string; quote?: string; intent?: 'intuitive' }
+
+const INTUITIVE_ASK = 'Explain this more intuitively.'
 
 type Props = {
   lectureId: number
@@ -47,11 +52,11 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
 
   // A passage to ask about: put the cursor in the box.
   useEffect(() => {
-    if (context) inputRef.current?.focus({ preventScroll: true })
+    if (context && !context.intent) inputRef.current?.focus({ preventScroll: true })
   }, [context])
 
-  const send = async () => {
-    const message = draft.trim()
+  const send = async (intent?: 'intuitive') => {
+    const message = intent ? INTUITIVE_ASK : draft.trim()
     if (!message || busy) return
     const asked: LessonMessage = {
       id: -Date.now(),
@@ -62,14 +67,14 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
       createdAt: new Date().toISOString(),
     }
     setMessages((m) => [...m, asked])
-    setDraft('')
+    if (!intent) setDraft('')
     setContext(null)
     setError(null)
     setAnswer('')
     try {
       const text = await postEvents(
         `/api/lectures/${lectureId}/ask`,
-        { message, context: asked.context, ...clockBody() },
+        { message, context: asked.context, ...(intent ? { intent } : {}), ...clockBody() },
         { onDraft: (t) => setAnswer(t) },
       )
       setMessages((m) => [
@@ -82,6 +87,16 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
       setAnswer(null)
     }
   }
+
+  // "Explain more intuitively" on a selected passage: asked at once, once for each selection.
+  const askedFor = useRef<AskContext | null>(null)
+  useEffect(() => {
+    if (context?.intent !== 'intuitive' || !context.quote || busy || askedFor.current === context) return
+    askedFor.current = context
+    void send('intuitive')
+    // send reads the context it's given at this moment; it isn't a dependency to re-run on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [context, busy])
 
   const clear = async () => {
     setMenu(false)

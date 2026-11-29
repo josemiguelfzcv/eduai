@@ -7,8 +7,10 @@ import { createHash } from 'node:crypto'
  * authoritative record and the daily limits are in Postgres too: see budget.ts.
  *
  * List prices in USD: Claude, voice and transcription checked 2026-11-22; the OpenAI GPT-6 models added 2026-11-27
- * from the table the teaching benchmark verified (bench/teach/pricing.ts). Update them here when a provider changes
- * its prices, and change PRICE_VERSION so stored records say which table priced them.
+ * from the table the teaching benchmark verified (bench/teach/pricing.ts). Checked again on 2026-11-29 against the
+ * providers' own pages (OpenAI's pricing page and its gpt-6-luna and gpt-6.1-terra model pages; Anthropic's Sonnet
+ * 4.6 page): unchanged. Update them here when a provider changes its prices, and change PRICE_VERSION so stored
+ * records say which table priced them.
  */
 export const PRICE_VERSION = '2026-11-27'
 
@@ -75,6 +77,10 @@ export type UsageEvent = {
   userId?: string | null
   /** This call was made on the fallback model because the configured one failed (its id). */
   fallbackFrom?: string
+  /** The technical depth a lesson or Ask Lyceo call was made at (low, medium or high). Never any student content. */
+  depth?: 'low' | 'medium' | 'high'
+  /** This call was escalated to a stronger model from this one, after its answer failed Lyceo's checks. */
+  escalatedFrom?: string
 }
 
 export type UsageRecord = Omit<UsageEvent, 'userId'> & { user: string | null; costUsd: number | null }

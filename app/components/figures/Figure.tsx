@@ -19,6 +19,8 @@ const view = <Spec, State>(load: () => Promise<{ default: ComponentType<FigureVi
 
 const VIEWS: Record<FigureType, ReturnType<typeof view>> = {
   normal_distribution: view(() => import('./NormalDistribution')),
+  bst_search: view(() => import('./BstSearch')),
+  gradient_field: view(() => import('./GradientField')),
 }
 
 /** Asks Lyceo about a passage of a section; a figure passes itself as it stands, in words. */
@@ -65,7 +67,8 @@ function Drawn({ sectionId, storeKey, spec, onAsk }: { sectionId: string; storeK
   const expandButton = useRef<HTMLButtonElement | null>(null)
   const wasLarger = useRef(false)
   useEffect(() => {
-    if (wasLarger.current && !larger) expandButton.current?.focus()
+    // Focus goes back to the button that opened it, without scrolling: the lesson stays where the student left it.
+    if (wasLarger.current && !larger) expandButton.current?.focus({ preventScroll: true })
     wasLarger.current = !!larger
   }, [larger])
   const close = useCallback(() => setLarger(null), [])

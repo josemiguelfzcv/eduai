@@ -19,12 +19,15 @@ export function Slider({
   min,
   max,
   step,
+  label,
   onChange,
 }: {
-  /** In words: "Mean". */
+  /** In words: "Mean". Left empty, the symbol alone names the slider on the page, and `label` names it for a screen reader. */
   name: string
   /** As the lesson writes it: "$\\mu$". */
   symbol?: string
+  /** What it sets, in words, when the page shows only a symbol. */
+  label?: string
   value: number
   min: number
   max: number
@@ -34,12 +37,13 @@ export function Slider({
   const decimals = Math.max(decimalsOf(step), decimalsOf(min))
   return (
     <label className="contents font-sans text-[0.82rem] text-[#24231f]">
-      <span className="whitespace-nowrap">
+      <span className="whitespace-nowrap" aria-hidden={label ? true : undefined}>
         {name}
-        {symbol && <Rich text={` ${symbol}`} />}
+        {symbol && <Rich text={name ? ` ${symbol}` : symbol} />}
       </span>
       <input
         type="range"
+        aria-label={label}
         min={min}
         max={max}
         step={step}

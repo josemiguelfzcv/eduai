@@ -320,7 +320,7 @@ describe('what the figure says', () => {
     const figure = parseSection('normal', NORMAL.text).find((b) => b.type === 'figure')
     assert.ok(figure?.type === 'figure')
     const read = readFigure(figure.raw)
-    assert.ok(read.ok)
+    assert.ok(read.ok && read.spec.type === 'normal_distribution')
     const spec = read.spec
     const start = initial(spec)
     // "the area between -1 and 1 falls from about 0.6827 to about 0.3829" when sigma goes from 1 to 2.

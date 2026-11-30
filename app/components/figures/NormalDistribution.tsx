@@ -12,6 +12,7 @@ import {
   normalVariable,
   normalWindow,
   shadesInterval,
+  shownDensity,
   shownProbability,
   withinSds,
   type NormalSpec,
@@ -183,7 +184,7 @@ export default function NormalDistribution({ spec, state, onChange, expanded }: 
               <line x1={x(hover)} x2={x(hover)} y1={base} y2={y(density(hover))} stroke={INK} strokeWidth={1} opacity={0.35} />
               <circle cx={x(hover)} cy={y(density(hover))} r={4.5} fill={GREEN} stroke={PAPER} strokeWidth={2} />
               <text x={width - MARGIN.right} y={14} textAnchor="end" fontSize={11.5} fill={INK} style={{ fontVariantNumeric: 'tabular-nums' }}>
-                {`at ${write(hover, Math.max(2, xDecimals))}, the curve is ${write(density(hover), 3)} high`}
+                {`at ${write(hover, Math.max(2, xDecimals))}, the curve is ${shownDensity(density(hover))} high`}
               </text>
             </g>
           )}
@@ -255,7 +256,7 @@ export default function NormalDistribution({ spec, state, onChange, expanded }: 
             Density: the height of the curve
           </p>
           <p className="mt-0.5 pl-[30px] text-[1rem] text-[#24231f]" data-readout="density">
-            <Rich text={`$f(${num(mean, meanDigits)}) = ${num(peak, 3)}$`} />
+            <Rich text={`$f(${num(mean, meanDigits)}) = ${shownDensity(peak)}$`} />
             <span className="ml-2 text-[0.8rem] text-[#6d6b62]">at its peak{peak > 1 ? ' (a density can be above 1; a probability can’t)' : ''}</span>
           </p>
         </div>

@@ -9,7 +9,7 @@ import { useFeatures } from '../../components/study/client'
 import { clampFigureState, describeFigure, readFigure } from '../../lib/figures/registry'
 import { supabase } from '../../lib/supabase'
 import { parseSection } from '../../lib/written-lesson'
-import { BROKEN, PLAIN, SAMPLES, type Sample } from './samples'
+import { BROKEN, PLAIN, SAMPLES, VARIANTS, type Sample } from './samples'
 
 // The development gallery: Lyceo's figures inside real lesson text, written by hand, with no model involved. It is
 // the place to look at a figure, try its controls and see what happens when a specification is wrong, before any
@@ -194,6 +194,9 @@ function Sheet({ onAsk, note }: { onAsk: AskAbout; note: string }) {
               <p className="flex items-center gap-2 pt-1 text-[0.86rem] font-semibold text-[#1d1c19]">Lyceo</p>
               <div ref={column} className="mt-2 space-y-10">
                 {SAMPLES.map((s) => (
+                  <Section key={s.id} sample={s} onAsk={onAsk} />
+                ))}
+                {VARIANTS.map((s) => (
                   <Section key={s.id} sample={s} onAsk={onAsk} />
                 ))}
                 <Replay />

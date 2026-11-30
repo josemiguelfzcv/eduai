@@ -170,6 +170,15 @@ function clamp(spec: NormalSpec, state: unknown): NormalState {
   return { mean, sd, from, to }
 }
 
+/**
+ * A height of the density as the figure writes it: three decimals, or three significant digits when the curve is so
+ * wide that three decimals would leave fewer (0.0499 for a standard deviation of 8, not 0.05).
+ */
+export function shownDensity(value: number): string {
+  const digits = value > 0 && value < 0.1 ? Math.min(8, Math.ceil(-Math.log10(value)) + 2) : 3
+  return num(value, digits)
+}
+
 /** The shaded stretch in words: "from -1 to 1", "everything up to 1.5". */
 function stretch(spec: NormalSpec, state: NormalState): string {
   const d = intervalDecimals(spec)
@@ -189,7 +198,7 @@ function describe(spec: NormalSpec, state: NormalState): string {
     `A normal distribution with mean ${m(state.mean)} and standard deviation ${s(state.sd)}${
       moved ? ` (it opened with mean ${m(start.mean)} and standard deviation ${s(start.sd)})` : ''
     }.`,
-    `The density curve peaks at ${m(state.mean)}, where it is ${num(peak, 3)} high.`,
+    `The density curve peaks at ${m(state.mean)}, where it is ${shownDensity(peak)} high.`,
   ]
   if (peak > 1) parts.push('That is above 1: a density is a height, not a probability; probabilities are areas under the curve.')
   if (shadesInterval(spec)) {

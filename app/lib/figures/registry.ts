@@ -1,6 +1,8 @@
 import * as z from 'zod/mini'
 import { FIGURE_MAX_CHARS, readSpecJson } from './block'
+import { bstSearch, type BstSpec } from './bst'
 import { specTextProblem } from './common'
+import { gradientField, type GradientSpec } from './gradient'
 import { normalDistribution, type NormalSpec } from './normal'
 import type { FigureCommon, FigureDef, FigureRead } from './types'
 
@@ -12,11 +14,13 @@ export type AnyFigureDef = FigureDef<FigureCommon, unknown>
 
 export const FIGURES = {
   normal_distribution: normalDistribution,
+  bst_search: bstSearch,
+  gradient_field: gradientField,
 } satisfies Record<string, AnyFigureDef>
 
 export type FigureType = keyof typeof FIGURES
 export const FIGURE_TYPES = Object.keys(FIGURES) as FigureType[]
-export type FigureSpec = NormalSpec
+export type FigureSpec = NormalSpec | BstSpec | GradientSpec
 
 export function figureDef(type: string): AnyFigureDef | null {
   return Object.prototype.hasOwnProperty.call(FIGURES, type) ? (FIGURES as Record<string, AnyFigureDef>)[type] : null

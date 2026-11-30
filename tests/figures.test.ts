@@ -53,7 +53,7 @@ describe('reading a figure specification', () => {
   })
 
   test('the kinds of figure are a closed list, looked up by their own names only', () => {
-    assert.ok(FIGURE_TYPES.includes('normal_distribution'))
+    assert.deepEqual([...FIGURE_TYPES].sort(), ['bst_search', 'gradient_field', 'normal_distribution'])
     for (const type of FIGURE_TYPES) assert.equal(FIGURES[type].type, type)
     // Names every JavaScript object answers to are not kinds of figure.
     for (const type of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', '', 'Normal_Distribution'])

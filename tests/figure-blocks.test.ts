@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { NORMAL, PLAIN } from '../app/dev/figures/samples'
+import { BST, GRADIENT, NORMAL, PLAIN } from '../app/dev/figures/samples'
 import { checkSection, figures, repairSection, type SectionExpectation } from '../app/lib/lesson-checks'
 import { blockIds, blockText, parseSection, readingMinutes, type Block } from '../app/lib/written-lesson'
 
@@ -43,7 +43,7 @@ function drawnText(blocks: Block[]): string {
     .join('\n')
 }
 /** Marks that only a specification has: if one shows up in drawn text, raw JSON reached the student. */
-const JSON_MARKS = /normal_distribution|"type"|"v"\s*:|"controls"|"mean"\s*:|\{\s*"|"\s*:\s*\{|:::/
+const JSON_MARKS = /normal_distribution|bst_search|gradient_field|"type"|"v"\s*:|"controls"|"mean"\s*:|"keys"|\{\s*"|"\s*:\s*\{|:::/
 
 describe('a figure block in a section', () => {
   test('is one block, between the text around it, holding its specification as written', () => {
@@ -142,7 +142,7 @@ describe('while the section is still being written', () => {
   })
 
   test('at every point of its arrival, no part of a specification is drawn as text and no block changes its id', () => {
-    for (const text of [NORMAL.text, `Intro.\n\n:::example With a figure inside\nSet-up.\n:::figure\n${PRETTY}\n:::\nConclusion.\n:::\n\nAfter.`, 'Before.\n:::figure\n```json\n' + PRETTY + '\n```\n:::\nAfter.']) {
+    for (const text of [NORMAL.text, BST.text, GRADIENT.text, `Intro.\n\n:::example With a figure inside\nSet-up.\n:::figure\n${PRETTY}\n:::\nConclusion.\n:::\n\nAfter.`, 'Before.\n:::figure\n```json\n' + PRETTY + '\n```\n:::\nAfter.']) {
       const finalIds = blockIds(parseSection('live', text))
       for (let i = 0; i <= text.length; i++) {
         const blocks = parseSection('live', text.slice(0, i))

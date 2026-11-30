@@ -6,7 +6,7 @@ import { FigureBoundary, isDownloadFailure } from '../../app/components/figures/
 import { FigureFrame } from '../../app/components/figures/FigureFrame'
 import { FigureUnavailable } from '../../app/components/figures/Placeholder'
 import { RichText, SectionBody } from '../../app/components/learn/LessonDocument'
-import { BROKEN, NORMAL, PLAIN, SAMPLES } from '../../app/dev/figures/samples'
+import { BROKEN, BST, GRADIENT, NORMAL, PLAIN, SAMPLES, VARIANTS } from '../../app/dev/figures/samples'
 
 // What the page draws for a figure block, checked on the lesson's real components: the figure when its
 // specification is good, a held place while it arrives, a quiet line when it can't be drawn, and in no case a
@@ -14,7 +14,7 @@ import { BROKEN, NORMAL, PLAIN, SAMPLES } from '../../app/dev/figures/samples'
 // they render client components (package.json: the second half of "test").
 
 /** Marks that only a specification has: if one shows up in the page, raw JSON reached the student. */
-const JSON_MARKS = /normal_distribution|&quot;type&quot;|&quot;v&quot;|&quot;controls&quot;|&quot;mean&quot;|\{&quot;|"type"|"controls"|:::/
+const JSON_MARKS = /normal_distribution|bst_search|gradient_field|&quot;type&quot;|&quot;v&quot;|&quot;controls&quot;|&quot;mean&quot;|&quot;keys&quot;|&quot;function&quot;|\{&quot;|"type"|"controls"|:::/
 
 /**
  * The page as it is once the code a figure loads on demand has arrived. The first pass lets that code load (React
@@ -74,8 +74,51 @@ describe('a figure in a lesson', () => {
     assert.ok(html.indexOf('aria-label="Figure:') < html.indexOf('Two things to take from it'))
   })
 
+  test('the binary search tree is drawn with its search, its code and its controls', async () => {
+    const html = await settled(<SectionBody sectionId="bst" text={BST.text} />)
+    assert.equal(count(html, /<section[^>]*aria-label="Figure: Searching a tree for 60"/g), 1)
+    // Seven nodes, each one a way to choose what to search for, and the root marked as where the search starts.
+    const nodes = [...html.matchAll(/<g[^>]*role="button"[^>]*aria-label="Search for (-?\d+)"/g)].map((m) => Number(m[1]))
+    assert.deepEqual(nodes, [50, 30, 70, 20, 40, 60, 80])
+    assert.ok(html.includes('Searching for 60. Start at the root, 50.'))
+    // The code, with the line the search is on.
+    assert.equal(count(html, /<li[^>]*class="[^"]*whitespace-pre/g), 9)
+    const current = html.match(/<li aria-current="step"[^>]*>.*?<\/li>/g) ?? []
+    assert.equal(current.length, 1)
+    assert.ok(current[0].includes('node = root'))
+    for (const control of ['Back', 'Next', 'Play']) assert.equal(count(html, new RegExp(`>${control}</button>`, 'g')), 1, control)
+    assert.match(html, /<button[^>]*disabled=""[^>]*>Back</)
+    assert.equal(count(html, /<option value="(slow|normal|fast)"/g), 3)
+    assert.equal(count(html, /type="radio"/g), 2)
+    assert.ok(html.includes('Inserted as <span class="tabular-nums">20, 30, 40, 50, 60, 70, 80</span>'))
+    assert.match(html, /<input[^>]*type="number"[^>]*value="60"/)
+    assert.ok(html.includes('This tree has 3 levels, so no search in it needs more than 3.'))
+    assert.ok(!JSON_MARKS.test(html), `raw specification on the page: ${JSON_MARKS.exec(html)?.[0]}`)
+  })
+
+  test('the gradient is drawn with its formulas, its numbers and its controls', async () => {
+    const html = await settled(<SectionBody sectionId="gradient" text={GRADIENT.text} />)
+    assert.equal(count(html, /<section[^>]*aria-label="Figure: The gradient of f\(x, y\) = x\^2 \+ y\^2"/g), 1)
+    const tex = formulas(html)
+    for (const formula of ['f(x, y) = x^2 + y^2', '\\nabla f(x, y) = \\left(2x,\\; 2y\\right)', '(1.5,\\, 1)', 'f = 3.25', '\\nabla f = (3,\\, 2)', '|\\nabla f| = 3.606'])
+      assert.ok(tex.includes(formula), `${formula} is not among ${tex.join(' | ')}`)
+    assert.ok(html.includes('drawn at a quarter of its length'))
+    assert.ok(html.includes('at right angles to the level curve through it'))
+    const sliders = html.match(/<input[^>]*type="range"[^>]*>/g) ?? []
+    assert.equal(sliders.length, 2)
+    assert.match(sliders[0], /aria-label="x of the point"/)
+    assert.match(sliders[0], /min="-3"/)
+    assert.match(sliders[0], /step="0.1"/)
+    assert.match(sliders[0], /value="1.5"/)
+    assert.equal(count(html, /type="checkbox"/g), 2)
+    // The level curves and the arrow are there, and the shading has its canvas.
+    assert.equal(count(html, /<canvas/g), 1)
+    assert.ok(count(html, /stroke="#e2621f"/g) >= 2, 'the gradient arrow is drawn')
+    assert.ok(!JSON_MARKS.test(html), `raw specification on the page: ${JSON_MARKS.exec(html)?.[0]}`)
+  })
+
   test('every figure of the gallery draws', async () => {
-    for (const sample of SAMPLES) {
+    for (const sample of [...SAMPLES, ...VARIANTS]) {
       const html = await settled(<SectionBody sectionId={sample.id} text={sample.text} />)
       assert.equal(count(html, /<section[^>]*aria-label="Figure: /g), 1, sample.id)
       assert.equal(count(html, /role="note"/g), 0, sample.id)
@@ -86,17 +129,18 @@ describe('a figure in a lesson', () => {
 
 describe('while a section is being written', () => {
   test('at every point of its arrival the page draws without error and shows no specification', () => {
-    const text = NORMAL.text
-    const from = text.indexOf(':::figure')
-    const to = text.indexOf(':::', from + 3) + 3
-    let held = 0
-    for (let i = 0; i <= text.length; i += i > from - 20 && i < to + 20 ? 1 : 7) {
-      const html = atOnce(<SectionBody sectionId="live" text={text.slice(0, i)} writing />)
-      assert.ok(!JSON_MARKS.test(html), `after ${i} characters: ${JSON_MARKS.exec(html)?.[0]}`)
-      if (html.includes('Drawing the figure')) held++
+    for (const { id, text } of SAMPLES) {
+      const from = text.indexOf(':::figure')
+      const to = text.indexOf(':::', from + 3) + 3
+      let held = 0
+      for (let i = 0; i <= text.length; i += i > from - 20 && i < to + 20 ? 1 : 11) {
+        const html = atOnce(<SectionBody sectionId="live" text={text.slice(0, i)} writing />)
+        assert.ok(!JSON_MARKS.test(html), `${id} after ${i} characters: ${JSON_MARKS.exec(html)?.[0]}`)
+        if (html.includes('Drawing the figure')) held++
+      }
+      // From the moment its opening fence is whole until its closing fence is.
+      assert.ok(held >= to - from - ':::figure'.length - ':::'.length, `${id}: the figure’s place was held all the while its block arrived (${held} of ${to - from})`)
     }
-    // From the moment its opening fence is whole until its closing fence is.
-    assert.ok(held >= to - from - ':::figure'.length - ':::'.length, `the figure’s place was held all the while its block arrived (${held} of ${to - from})`)
   })
 
   test('a block that never got its end is drawn once the writing is over, not held forever', async () => {

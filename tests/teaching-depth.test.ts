@@ -104,7 +104,7 @@ describe('the contextual introduction', () => {
     const { system } = planRequest({ courseName: 'CS 375', lectureTitle: 'SHAP at Scale', skills: [], pages: PAGES, graded: false })
     assert.match(system, /orientation: what a professor would establish before teaching anything/)
     assert.match(system, /The first is the introduction \(kind "introduction"\)/)
-    assert.match(system, /Only what the lecture supports/)
+    assert.match(system, /What you say about the lecture must be in it\./, 'what the orientation says about the lecture is held to it')
   })
 
   test('the lesson always opens with its introduction, numbered s1, with only real pages', () => {

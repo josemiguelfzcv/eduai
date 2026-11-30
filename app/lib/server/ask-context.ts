@@ -49,7 +49,7 @@ function blockText(b: Block): string {
     case 'code':
       return b.text
     case 'box':
-      return `[${b.kind}${b.title ? `: ${b.title}` : ''}]\n${b.blocks.map(blockText).join('\n')}`
+      return `[${b.kind}${b.own ? ' (Lyceo\'s own, not the lecture\'s)' : ''}${b.title ? `: ${b.title}` : ''}]\n${b.blocks.map(blockText).join('\n')}`
   }
 }
 
@@ -121,7 +121,7 @@ export function buildAskContext(i: AskContextInput): AskContext {
     mine.length
       ? `What the student's answers show about this section's skills:\n${mine.map((s) => `- ${s.name}: ${s.reason}`).join('\n')}`
       : '',
-    `The lecture's pages for this section:\n${sectionPages(i.pages, pageList, 10_000)}`,
+    `The lecture's pages for this section (they set what is right for the course and its notation, not the only way to explain it):\n${sectionPages(i.pages, pageList, 10_000)}`,
   ].filter(Boolean)
   return { background: parts.join('\n\n'), history: boundedHistory(i.history), struggling }
 }

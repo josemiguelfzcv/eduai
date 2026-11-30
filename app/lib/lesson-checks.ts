@@ -1,6 +1,6 @@
 import katex from 'katex'
 import { INLINE_MATH } from './lesson-render'
-import { parseSection, type Block, type OutlineSection, type SectionKind } from './written-lesson'
+import { OWN_EXAMPLE, parseSection, type Block, type OutlineSection, type SectionKind } from './written-lesson'
 
 // Deterministic checks of what a model wrote, before it is kept and shown as finished. A model call that "succeeded"
 // can still return an empty section, a box that never closes, a formula KaTeX can't draw, a table without its header
@@ -19,8 +19,11 @@ export type CheckResult = {
   words: number
 }
 
-/** A concept the plan gives a section to teach: its name and the definition or result at its core (LaTeX in $...$). */
-export type PlannedConcept = { name: string; keyResult?: string | null }
+/**
+ * A concept the plan gives a section to teach: its name, the definition or result at its core (LaTeX in $...$), and
+ * the pages of the lecture's own example for it when the course relies on that example (lesson v2.2).
+ */
+export type PlannedConcept = { name: string; keyResult?: string | null; lectureExamplePages?: number[] }
 
 export type SectionExpectation = Pick<OutlineSection, 'id' | 'title' | 'kind' | 'minutes'> & {
   concepts: PlannedConcept[]
@@ -269,6 +272,29 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
     if (bad.length)
       errors.push({ code: 'citation', message: `It cites ${bad.map((n) => `p. ${n}`).join(', ')}, which the lecture doesn't have: cite only its real pages.` })
   }
+  // What the lecture covers is checked above, and an example of Lyceo's own is never a reason to rewrite: its page
+  // citations are taken out by repairSection (an example Lyceo made up is on no page), and anything left, or a
+  // lecture example the course relies on that the section never comes back to, is only worth knowing.
+  const cited = citedPages(text)
+  for (const concept of expect.concepts) {
+    const pages = concept.lectureExamplePages ?? []
+    if (pages.length && !cited.some((n) => pages.includes(n)))
+      warnings.push({
+        code: 'lecture-example-skipped',
+        message: `The course relies on the lecture's own example for "${concept.name}" (${pages.map((n) => `p. ${n}`).join(', ')}), and the section never cites it.`,
+      })
+  }
+  const ownCited = ownExamples(blocks)
+    .filter((b) => citedPages(leaves([b]).map((l) => l.text).join('\n')).length)
+    .map((b) => `"${b.title ?? 'Lyceo example'}"`)
+  if (ownCited.length)
+    warnings.push({
+      code: 'own-example-cited',
+      message:
+        ownCited.length === 1
+          ? `${ownCited[0]} is Lyceo's own example, yet it still names a page of the lecture.`
+          : `${ownCited.join(', ')} are Lyceo's own examples, yet they still name pages of the lecture.`,
+    })
   if (expect.kind === 'introduction') checkIntroduction(text, blocks, parts, expect, errors, warnings)
 
   const paragraphs = prose.filter((p) => p.length > 120)
@@ -294,7 +320,44 @@ export function repairSection(text: string, title: string): string {
   if (((out.match(/^\s*\$\$\s*$/gm) ?? []).length + (out.match(/^\s*\$\$[^$\n]+$|^[^$\n]+\$\$\s*$/gm) ?? []).length) % 2 === 1) out += '\n$$'
   const open = openBoxes(parseSection('repair', out)).length
   if (open) out += '\n' + Array(open).fill(':::').join('\n')
-  return out
+  return uncitedOwnExamples(out)
+}
+
+/** Lyceo's own example boxes, at any depth. */
+function ownExamples(blocks: Block[]): Extract<Block, { type: 'box' }>[] {
+  return blocks.flatMap((b) =>
+    b.type === 'box' ? [...(b.own ? [b] : []), ...ownExamples(b.blocks), ...(b.aside ? ownExamples([b.aside]) : [])] : [],
+  )
+}
+
+/** A page citation in parentheses: (p. 12), (pp. 3-4), (see p. 7), (p. 2; p. 5). */
+const PAREN_CITATION = /[ \t]*\((?:see |cf\. )?pp?\.\s*\d{1,4}(?:\s*[-\u2013]\s*\d{1,4})?(?:\s*[,;]\s*(?:pp?\.\s*)?\d{1,4}(?:\s*[-\u2013]\s*\d{1,4})?)*\)/gi
+
+/**
+ * Takes the page citations out of Lyceo's own examples: an example Lyceo made up is on no page of the lecture, so a
+ * citation there would credit the lecture with it. The lecture's results the example uses are cited where the section
+ * states them. Only citations in parentheses go; a page named in a sentence is left, and reported by checkSection.
+ */
+export function uncitedOwnExamples(text: string): string {
+  const lines = text.split('\n')
+  let depth = 0
+  let ownAt = -1
+  for (let i = 0; i < lines.length; i++) {
+    // The same fences parseSection reads: a lower-case kind opens a box, a bare ":::" closes one.
+    const fence = /^:{3,}\s*([a-z]+)?\s*(.*)$/.exec(lines[i].trim())
+    if (fence) {
+      if (fence[1]) {
+        depth++
+        if (ownAt < 0 && fence[1] === 'example' && OWN_EXAMPLE.test(fence[2].trim())) ownAt = depth
+      } else if (depth > 0) {
+        if (depth === ownAt) ownAt = -1
+        depth--
+      }
+      continue
+    }
+    if (ownAt > 0) lines[i] = lines[i].replace(PAREN_CITATION, '')
+  }
+  return lines.join('\n')
 }
 
 // ---------- a lesson plan ----------
@@ -313,6 +376,8 @@ export type Orientation = {
   roadmap: string
   outcomes: string[]
   hook: string
+  /** The opening example is Lyceo's own, not the lecture's (lesson v2.2; absent before). */
+  hookIsOwn?: boolean
   pages: number[]
 }
 

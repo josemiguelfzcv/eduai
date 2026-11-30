@@ -38,6 +38,8 @@ export type OutlineSection = {
 }
 
 export const BOX_KINDS = ['definition', 'theorem', 'example', 'note', 'takeaways', 'practice'] as const
+/** The title of an example Lyceo made up itself, rather than one from the lecture: "Lyceo example: Two scores". */
+export const OWN_EXAMPLE = /^lyceo(?:['\u2019]s)?(?:\s+own)?\s+example\b\s*(?:[:\-\u2013\u2014]\s*)?/i
 export type BoxKind = (typeof BOX_KINDS)[number]
 
 export type TableAlign = 'left' | 'center' | 'right' | null
@@ -58,6 +60,8 @@ export type Block =
       blocks: Block[]
       aside: Block | null
       open: boolean
+      /** An example of Lyceo's own, not the lecture's: written ":::example Lyceo example: <title>", shown with its own label. */
+      own?: boolean
     }
 
 type Container = { blocks: Block[]; box: Extract<Block, { type: 'box' }> | null }
@@ -229,19 +233,21 @@ export function parseSection(sectionId: string, source: string): Block[] {
           : (BOX_ALIASES[named] ?? 'note')
         : undefined
       if (kind) {
+        const own = kind === 'example' && OWN_EXAMPLE.test(fence[2].trim())
         const box: Extract<Block, { type: 'box' }> = {
           type: 'box',
           id: id(),
           kind,
           // An unknown kind keeps its own name as the title when it has none ("Proof", "Intuition").
           title:
-            fence[2].trim() ||
+            (own ? fence[2].trim().replace(OWN_EXAMPLE, '').trim() : fence[2].trim()) ||
             (named && named !== kind && !(BOX_KINDS as readonly string[]).includes(named)
               ? named[0].toUpperCase() + named.slice(1)
               : null),
           blocks: [],
           aside: null,
           open: true,
+          ...(own ? { own: true } : {}),
         }
         const parent = top()
         // Takeaways inside an example sit beside it rather than inside its text.

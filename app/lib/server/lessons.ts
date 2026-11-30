@@ -244,13 +244,17 @@ async function sectionRows(
 
 /** What the plan holds a section responsible for: its concepts (with their core results) and a worked example. */
 function expectationOf(section: OutlineSection, plan: LessonPlan | null, validPages?: number[]): SectionExpectation {
-  const core = new Map((plan?.concepts ?? []).map((c) => [c.name, c.keyResult ?? null]))
+  const planned = new Map((plan?.concepts ?? []).map((c) => [c.name, c]))
   return {
     id: section.id,
     title: section.title,
     kind: section.kind,
     minutes: section.minutes,
-    concepts: (section.concepts ?? []).map((name) => ({ name, keyResult: core.get(name) ?? null })),
+    concepts: (section.concepts ?? []).map((name) => {
+      const c = planned.get(name)
+      const theirs = c?.lectureExample?.courseReliesOnIt ? c.lectureExample.pages : []
+      return { name, keyResult: c?.keyResult ?? null, ...(theirs.length ? { lectureExamplePages: theirs } : {}) }
+    }),
     workedExample: !!section.workedExample,
     validPages,
     roadmap: section.kind === 'introduction' ? (plan?.concepts ?? []).map((c) => c.name) : undefined,

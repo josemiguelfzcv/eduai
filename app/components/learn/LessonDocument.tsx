@@ -15,6 +15,9 @@ export type AskAbout = (context: { sectionId: string; quote?: string; intent?: '
 /** The lesson's reading text: the serif at a comfortable size and leading, in lines of a readable length. */
 const PROSE = 'lesson-text max-w-[38rem] font-display text-[0.98rem] leading-[1.62] text-[#24231f]'
 
+const OWN_LABEL = 'Lyceo example'
+const OWN_NOTE = 'An example Lyceo made to explain this idea. It isn’t from your lecture.'
+
 const BOX: Record<BoxKind, { label: string; icon: React.ComponentType<{ size?: number }> }> = {
   definition: { label: 'Definition', icon: BookIcon },
   theorem: { label: 'Result', icon: BookIcon },
@@ -171,14 +174,16 @@ function LessonBox({
 }) {
   const look = BOX[box.kind]
   const Icon = look.icon
-  const title = box.title ?? look.label
+  // An example of Lyceo's own carries a quiet label, so the student can tell it from the lecture's examples.
+  const title = box.title ?? (box.own ? OWN_LABEL : look.label)
+  const ownLabel = box.own && box.title ? OWN_LABEL : null
   const example = box.kind === 'example' || box.kind === 'practice'
   return (
     <section
       className={`group/box overflow-hidden rounded-[14px] border ${
         box.kind === 'note' ? 'border-gold/45' : 'border-[#e9dfcd]'
       }`}
-      aria-label={title}
+      aria-label={ownLabel ? `${ownLabel}: ${title}` : title}
     >
       <header
         data-block={box.id}
@@ -188,10 +193,14 @@ function LessonBox({
         <span className="text-[#3b3426]">
           <Icon size={18} />
         </span>
-        <h3
-          className="flex-1 font-sans text-[0.78rem] font-semibold uppercase leading-snug tracking-[0.1em] text-[#3b3426]"
-          dangerouslySetInnerHTML={{ __html: renderInline(title) }}
-        />
+        <h3 className="flex-1 font-sans text-[0.78rem] font-semibold uppercase leading-snug tracking-[0.1em] text-[#3b3426]">
+          <span dangerouslySetInnerHTML={{ __html: renderInline(title) }} />
+          {ownLabel && (
+            <span title={OWN_NOTE} className="ml-2.5 whitespace-nowrap text-[0.75rem] font-normal normal-case tracking-normal text-[#6d6b62]">
+              {ownLabel}
+            </span>
+          )}
+        </h3>
         {onAsk && (
           <button
             type="button"

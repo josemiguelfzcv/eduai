@@ -37,12 +37,20 @@ const ORIENTATION = {
   roadmap: 'The moment generating function packs the moments into one function; its derivatives at zero unpack them.',
   outcomes: ['Explain what the moment generating function encodes', 'Compute moments from it'],
   hook: 'Finding the mean and variance of an exponential waiting time in two lines.',
+  hookIsOwn: false,
   pages: [1],
 }
 const PLAN_REPLY = JSON.stringify({
   orientation: ORIENTATION,
   concepts: [
-    { name: 'Moment generating function', dependsOn: ['Expected values'], keyResult: '$M_X(t) = E[e^{tX}]$', mistakes: ['Assuming it exists for every t.'] },
+    {
+      name: 'Moment generating function',
+      dependsOn: ['Expected values'],
+      keyResult: '$M_X(t) = E[e^{tX}]$',
+      mistakes: ['Assuming it exists for every t.'],
+      approach: 'Start from a fair coin, whose moments are easy to check by hand.',
+      lectureExample: { example: 'The exponential distribution.', pages: [1], courseReliesOnIt: false },
+    },
   ],
   notation: [{ symbol: '$M_X(t)$', meaning: 'the MGF of X at t' }],
   sections: [
@@ -155,7 +163,7 @@ describe('choosing the depth before the lesson is planned', () => {
     assert.match(seen[0].text, /orientation: what a professor would establish/)
     const row = tables.material_lessons[0]
     assert.equal(row.depth, 'low')
-    assert.equal(row.prompt_version, 'lesson-v2.1')
+    assert.equal(row.prompt_version, 'lesson-v2.2')
     const outline = row.outline as { id: string; kind: string }[]
     assert.deepEqual(outline.map((s) => [s.id, s.kind]), [['s1', 'introduction'], ['s2', 'concept'], ['s3', 'concept']])
     assert.equal((row.plan as { orientation: { problem: string } }).orientation.problem, ORIENTATION.problem)

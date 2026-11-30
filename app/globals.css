@@ -344,6 +344,16 @@
 }
 
 /*
+  Mathematics keeps its own letters wherever it is drawn. A heading set in capitals, or with its letters spaced out,
+  passes both on to the formulas inside it, and capitals change what a formula says: \sigma would be drawn as \Sigma,
+  x as X, \mu as M. KaTeX's root takes neither from the text around it. Outside the layers, like the rules below.
+*/
+.katex {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/*
   Written lessons: formulas in quiet frames, at the size of the text around them. Outside the layers on purpose: KaTeX's
   own stylesheet isn't layered, so only unlayered rules (more specific than its own) can resize its output.
 */

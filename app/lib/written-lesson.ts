@@ -16,9 +16,14 @@
 //   - ...
 //   :::
 //   :::
+//   :::figure                                                 a figure Lyceo draws: one JSON object that says what to
+//   {"type": "normal_distribution", ...}                      draw (lib/figures reads and checks it); never lesson text
+//   :::
 //
 // Generated text is untrusted: nothing here produces HTML. The page escapes every piece of text it draws
 // (lesson-render.ts), and a box of an unknown kind becomes a note rather than unbalancing the boxes around it.
+
+import { figureBody, figureTitle } from './figures/block'
 
 /** introduction: the lesson's opening, which orients the student (what, why, the problem, what's needed, the map). */
 export type SectionKind = 'introduction' | 'foundations' | 'concept' | 'derivation' | 'example' | 'practice' | 'summary'
@@ -52,6 +57,11 @@ export type Block =
   | { type: 'math'; id: string; tex: string }
   | { type: 'table'; id: string; header: string[]; align: TableAlign[]; rows: string[][] }
   | { type: 'code'; id: string; text: string }
+  /**
+   * A figure Lyceo draws. `raw` is its specification exactly as written; lib/figures reads and checks it before
+   * anything is drawn, and nothing of it is ever shown as text. `open`: its end hasn't arrived yet (still streaming).
+   */
+  | { type: 'figure'; id: string; raw: string; open: boolean }
   | {
       type: 'box'
       id: string
@@ -119,6 +129,12 @@ export function tableCells(line: string): string[] {
   return cells
 }
 
+/**
+ * A line that could be a line of a JSON object: it starts with a string, a bracket, a brace, a comma, a number that
+ * is a whole token, or true, false or null. A line of prose doesn't (a JSON string can't run over a line break).
+ */
+const JSON_LINE = /^(?:["{}\[\],]|-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\s*(?:[,\]}]|$)|(?:true|false|null)\b)/
+
 const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/
 
 /** Parses a section's text into blocks. Ids are `${sectionId}-b${n}` in reading order, stable as text is appended. */
@@ -134,6 +150,11 @@ export function parseSection(sectionId: string, source: string): Block[] {
   let math: { lines: string[]; close: '$$' | '\\]' } | null = null
   let code: string[] | null = null
   let table: string[] = []
+  let figure: ReturnType<typeof figureBody> | null = null
+  const closeFigure = (open: boolean) => {
+    if (figure) top().blocks.push({ type: 'figure', id: id(), raw: figure.text().trim(), open })
+    figure = null
+  }
 
   const flushParagraph = () => {
     if (paragraph.length) top().blocks.push({ type: 'paragraph', id: id(), text: paragraph.join(' ').trim() })
@@ -186,7 +207,22 @@ export function parseSection(sectionId: string, source: string): Block[] {
   }
 
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
-  for (const raw of lines) {
+  /**
+   * Whether the block a ":::figure" fence opens holds a specification: its first line, once it has arrived, starts a
+   * JSON object (perhaps inside a code fence a model wrapped it in). Anything else is prose, and the block is the box
+   * it would always have been: a lesson written before figures existed can have a box it called "figure".
+   */
+  const specFollows = (from: number, rest: string) => {
+    if (rest.trim()) return rest.trim().startsWith('{')
+    for (let j = from; j < lines.length; j++) {
+      const next = lines[j].trim()
+      if (next && !/^(```|~~~)/.test(next)) return next.startsWith('{')
+    }
+    // Nothing of it has arrived yet (the section is still being written): it will show what it is when it does.
+    return true
+  }
+  for (let at = 0; at < lines.length; at++) {
+    const raw = lines[at]
     const line = raw.trimEnd()
     const trimmed = line.trim()
 
@@ -197,6 +233,24 @@ export function parseSection(sectionId: string, source: string): Block[] {
         code = null
       } else code.push(raw)
       continue
+    }
+
+    if (figure) {
+      // Inside a figure: its specification is kept as written, never read as lesson text, until the closing fence.
+      if (/^:{3,}$/.test(trimmed)) {
+        closeFigure(false)
+        continue
+      }
+      // A blank line, or a code fence a model wrapped its JSON in, is neither part of the object nor lesson text.
+      if (!trimmed || /^(```|~~~)/.test(trimmed)) continue
+      if (!figure.complete() && !figure.tooLong() && JSON_LINE.test(trimmed)) {
+        figure.add(raw)
+        continue
+      }
+      // The object has ended, or this line can't belong to one (JSON never starts a line with a word), or the block
+      // ran far past any figure's size: the closing fence was forgotten, or the object is broken. The figure ends
+      // here and this line is lesson text, so a mistake in a figure never swallows the explanation after it.
+      closeFigure(false)
     }
 
     if (math) {
@@ -227,6 +281,12 @@ export function parseSection(sectionId: string, source: string): Block[] {
     if (fence) {
       flush()
       const named = fence[1]?.toLowerCase()
+      const opensFigure = /^:{3,}\s*figure\b\s*(.*)$/i.exec(trimmed)
+      if (opensFigure && specFollows(at + 1, opensFigure[1])) {
+        figure = figureBody()
+        if (opensFigure[1].trim()) figure.add(opensFigure[1])
+        continue
+      }
       const kind = named
         ? (BOX_KINDS as readonly string[]).includes(named)
           ? (named as BoxKind)
@@ -321,6 +381,8 @@ export function parseSection(sectionId: string, source: string): Block[] {
   // An unfinished formula or code block (still streaming) shows what has arrived so far.
   if (math) top().blocks.push({ type: 'math', id: id(), tex: math.lines.join('\n').trim() })
   if (code) top().blocks.push({ type: 'code', id: id(), text: code.join('\n') })
+  // A figure whose closing fence hasn't arrived is still being written: it stays open, and nothing of it is drawn.
+  if (figure) closeFigure(true)
   return root.blocks
 }
 
@@ -375,6 +437,10 @@ export function blockText(b: Block): string {
       return [b.header, ...b.rows].map((r) => r.join(' | ')).join('; ')
     case 'code':
       return b.text
+    case 'figure': {
+      const title = figureTitle(b.raw)
+      return title ? `Figure: ${title}` : 'Figure'
+    }
     case 'box':
       return [b.title ?? '', ...b.blocks.map(blockText), b.aside ? blockText(b.aside) : ''].filter(Boolean).join(' ')
   }
@@ -383,6 +449,8 @@ export function blockText(b: Block): string {
 /** Reading time of a written section, at 200 words a minute for prose and slower for math. */
 export function readingMinutes(source: string) {
   const words = source
+    // A figure is looked at and tried, not read word by word: about half a minute each.
+    .replace(/^:{3,}[ \t]*figure\b[ \t]*(?:\n\s*)?(?:(?:```|~~~)[a-z]*\s*)?\{[\s\S]*?(?:^:{3,}[ \t]*$|(?![\s\S]))/gim, `\n${'figure '.repeat(100)}\n`)
     .replace(/\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' formula formula formula ')
     .split(/\s+/)
     .filter(Boolean)

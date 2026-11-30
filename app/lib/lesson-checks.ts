@@ -1,4 +1,5 @@
 import katex from 'katex'
+import { readFigure } from './figures/registry'
 import { INLINE_MATH } from './lesson-render'
 import { OWN_EXAMPLE, parseSection, type Block, type OutlineSection, type SectionKind } from './written-lesson'
 
@@ -76,6 +77,9 @@ function leaves(blocks: Block[], inExample = false, out: Leaf[] = []): Leaf[] {
       case 'code':
         out.push({ kind: 'code', text: b.text, inExample })
         break
+      case 'figure':
+        // A figure's specification is not teaching text: it is neither counted nor read as prose (see figures below).
+        break
       case 'box': {
         const example = inExample || b.kind === 'example' || b.kind === 'practice'
         if (b.title) out.push({ kind: 'title', text: b.title, inExample: example })
@@ -91,6 +95,13 @@ function leaves(blocks: Block[], inExample = false, out: Leaf[] = []): Leaf[] {
 function openBoxes(blocks: Block[]): string[] {
   return blocks.flatMap((b) =>
     b.type === 'box' ? [...(b.open ? [b.title ?? b.kind] : []), ...openBoxes(b.blocks), ...(b.aside ? openBoxes([b.aside]) : [])] : [],
+  )
+}
+
+/** Every figure block, at any depth. */
+export function figures(blocks: Block[]): Extract<Block, { type: 'figure' }>[] {
+  return blocks.flatMap((b) =>
+    b.type === 'figure' ? [b] : b.type === 'box' ? [...figures(b.blocks), ...(b.aside ? figures([b.aside]) : [])] : [],
   )
 }
 
@@ -255,6 +266,12 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
   if (dollar) errors.push({ code: 'math', message: `A $ is left open in: "${dollar.slice(0, 80)}"` })
   const pipes = parts.find((p) => p.kind === 'prose' && /^\|.*\|.*\|/.test(p.text))
   if (pipes) errors.push({ code: 'table', message: 'A table is missing its header rule (|---|), so it would show as raw text.' })
+  // A figure that can't be drawn never costs the student the explanation: the page shows a quiet line in its place
+  // and the text stays. So it is worth knowing (and worth a repair), not a reason to throw the section away.
+  for (const f of figures(blocks)) {
+    const read = readFigure(f.raw, f.open)
+    if (!read.ok) warnings.push({ code: 'figure-invalid', message: `A figure can't be drawn: ${read.message}` })
+  }
 
   for (const concept of expect.concepts) {
     const c = conceptCoverage(blocks, concept)
@@ -310,7 +327,7 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
 
 /**
  * Fixes, without another model call, what can be fixed safely: a section that restates its own title as a heading,
- * headings at the wrong level, a box or a formula left open at the very end. Anything else is for a retry.
+ * headings at the wrong level, a box, a figure or a formula left open at the very end. Anything else is for a retry.
  */
 export function repairSection(text: string, title: string): string {
   let out = text.replace(/\r\n?/g, '\n').trim()
@@ -318,7 +335,10 @@ export function repairSection(text: string, title: string): string {
   if (firstLine && firstLine === title.trim().toLowerCase()) out = out.split('\n').slice(1).join('\n').trim()
   out = out.replace(/^#{1,2}(\s+)/gm, '###$1')
   if (((out.match(/^\s*\$\$\s*$/gm) ?? []).length + (out.match(/^\s*\$\$[^$\n]+$|^[^$\n]+\$\$\s*$/gm) ?? []).length) % 2 === 1) out += '\n$$'
-  const open = openBoxes(parseSection('repair', out)).length
+  const blocks = parseSection('repair', out)
+  // A figure left open at the very end is closed first: it sits inside whatever boxes are still open.
+  if (figures(blocks).some((f) => f.open)) out += '\n:::'
+  const open = openBoxes(blocks).length
   if (open) out += '\n' + Array(open).fill(':::').join('\n')
   return uncitedOwnExamples(out)
 }

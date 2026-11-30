@@ -411,7 +411,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
                         </div>
                         <div className="mt-3">
                           {texts[s.id] ? (
-                            <SectionBody sectionId={s.id} text={texts[s.id]} onAsk={onAsk} />
+                            <SectionBody sectionId={s.id} text={texts[s.id]} onAsk={onAsk} writing={writing(s.id)} />
                           ) : writing(s.id) ? (
                             <p className="flex items-center gap-3 text-[0.92rem] text-ink-soft" aria-live="polite">
                               <span className="spinner" aria-hidden="true" /> {WRITING_LABEL[states[s.id] ?? 'generating']}

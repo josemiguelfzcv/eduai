@@ -1,0 +1,212 @@
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { prerenderToNodeStream } from 'react-dom/static'
+import { FigureBoundary, isDownloadFailure } from '../../app/components/figures/FigureBoundary'
+import { FigureFrame } from '../../app/components/figures/FigureFrame'
+import { FigureUnavailable } from '../../app/components/figures/Placeholder'
+import { RichText, SectionBody } from '../../app/components/learn/LessonDocument'
+import { BROKEN, NORMAL, PLAIN, SAMPLES } from '../../app/dev/figures/samples'
+
+// What the page draws for a figure block, checked on the lesson's real components: the figure when its
+// specification is good, a held place while it arrives, a quiet line when it can't be drawn, and in no case a
+// character of the specification itself. These run without the server-only condition the other tests use, because
+// they render client components (package.json: the second half of "test").
+
+/** Marks that only a specification has: if one shows up in the page, raw JSON reached the student. */
+const JSON_MARKS = /normal_distribution|&quot;type&quot;|&quot;v&quot;|&quot;controls&quot;|&quot;mean&quot;|\{&quot;|"type"|"controls"|:::/
+
+/**
+ * The page as it is once the code a figure loads on demand has arrived. The first pass lets that code load (React
+ * hands its HTML over out of order while it does); the second draws everything in its place.
+ */
+async function settled(node: React.ReactNode): Promise<string> {
+  const { prelude } = await prerenderToNodeStream(node)
+  for await (const chunk of prelude) void chunk
+  return renderToStaticMarkup(node)
+}
+/** The page drawn in one go, with whatever code has arrived so far. */
+const atOnce = (node: React.ReactNode) => renderToStaticMarkup(node)
+
+const count = (html: string, pattern: RegExp) => (html.match(pattern) ?? []).length
+/** The TeX of every formula on the page, as KaTeX records it. */
+const formulas = (html: string) => [...html.matchAll(/<annotation encoding="application\/x-tex">([^<]*)<\/annotation>/g)].map((m) => m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'))
+
+describe('a figure in a lesson', () => {
+  test('is drawn in its place, with its title, its purpose and its controls', async () => {
+    const html = await settled(<SectionBody sectionId="normal" text={NORMAL.text} />)
+    assert.equal(count(html, /<section[^>]*aria-label="Figure: How \\mu and \\sigma shape the normal curve"/g), 1)
+    assert.ok(html.includes('Lyceo figure'))
+    assert.ok(html.includes('slides the curve'), 'the goal is on the page')
+    assert.ok(html.includes('Predict first'), 'and so is what to predict')
+    // The two sliders, with the specification's ranges, and the interval's two ends.
+    const sliders = html.match(/<input[^>]*type="range"[^>]*>/g) ?? []
+    assert.equal(sliders.length, 2)
+    assert.match(sliders[0], /min="-3"/)
+    assert.match(sliders[0], /max="3"/)
+    assert.match(sliders[0], /step="0.5"/)
+    assert.match(sliders[1], /min="0.75"/)
+    assert.match(sliders[1], /value="1"/)
+    const ends = html.match(/<div[^>]*role="slider"[^>]*>/g) ?? []
+    assert.equal(ends.length, 2)
+    assert.match(ends[0], /aria-label="Start of the shaded interval"/)
+    assert.match(ends[0], /aria-valuenow="-1"/)
+    assert.match(ends[1], /aria-valuenow="1"/)
+    for (const end of ends) assert.match(end, /tabindex="0"/)
+    // What it computed is on the page: the probability, the height of the peak, the two parameters.
+    const tex = formulas(html)
+    assert.ok(tex.includes('P(-1 \\le X \\le 1) = 0.6827'), tex.join(' | '))
+    assert.ok(tex.includes('f(0) = 0.399'))
+    assert.ok(tex.includes('\\mu = 0') && tex.includes('\\sigma = 1'))
+    assert.ok(html.includes('Probability: the shaded area') && html.includes('Density: the height of the curve'))
+    // The figure in words, for a screen reader, computed from the same numbers.
+    assert.ok(html.includes('The shaded area covers from -1 to 1: probability 0.6827.'))
+    assert.equal(count(html, />Reset</g), 1)
+    assert.equal(count(html, />Expand</g), 1)
+    assert.ok(!JSON_MARKS.test(html), `raw specification on the page: ${JSON_MARKS.exec(html)?.[0]}`)
+  })
+
+  test('the text before and after it is still the lesson, and keeps its reading anchors', async () => {
+    const html = await settled(<SectionBody sectionId="normal" text={NORMAL.text} />)
+    const anchors = [...html.matchAll(/data-block="(normal-b\d+)"/g)].map((m) => m[1])
+    assert.deepEqual(anchors, ['normal-b1', 'normal-b2', 'normal-b3', 'normal-b4', 'normal-b5', 'normal-b6', 'normal-b7', 'normal-b8'])
+    assert.ok(html.indexOf('make a prediction') < html.indexOf('aria-label="Figure:'))
+    assert.ok(html.indexOf('aria-label="Figure:') < html.indexOf('Two things to take from it'))
+  })
+
+  test('every figure of the gallery draws', async () => {
+    for (const sample of SAMPLES) {
+      const html = await settled(<SectionBody sectionId={sample.id} text={sample.text} />)
+      assert.equal(count(html, /<section[^>]*aria-label="Figure: /g), 1, sample.id)
+      assert.equal(count(html, /role="note"/g), 0, sample.id)
+      assert.ok(!JSON_MARKS.test(html), `${sample.id}: ${JSON_MARKS.exec(html)?.[0]}`)
+    }
+  })
+})
+
+describe('while a section is being written', () => {
+  test('at every point of its arrival the page draws without error and shows no specification', () => {
+    const text = NORMAL.text
+    const from = text.indexOf(':::figure')
+    const to = text.indexOf(':::', from + 3) + 3
+    let held = 0
+    for (let i = 0; i <= text.length; i += i > from - 20 && i < to + 20 ? 1 : 7) {
+      const html = atOnce(<SectionBody sectionId="live" text={text.slice(0, i)} writing />)
+      assert.ok(!JSON_MARKS.test(html), `after ${i} characters: ${JSON_MARKS.exec(html)?.[0]}`)
+      if (html.includes('Drawing the figure')) held++
+    }
+    // From the moment its opening fence is whole until its closing fence is.
+    assert.ok(held >= to - from - ':::figure'.length - ':::'.length, `the figure’s place was held all the while its block arrived (${held} of ${to - from})`)
+  })
+
+  test('a block that never got its end is drawn once the writing is over, not held forever', async () => {
+    const cut = NORMAL.text.slice(0, NORMAL.text.indexOf(':::', NORMAL.text.indexOf(':::figure') + 3))
+    assert.ok(atOnce(<SectionBody sectionId="cut" text={cut} writing />).includes('Drawing the figure'))
+    const html = await settled(<SectionBody sectionId="cut" text={cut} />)
+    assert.equal(count(html, /<section[^>]*aria-label="Figure: /g), 1)
+    // Cut in the middle of the object instead, it can't be drawn: a quiet line, and still no specification.
+    const midway = await settled(<SectionBody sectionId="cut" text={cut.slice(0, cut.indexOf('"sd"'))} />)
+    assert.equal(count(midway, /role="note"/g), 1)
+    assert.ok(!JSON_MARKS.test(midway))
+  })
+})
+
+describe('a figure that can’t be drawn', () => {
+  test('leaves a quiet line and the lesson around it, and says nothing of why', async () => {
+    for (const [i, broken] of BROKEN.entries()) {
+      const html = await settled(<SectionBody sectionId={`refused-${i}`} text={broken.text} />)
+      const drawn = broken.why === null
+      assert.equal(count(html, /role="note"/g), drawn ? 0 : 1, broken.name)
+      assert.equal(count(html, /<section[^>]*aria-label="Figure: /g), drawn ? 1 : 0, broken.name)
+      assert.ok(!JSON_MARKS.test(html), `${broken.name}: ${JSON_MARKS.exec(html)?.[0]}`)
+      if (!drawn) {
+        assert.ok(html.includes('A figure belongs here, but Lyceo couldn’t draw it.'))
+        assert.ok(!/standard deviation is above|rocket_launch|Unrecognized|script/.test(html), 'the reason is for the log')
+      }
+    }
+    const kept = await settled(<SectionBody sectionId="r" text={BROKEN[0].text} />)
+    assert.ok(kept.includes('The paragraph before the figure stays.') && kept.includes('And so does the paragraph after it.'))
+  })
+
+  test('whatever a specification says is drawn as text, never as markup', async () => {
+    const markup = BROKEN.find((b) => b.name === 'Markup written into a title')
+    assert.ok(markup)
+    const html = await settled(<SectionBody sectionId="m" text={markup.text} />)
+    assert.ok(html.includes('&lt;b&gt;not bold&lt;/b&gt;'))
+    assert.equal(count(html, /<img/g), 0)
+    assert.equal(count(html, /<b>/g), 0)
+    // The tag is on the page only as the escaped text it is: in the heading and in the figure's name.
+    assert.ok(count(html, /onerror=alert/g) > 0)
+    assert.equal(count(html, /onerror=alert/g), count(html, /&lt;img src=x onerror=alert\(1\)&gt;/g))
+  })
+
+  test('a failure while drawing is caught, and a failed download offers to load the page again', () => {
+    assert.deepEqual(FigureBoundary.getDerivedStateFromError(new Error('boom')), { failed: true, download: false })
+    const chunk = Object.assign(new Error('Failed to load chunk /_next/static/chunks/abc.js from module 12'), { name: 'ChunkLoadError' })
+    assert.deepEqual(FigureBoundary.getDerivedStateFromError(chunk), { failed: true, download: true })
+    assert.equal(isDownloadFailure(new Error('Loading chunk 42 failed.')), true)
+    assert.equal(isDownloadFailure(new TypeError('Failed to fetch dynamically imported module: https://x/y.js')), true)
+    assert.equal(isDownloadFailure(new TypeError('x is not a function')), false)
+    assert.equal(isDownloadFailure('text'), false)
+    assert.ok(!atOnce(<FigureUnavailable />).includes('<button'))
+    assert.ok(atOnce(<FigureUnavailable onReload={() => {}} />).includes('Load the page again'))
+  })
+
+  test('in an answer or a side note, where there is no room to draw one, it is still never text', () => {
+    const html = atOnce(<RichText text={`Here is the idea.\n\n:::figure\n{"type":"normal_distribution","v":1}\n:::\n\nAnd the rest.`} />)
+    assert.ok(html.includes('Here is the idea.') && html.includes('And the rest.'))
+    assert.equal(count(html, /role="note"/g), 1)
+    assert.ok(!JSON_MARKS.test(html))
+  })
+})
+
+describe('a lesson without figures', () => {
+  test('draws no part of the figure system', () => {
+    const html = atOnce(<SectionBody sectionId="plain" text={PLAIN.text} />)
+    assert.ok(!/Figure|Drawing the figure|role="note"|role="slider"/.test(html))
+    assert.equal(count(html, /data-block="plain-b\d+"/g), 7)
+    assert.ok(html.includes('Standardizing'))
+    // Asking for the section whole or as it arrives changes nothing when there is no figure in it.
+    assert.equal(atOnce(<SectionBody sectionId="plain" text={PLAIN.text} writing />), html)
+  })
+})
+
+describe('the figure’s frame', () => {
+  const frame = (props: Partial<Parameters<typeof FigureFrame>[0]> = {}) =>
+    atOnce(
+      <FigureFrame title="The curve of $\sigma$" goal="See it move." description="As it stands." changed={false} onReset={() => {}} expanded={false} {...props}>
+        <div>plot</div>
+      </FigureFrame>,
+    )
+
+  test('says whose the figure is: Lyceo’s own, or built on values from named pages, never the lecture’s drawing', () => {
+    const own = frame()
+    assert.ok(own.includes('Lyceo figure') && !own.includes('values from'))
+    assert.ok(own.includes('It isn’t taken from your lecture.'))
+    const one = frame({ pages: [12] })
+    assert.ok(one.includes('Lyceo figure · values from p. 12'))
+    const two = frame({ pages: [3, 4] })
+    assert.ok(two.includes('Lyceo figure · values from pp. 3, 4'))
+    assert.ok(two.includes('doesn’t reproduce a drawing from your lecture'))
+    for (const html of [own, one, two]) assert.ok(!/from your lecture<|From your lecture/.test(html))
+  })
+
+  test('offers its actions only where they do something', () => {
+    const plain = frame()
+    assert.ok(!plain.includes('Ask about this') && !plain.includes('>Expand<'))
+    assert.match(plain, /<button[^>]*disabled=""[^>]*>Reset</)
+    const full = frame({ onAsk: () => {}, onExpand: () => {}, changed: true, look: 'Predict first.' })
+    assert.ok(full.includes('Ask about this') && full.includes('>Expand<') && full.includes('Predict first.'))
+    assert.ok(!/<button[^>]*disabled=""[^>]*>Reset</.test(full))
+    const larger = frame({ expanded: true, onExpand: () => {}, onClose: () => {} })
+    assert.ok(larger.includes('Close the larger view') && !larger.includes('>Expand<'))
+  })
+
+  test('names the figure for a screen reader and keeps its description on the page', () => {
+    const html = frame()
+    assert.match(html, /<section[^>]*aria-label="Figure: The curve of \\sigma"/)
+    assert.match(html, /<p class="sr-only" aria-live="polite">As it stands\.<\/p>/)
+    // The title's formula is drawn by KaTeX, where capitals from the heading's style can't reach it.
+    assert.ok(html.includes('class="katex"'))
+  })
+})

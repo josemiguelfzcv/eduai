@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SkillStateName } from '../mastery'
 import type { PageText } from '../skill-map'
+import { figureTitle } from '../figures/block'
 import { parseSection, type Block, type OutlineSection } from '../written-lesson'
 import { digestOf, type LessonPlan } from './prompts-v2'
 import { sectionPages } from './prompts'
@@ -48,6 +49,11 @@ function blockText(b: Block): string {
       return [b.header, ...b.rows].map((r) => `| ${r.join(' | ')} |`).join('\n')
     case 'code':
       return b.text
+    case 'figure': {
+      // Named only, for now: what the figure shows, as it stands on the student's screen, is added with its state.
+      const title = figureTitle(b.raw)
+      return title ? `[figure: ${title}]` : '[figure]'
+    }
     case 'box':
       return `[${b.kind}${b.own ? ' (Lyceo\'s own, not the lecture\'s)' : ''}${b.title ? `: ${b.title}` : ''}]\n${b.blocks.map(blockText).join('\n')}`
   }

@@ -1,12 +1,18 @@
 'use client'
 
+import { lazy, Suspense } from 'react'
 import { renderDisplayMath, renderInline } from '../../lib/lesson-render'
 import { blockText, parseSection, splitDisplayMath, type Block, type BoxKind } from '../../lib/written-lesson'
+import { FigureBoundary } from '../figures/FigureBoundary'
+import { FigurePlaceholder, FigureUnavailable } from '../figures/Placeholder'
 import { BookIcon, ChatIcon, ClipboardIcon, QuoteIcon, SparkleIcon } from './icons'
 
 // Drawing a written lesson: prose in the reading serif, formulas set apart in quiet frames, and boxes for
 // definitions, results and worked examples, each example with its takeaways beside it. Every leaf block carries its
 // id (data-block) so the reading position can point at it.
+
+/** Figures, and all they need, are downloaded by the first lesson that shows one: a lesson without figures never pays for them. */
+const Figure = lazy(() => import('../figures/Figure'))
 
 /** Asks Lyceo about a section, or about a passage of it when `quote` is given. */
 /** Asks Lyceo about a section or a passage; "intuitive" asks for a more intuitive explanation of the passage at once. */
@@ -36,11 +42,14 @@ export function Blocks({
   sectionId,
   onAsk,
   compact = false,
+  writing = false,
 }: {
   blocks: Block[]
   sectionId: string
   onAsk?: AskAbout
   compact?: boolean
+  /** The text is still arriving, so a block without its end may yet get one. */
+  writing?: boolean
 }) {
   const leaf = (id: string) => (compact ? {} : { 'data-block': id, 'data-section': sectionId })
   return (
@@ -148,14 +157,33 @@ export function Blocks({
                 ))}
               </div>
             )
+          case 'figure':
+            // Nothing of a figure's specification is ever shown as text. While its end hasn't arrived (the section
+            // is still being written) its place is held; once it has, the figure is drawn, or a quiet line says it
+            // couldn't be. In an answer or a side note there is no room to draw one.
+            if (compact) return b.open && writing ? null : <FigureUnavailable key={b.id} />
+            return (
+              <div key={b.id} {...leaf(b.id)}>
+                {b.open && writing ? (
+                  <FigurePlaceholder />
+                ) : (
+                  // If the figure's code can't be downloaded or fails, the lesson stays and says so quietly.
+                  <FigureBoundary type="figure">
+                    <Suspense fallback={<FigurePlaceholder />}>
+                      <Figure sectionId={sectionId} blockId={b.id} raw={b.raw} onAsk={onAsk} />
+                    </Suspense>
+                  </FigureBoundary>
+                )}
+              </div>
+            )
           case 'box':
             return compact ? (
               <div key={b.id} className="space-y-2 border-l-2 border-gold/60 pl-3">
                 {b.title && <p className="font-sans text-[0.92em] font-semibold">{b.title}</p>}
-                <Blocks blocks={b.blocks} sectionId={sectionId} compact />
+                <Blocks blocks={b.blocks} sectionId={sectionId} compact writing={writing} />
               </div>
             ) : (
-              <LessonBox key={b.id} box={b} sectionId={sectionId} onAsk={onAsk} />
+              <LessonBox key={b.id} box={b} sectionId={sectionId} onAsk={onAsk} writing={writing} />
             )
         }
       })}
@@ -167,10 +195,12 @@ function LessonBox({
   box,
   sectionId,
   onAsk,
+  writing,
 }: {
   box: Extract<Block, { type: 'box' }>
   sectionId: string
   onAsk?: AskAbout
+  writing: boolean
 }) {
   const look = BOX[box.kind]
   const Icon = look.icon
@@ -219,7 +249,7 @@ function LessonBox({
         }`}
       >
         <div className="min-w-0 space-y-3">
-          <Blocks blocks={box.blocks} sectionId={sectionId} onAsk={onAsk} />
+          <Blocks blocks={box.blocks} sectionId={sectionId} onAsk={onAsk} writing={writing} />
         </div>
         {box.aside?.type === 'box' && (
           <aside
@@ -242,11 +272,21 @@ function LessonBox({
   )
 }
 
-/** A section's text drawn whole (or as far as it has arrived). */
-export function SectionBody({ sectionId, text, onAsk }: { sectionId: string; text: string; onAsk?: AskAbout }) {
+/** A section's text drawn whole, or as far as it has arrived while it is still being written (`writing`). */
+export function SectionBody({
+  sectionId,
+  text,
+  onAsk,
+  writing = false,
+}: {
+  sectionId: string
+  text: string
+  onAsk?: AskAbout
+  writing?: boolean
+}) {
   return (
     <div className="space-y-4">
-      <Blocks blocks={parseSection(sectionId, text)} sectionId={sectionId} onAsk={onAsk} />
+      <Blocks blocks={parseSection(sectionId, text)} sectionId={sectionId} onAsk={onAsk} writing={writing} />
     </div>
   )
 }

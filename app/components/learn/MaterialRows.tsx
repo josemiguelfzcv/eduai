@@ -6,9 +6,11 @@ import { shortDay } from '../../lib/mastery'
 import { patchJSON, putJSON } from '../../lib/supabase'
 import type { LectureSummary, MaterialRole } from '../../lib/views'
 import { ArrowLeftIcon, CheckCircleIcon, PlayCircleIcon } from './icons'
+import { DeleteLecture } from './DeleteLecture'
 
 // A course's materials as rows: what each one is, when it was given, and how far the student has read it. Each row
-// can be edited in place (title, kind, date) and, for lectures, moved up or down to match the order they were taught.
+// can be edited in place (title, kind, date), moved up or down to match the order they were taught (for lectures),
+// and deleted, after a panel that says what goes with it.
 
 const ROLE_LABEL: Record<MaterialRole, string> = {
   lecture: 'Lecture',
@@ -44,6 +46,7 @@ export function MaterialRows({
   empty: React.ReactNode
 }) {
   const [editing, setEditing] = useState<number | null>(null)
+  const [deleting, setDeleting] = useState<number | null>(null)
   const [moving, setMoving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -103,7 +106,10 @@ export function MaterialRows({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setEditing(editing === m.id ? null : m.id)}
+                  onClick={() => {
+                    setEditing(editing === m.id ? null : m.id)
+                    setDeleting(null)
+                  }}
                   aria-expanded={editing === m.id}
                   className="rounded-full px-3 py-1 text-[0.82rem] font-medium text-grove hover:bg-grove/[0.07]"
                 >
@@ -111,7 +117,7 @@ export function MaterialRows({
                   <span className="sr-only"> {m.title}</span>
                 </button>
               </div>
-              {editing === m.id && (
+              {editing === m.id && deleting !== m.id && (
                 <EditMaterial
                   material={m}
                   canMoveUp={!!order && i > 0}
@@ -122,7 +128,22 @@ export function MaterialRows({
                     await onChanged()
                     setEditing(null)
                   }}
+                  onDelete={() => setDeleting(m.id)}
                 />
+              )}
+              {deleting === m.id && (
+                <div className="mt-3">
+                  <DeleteLecture
+                    materialId={m.id}
+                    noun={NOUN[m.role]}
+                    onDeleted={async () => {
+                      setDeleting(null)
+                      setEditing(null)
+                      await onChanged()
+                    }}
+                    onCancel={() => setDeleting(null)}
+                  />
+                </div>
               )}
             </li>
           )
@@ -132,6 +153,8 @@ export function MaterialRows({
   )
 }
 
+const NOUN: Record<MaterialRole, string> = { lecture: 'lecture', assignment: 'assignment', reading: 'reading', other: 'material' }
+
 function EditMaterial({
   material,
   canMoveUp,
@@ -139,6 +162,7 @@ function EditMaterial({
   moving,
   onMove,
   onSaved,
+  onDelete,
 }: {
   material: LectureSummary
   canMoveUp: boolean
@@ -146,6 +170,8 @@ function EditMaterial({
   moving: boolean
   onMove: (by: -1 | 1) => void
   onSaved: () => Promise<void>
+  /** Opens the deletion panel, which says what goes with it before anything is deleted. */
+  onDelete: () => void
 }) {
   const [title, setTitle] = useState(material.title)
   const [role, setRole] = useState<MaterialRole>(material.role)
@@ -207,6 +233,14 @@ function EditMaterial({
           className="rounded-full bg-grove px-4 py-2 text-[0.85rem] font-semibold text-ivory disabled:opacity-60"
         >
           {saving ? 'Saving' : 'Save'}
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          disabled={saving}
+          className="rounded-full px-3 py-2 text-[0.85rem] font-medium text-terracotta hover:bg-terracotta/[0.07] disabled:opacity-60"
+        >
+          Delete {NOUN[material.role]}
         </button>
         {(canMoveUp || canMoveDown) && (
           <span className="ml-auto flex gap-1.5">

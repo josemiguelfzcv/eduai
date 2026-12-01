@@ -11,6 +11,7 @@ import { clockQuery } from '../../lib/clock'
 import { ApiError, getJSON } from '../../lib/supabase'
 import type { LectureView } from '../../lib/views'
 import { AskPanel, type AskContext } from './AskPanel'
+import { warmLessonFonts } from './fonts'
 import type { AskAbout } from './LessonDocument'
 import { LESSON_PRIMARY, LessonSheet } from './LessonParts'
 import { LessonView } from './LessonView'
@@ -38,6 +39,9 @@ export function LectureWorkspace({
   const [view, setView] = useState<LectureView | null>(null)
   const [problem, setProblem] = useState<{ status: number; message: string } | null>(null)
   const [askContext, setAskContext] = useState<AskContext | null>(null)
+
+  // The lesson's own faces are asked for while the lecture is fetched, so its first layout is its last.
+  useEffect(warmLessonFonts, [])
 
   useEffect(() => {
     if (!user) return

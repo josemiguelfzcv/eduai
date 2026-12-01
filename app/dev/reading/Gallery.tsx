@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AskPanel, type AskContext } from '../../components/learn/AskPanel'
+import { warmLessonFonts } from '../../components/learn/fonts'
 import { ArrowLeftIcon, PlayIcon } from '../../components/learn/icons'
 import { LaurelMark } from '../../components/learn/LaurelMark'
 import { SectionBody, type AskAbout } from '../../components/learn/LessonDocument'
@@ -20,6 +21,7 @@ import { useFeatures } from '../../components/study/client'
 import type { TechnicalDepth } from '../../lib/depth'
 import { supabase } from '../../lib/supabase'
 import { readingMinutes } from '../../lib/written-lesson'
+import { useReadingPosition } from '../../components/learn/useReadingPosition'
 import { LESSONS, type GalleryLesson } from './lessons'
 
 // The Learning Workspace, shown with lessons written by hand: the page a lecture's lesson is read on, without a
@@ -101,13 +103,16 @@ function InShell() {
     setAside(<AskDemo lesson={lesson} context={context} setContext={setContext} onClose={closeAside} />)
   }, [setAside, closeAside, lesson, context])
   useEffect(() => () => setAside?.(null), [setAside])
+  const scroll = shell?.scrollRef
+  if (!scroll) return null
   return (
     <Sheet
       lesson={lesson}
+      scrollRef={scroll}
       onLesson={(next) => {
         setContext(null)
         chooseLesson(next)
-        shell?.scrollRef.current?.scrollTo({ top: 0 })
+        scroll.current?.scrollTo({ top: 0 })
       }}
       onAsk={(about) => {
         setContext(about)
@@ -149,6 +154,7 @@ function Standalone() {
         <main ref={page} id="lesson-scroll" className="min-w-0 flex-1 overflow-y-auto overscroll-contain">
           <Sheet
             lesson={lesson}
+            scrollRef={page}
             onLesson={(next) => {
               setContext(null)
               chooseLesson(next)
@@ -214,15 +220,22 @@ function AskDemo({ lesson, context, setContext, onClose }: { lesson: GalleryLess
 
 type SheetProps = {
   lesson: GalleryLesson
+  /** The element the page column scrolls in. */
+  scrollRef: React.RefObject<HTMLElement | null>
   onLesson: (lesson: GalleryLesson['id']) => void
   onAsk: AskAbout
 }
 
 /** The page column: a lecture's page, put together from the same parts, with a lesson written by hand in it. */
-function Sheet({ lesson, onLesson, onAsk }: SheetProps) {
+function Sheet({ lesson, scrollRef, onLesson, onAsk }: SheetProps) {
   const [depth, setDepth] = useState<TechnicalDepth>('medium')
   // Reading time as a lecture's page counts it, section by section.
   const minutes = useMemo(() => lesson.sections.reduce((n, s) => n + readingMinutes(s.text), 0), [lesson])
+  // The passage being read is held in place while the page changes around it, as on a lecture's page. Here the
+  // place is not remembered: nothing is kept, on this device or anywhere else.
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  useReadingPosition({ scrollRef, contentRef, storageKey: null, saved: null, ready: true })
+  useEffect(warmLessonFonts, [])
   return (
     <LessonSheet>
       <LessonHeader
@@ -250,7 +263,7 @@ function Sheet({ lesson, onLesson, onAsk }: SheetProps) {
         <LessonProgress done={1} total={lesson.sections.length} minutesLeft={minutes} depth={depth} onDepth={setDepth} />
       </LessonHeader>
 
-      <div className="mt-[38px]">
+      <div ref={contentRef} className="mt-[38px]">
         <article data-lesson={lesson.id}>
           <LessonSections>
             {lesson.sections.map((s) => (

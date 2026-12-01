@@ -6,6 +6,7 @@ import {
   blockIds,
   cleanOutline,
   parseSection,
+  pinAt,
   readingMinutes,
   scrollFor,
   splitDisplayMath,
@@ -142,6 +143,47 @@ describe('the reading position', () => {
     const anchor = anchorAt(300, blocks)!
     // The column got narrower: the same block is now taller and lower down.
     assert.equal(scrollFor(anchor, { top: 260, height: 520 }), 390)
+  })
+
+  test('past the last block it is the end of the last block, and with no blocks there is no place', () => {
+    assert.deepEqual(anchorAt(5000, blocks), { section: 's2', block: 's2-b1', offset: 1 })
+    assert.equal(anchorAt(0, []), null)
+    assert.equal(scrollFor({ section: 's9', block: 's9-b1', offset: 0.5 }, undefined), null, 'a block that is not on the page has no position')
+  })
+})
+
+describe('the passage held in place while the page changes', () => {
+  const blocks = [
+    { id: 's1-title', top: 0, height: 40 },
+    { id: 's1-b1', top: 60, height: 200 },
+    // A figure: tall, and the block most likely to change size.
+    { id: 's1-b2', top: 290, height: 750 },
+    { id: 's1-b3', top: 1076, height: 120 },
+    { id: 's2-title', top: 1260, height: 40 },
+  ]
+
+  test('is the first block that starts at or below the top of the view: it is all on screen', () => {
+    assert.equal(pinAt(0, blocks)?.id, 's1-title')
+    assert.equal(pinAt(60, blocks)?.id, 's1-b1', 'a block that starts exactly at the top counts')
+    assert.equal(pinAt(61, blocks)?.id, 's1-b2')
+    assert.equal(pinAt(60.4, blocks)?.id, 's1-b1', 'less than half a pixel is the same place')
+  })
+
+  test('is never the block the view starts inside, which may be the one changing size', () => {
+    // The view starts 300 px into the figure: what is held is the paragraph under it, not the figure.
+    assert.equal(pinAt(590, blocks)?.id, 's1-b3')
+    // Whatever the figure then does, scrolling by what that paragraph moved puts it back where it was.
+    const before = pinAt(590, blocks)!
+    const after = blocks.map((b) => (b.top > 290 ? { ...b, top: b.top + 480 } : b.id === 's1-b2' ? { ...b, height: b.height + 480 } : b))
+    const moved = after.find((b) => b.id === before.id)!.top - before.top
+    assert.equal(moved, 480)
+    assert.equal(pinAt(590 + moved, after)?.id, 's1-b3', 'after the page is scrolled by that much, the same block is the one held')
+  })
+
+  test('inside the last block there is nothing below to hold: the last block is held', () => {
+    assert.equal(pinAt(1280, blocks)?.id, 's2-title')
+    assert.equal(pinAt(9000, blocks)?.id, 's2-title')
+    assert.equal(pinAt(0, []), null)
   })
 })
 

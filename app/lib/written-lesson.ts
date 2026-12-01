@@ -515,6 +515,17 @@ export function anchorAt(
   return last ? { section: last.section, block: last.id, offset: 1 } : null
 }
 
+/**
+ * What a reader is looking at, to hold it in place while the page around it changes size: the first block that
+ * starts at or below the top of the view. It is all on screen, so holding it holds the passage being read; the
+ * block the view starts inside may be mostly gone above the view, and may be the very thing that is changing size
+ * (a figure). When nothing starts below the top of the view (the view is inside the lesson's last block), that
+ * block is all there is to hold.
+ */
+export function pinAt<B extends { top: number; height: number }>(scrollTop: number, blocks: B[]): B | null {
+  return blocks.find((b) => b.top >= scrollTop - 0.5) ?? blocks[blocks.length - 1] ?? null
+}
+
 /** The scroll position that puts an anchor back where it was, after the layout changed. */
 export function scrollFor(anchor: ReadingAnchor, block: { top: number; height: number } | undefined) {
   if (!block) return null

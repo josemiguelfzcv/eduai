@@ -260,3 +260,52 @@ describe("Ask Lyceo's width", () => {
     assert.match(aside, /aria-hidden=\{!asideVisible\}\s+inert=\{!asideVisible\}/)
   })
 })
+
+describe('the reading position', () => {
+  let hook: typeof import('../../app/components/learn/useReadingPosition')
+  before(async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL ??= 'https://example.supabase.co'
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= 'stand-in'
+    hook = await import('../../app/components/learn/useReadingPosition')
+  })
+
+  test('only a place is taken for a place, whatever a device or a server holds', () => {
+    const { isAnchor } = hook
+    assert.ok(isAnchor({ section: 's2', block: 's2-b3', offset: 0.4 }))
+    assert.ok(isAnchor({ section: 's2', block: 's2-title', offset: 0 }) && isAnchor({ section: 's2', block: 's2-b9', offset: 1 }))
+    for (const junk of [null, undefined, 'text', 42, [], {}, { section: 's2' }, { section: 5, block: null, offset: 0 }, { section: 's2', block: 's2-b3', offset: '0.4' }, { section: 's2', block: 's2-b3', offset: NaN }, { section: 's2', block: 's2-b3', offset: -1 }, { section: 's2', block: 's2-b3', offset: 7 }])
+      assert.ok(!isAnchor(junk), JSON.stringify(junk))
+  })
+
+  test('the hook draws nothing and needs no browser to be rendered', () => {
+    const { useReadingPosition } = hook
+    let goTo: unknown
+    const Probe = () => {
+      goTo = useReadingPosition({ scrollRef: { current: null }, contentRef: { current: null }, storageKey: null, saved: null, ready: true }).goTo
+      return <p>ok</p>
+    }
+    assert.equal(renderToStaticMarkup(<Probe />), '<p>ok</p>')
+    assert.equal(typeof goTo, 'function')
+  })
+
+  test('the place is put back before the first paint, held on every change of size, and the browser is asked to leave it alone', () => {
+    const source = readSource('app/components/learn/useReadingPosition.ts')
+    assert.match(source, /useBeforePaint\(\(\) => \{\s+if \(!ready \|\| restored\.current\) return/, 'the first restore is a layout effect: the lesson is never seen at its top first')
+    assert.match(source, /new ResizeObserver\(hold\)\s+for \(let el: HTMLElement \| null = content; el && el !== scroll; el = el\.parentElement\) observer\.observe\(el\)/, 'the lesson and everything it sits in are watched')
+    assert.match(source, /scroll\.style\.overflowAnchor = 'none'/)
+    assert.match(source, /scroll\.style\.overflowAnchor = anchoring/, 'and given back when the lesson is left')
+    // A block that is gone falls back to the start of its section.
+    assert.match(source, /blocks\.find\(\(b\) => b\.id === `\$\{a\.section\}-title`\)/)
+    // Both pages that show a lesson hold the place; only the lecture's page remembers it.
+    assert.match(readSource('app/components/learn/LessonView.tsx'), /useReadingPosition\(\{\s+scrollRef,\s+contentRef,\s+storageKey: `lyceo\.lesson\.\$\{lectureId\}\.place`/)
+    assert.match(readSource('app/dev/reading/Gallery.tsx'), /useReadingPosition\(\{ scrollRef, contentRef, storageKey: null, saved: null, ready: true \}\)/)
+  })
+
+  test("a lesson's own fonts are asked for while the lecture is fetched", () => {
+    const fonts = readSource('app/components/learn/fonts.ts')
+    for (const face of ['KaTeX_Main', 'KaTeX_Math', 'KaTeX_Size1', 'KaTeX_Size4', 'KaTeX_AMS', '"Inter Variable"']) assert.ok(fonts.includes(face), face)
+    assert.match(readSource('app/components/learn/LectureWorkspace.tsx'), /useEffect\(warmLessonFonts, \[\]\)/)
+    // Outside a browser it does nothing, and never fails.
+    return import('../../app/components/learn/fonts').then(({ warmLessonFonts }) => assert.doesNotThrow(() => warmLessonFonts()))
+  })
+})

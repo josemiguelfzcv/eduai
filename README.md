@@ -83,6 +83,31 @@ npm run dev
 
 In Supabase, enable Google sign-in and add both `http://localhost:3000/**` and your production URL under **Authentication → URL Configuration → Redirect URLs**.
 
+### Against staging (the learning environment: My Academy, lectures, Ask Lyceo)
+
+The learning environment is on only where the server has its own database login and the private bucket
+(`LYCEO_SERVER_DATABASE_URL`, `LYCEO_MATERIALS_*`). Vercel never shows those secrets again, and a laptop shouldn't hold
+the deployments' credentials anyway, so it gets its own: a database login, `lyceo_local`, that can do what
+`lyceo_server` can and nothing else, and an R2 token limited to the staging bucket. Staging only; none of this
+touches production, and nothing prints a secret.
+
+```bash
+vercel env pull .env.preview.local --environment=preview --git-branch=<branch>    # which project and bucket
+npm run local:env -- merge --from .env.preview.local            # shows the plan by name; add --write to apply it
+npm run local:role -- --ref <staging ref> --host <pooler host> --copy   # then paste the SQL in staging's SQL editor
+npm run local:env -- set LYCEO_MATERIALS_R2_ACCESS_KEY_ID       # the R2 token: asked for without showing it
+npm run local:env -- set LYCEO_MATERIALS_R2_SECRET_ACCESS_KEY
+npm run local:env -- check --live --ref <staging ref> --production-ref <production ref> --from .env.preview.local
+npm run dev
+```
+
+`merge` keeps the keys `.env.local` already holds, takes the staging project and bucket from Preview, removes the
+variables Vercel sets for its own deployments and saves a copy of the file first. `local:role` writes the connection
+string into `.env.local` and the SQL for a person to run; it never alters `lyceo_server` (to rotate that one there is
+`npm run db:server-role`, which Vercel and GitHub then need). `check` says what is missing, variable by variable, and
+with `--live` asks staging, reading only. Localhost and the Preview deployments then share staging's data: what is
+deleted from one is gone from the other. To take the login away: `drop role lyceo_local;` in the staging SQL editor.
+
 Tables the app uses:
 
 ```sql

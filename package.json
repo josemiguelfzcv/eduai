@@ -17,6 +17,8 @@
     "bench:grading": "node --conditions=react-server --import tsx bench/grading.ts",
     "db:migrate:staging": "node scripts/db/migrate.mjs --i-am-on-staging",
     "db:server-role": "node scripts/db/server-role.mjs",
+    "local:role": "node --import tsx scripts/db/local-role.ts",
+    "local:env": "node --conditions=react-server --import tsx scripts/local-env.ts",
     "check:staging": "node --conditions=react-server --import tsx scripts/check-staging.ts",
     "cleanup:deletions": "node --conditions=react-server --import tsx scripts/cleanup-deletions.ts",
     "bench:teach": "node --conditions=react-server --import tsx bench/teach/cli.ts",

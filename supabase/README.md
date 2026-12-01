@@ -19,6 +19,9 @@
 - **Lyceo's server** also connects as `lyceo_server` (pooled Postgres, `LYCEO_SERVER_DATABASE_URL`). That role can
   only execute the functions in schema `private`: usage reservations and costs, answer keys, study-session evidence,
   a material's accepted file, account cleanup. It has no table privileges and can't bypass row-level security.
+- **A developer's own machine** connects as `lyceo_local` instead (`npm run local:role`, staging only): a member of
+  `lyceo_server` that holds nothing of its own, with a password only that machine has. It exists so that no laptop
+  needs the deployments' password; `drop role lyceo_local;` takes it away and changes nothing else.
 - **Nobody uses a Supabase secret (service-role) key.** Account deletion runs as the student
   (`public.delete_my_account()`, which can only delete `auth.uid()` and requires a sign-in within 15 minutes).
 - Schema `private` is not exposed through the Data API, and `anon`/`authenticated` have no privileges on it.

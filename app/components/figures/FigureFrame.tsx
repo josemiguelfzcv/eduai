@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChartIcon, ChatIcon, CloseIcon } from '../learn/icons'
+import { ChatIcon, CloseIcon } from '../learn/icons'
 import { Pill } from './controls'
 import { Rich } from './text'
 
 // The frame every figure sits in: its title, what it is for, what to look for, the drawing and its controls, and the
-// same few actions everywhere (ask about it, put it back as it was, see it larger, read it in words). It uses the
-// lesson's own box (one border, one header band), so a figure reads as part of the page it explains.
+// same few actions everywhere (ask about it, put it back as it was, see it larger, read it in words). It is drawn as
+// the Learning Workspace draws a lesson (learn/workspace.css): one quiet border on the page's own white, the title
+// in the lesson's sans, so a figure reads as part of the page it explains.
 
 export type FrameProps = {
   title: string
@@ -52,17 +53,11 @@ export function FigureFrame(p: FrameProps) {
   const pages = p.pages?.length ? p.pages : null
   const name = p.title.replace(/\$/g, '')
   return (
-    <section className="overflow-hidden rounded-[14px] border border-[#e9dfcd] bg-[#fffaf3]" aria-label={`Figure: ${name}`}>
-      <header className="flex items-center gap-2.5 bg-parchment px-4 py-2.5">
-        <span className="text-[#3b3426]">
-          <ChartIcon size={18} />
-        </span>
-        <h3 className="min-w-0 flex-1 font-sans text-[0.78rem] font-semibold uppercase leading-snug tracking-[0.1em] text-[#3b3426]">
+    <section className="lw-figure-frame" aria-label={`Figure: ${name}`}>
+      <header className="lw-figure-head">
+        <h3 className="lw-figure-title">
           <Rich text={p.title} />
-          <span
-            title={pages ? FROM_PAGES : OWN}
-            className="ml-2.5 whitespace-nowrap text-[0.75rem] font-normal normal-case tracking-normal text-[#6d6b62]"
-          >
+          <span title={pages ? FROM_PAGES : OWN} className="lw-figure-tag">
             Lyceo figure{pages ? ` · ${fromPages(pages)}` : ''}
           </span>
         </h3>
@@ -71,7 +66,7 @@ export function FigureFrame(p: FrameProps) {
             type="button"
             onClick={p.onAsk}
             aria-label={`Ask about this figure: ${name}`}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-sans text-[0.78rem] font-medium text-grove hover:bg-grove/[0.07]"
+            className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full px-2.5 py-1 font-sans text-[13px] font-medium text-grove hover:bg-grove/[0.07]"
           >
             <ChatIcon size={16} />
             <span>Ask about this</span>
@@ -82,23 +77,23 @@ export function FigureFrame(p: FrameProps) {
             type="button"
             onClick={p.onClose}
             aria-label="Close the larger view"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[#3b3426] hover:bg-ink/[0.07]"
+            className="inline-flex size-8 shrink-0 items-center justify-center self-start rounded-full text-ws-ink hover:bg-ink/[0.07]"
           >
             <CloseIcon size={18} />
           </button>
         )}
       </header>
-      <div className="px-4 pb-4 pt-3 sm:px-5">
-        <p className="lesson-text font-display text-[0.95rem] leading-[1.5] text-[#24231f]">
+      <div className="lw-figure-body">
+        <p className="lesson-text lw-figure-goal">
           <Rich text={p.goal} />
         </p>
         {p.look && (
-          <p className="lesson-text mt-1 font-display text-[0.95rem] italic leading-[1.5] text-[#3b3426]">
+          <p className="lesson-text lw-figure-look">
             <Rich text={p.look} />
           </p>
         )}
         <div className="mt-3">{p.children}</div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#eee3d2] pt-3">
+        <div className="lw-figure-actions">
           <Pill onClick={() => setWords((w) => !w)} pressed={words}>
             In words
           </Pill>

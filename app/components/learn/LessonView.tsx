@@ -7,12 +7,21 @@ import type { LectureView } from '../../lib/views'
 import type { OutlineSection, ReadingAnchor } from '../../lib/written-lesson'
 import { postJSON, putJSON } from '../../lib/supabase'
 import { DEPTH_DESCRIPTION, DEPTH_LABEL, type TechnicalDepth } from '../../lib/depth'
-import { DepthChoice, DepthSwitch } from './DepthControl'
-import { ArrowLeftIcon, ArrowRightIcon, ChatIcon, ClockIcon, MoreIcon, PlayIcon, SparkleIcon } from './icons'
+import { DepthChoice } from './DepthControl'
+import { ArrowLeftIcon, ArrowRightIcon, MoreIcon, PlayIcon, SparkleIcon } from './icons'
 import { DeleteLecture } from './DeleteLecture'
-import { LaurelMark } from './LaurelMark'
 import { SectionBody, type AskAbout } from './LessonDocument'
-import { Breadcrumbs } from '../shell/Breadcrumbs'
+import {
+  LESSON_PRIMARY as PRIMARY,
+  LESSON_SECONDARY as SECONDARY,
+  LessonHeader,
+  LessonLine,
+  LessonNotice,
+  LessonProgress,
+  LessonSection,
+  LessonSections,
+  LessonSheet,
+} from './LessonParts'
 import { HEADER } from '../shell/Shell'
 import type { StreamState } from '../../lib/stream-events'
 import { postEvents, putKeepalive, WritingFailed } from './stream'
@@ -21,6 +30,9 @@ import { useReadingPosition } from './useReadingPosition'
 // The main lesson. Lyceo teaches the lecture section by section: each section is written when the student reaches
 // it (streamed, then kept) and the next one is prepared while they read. Everything read stays on the page, so the
 // student can scroll back; the place they're reading is kept exactly, on this device and on the server.
+//
+// The page itself is the Learning Workspace (LessonParts, LessonDocument, workspace.css): this file holds what the
+// lesson knows and does, and those draw it.
 
 type Props = {
   view: LectureView
@@ -226,327 +238,248 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
   const minutesLeft = outline.filter((s) => !completed.includes(s.id)).reduce((n, s) => n + s.minutes, 0)
   const courseId = view.lecture.courseId
 
-  return (
-    <div ref={rootRef} className="relative px-8 pb-12 pt-5" onMouseUp={onSelect} onKeyUp={onSelect}>
-      <div className="mx-auto max-w-[60rem]">
-        <Breadcrumbs className="mb-4" />
-        <header>
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[0.86rem] text-ink-soft">
-                {view.number
-                  ? `Lecture ${view.number} of ${view.total}`
-                  : view.lecture.role === 'assignment'
-                    ? 'Assignment'
-                    : view.lecture.role === 'reading'
-                      ? 'Reading'
-                      : 'Material'}
-              </p>
-              <h1 className="mt-1 font-display text-[clamp(1.55rem,2.3vw,2.05rem)] font-bold leading-[1.15] tracking-[-0.015em] text-[#1d1c19]">
-                {view.lecture.title}
-              </h1>
-            </div>
-            <div className="flex shrink-0 gap-2.5 pt-0.5">
-              <NeighborLink
-                courseId={courseId}
-                id={view.prevId}
-                label="Previous lecture"
-                icon={<ArrowLeftIcon size={18} />}
-              />
-              <NeighborLink
-                courseId={courseId}
-                id={view.nextId}
-                label="Next lecture"
-                icon={<ArrowRightIcon size={18} />}
-              />
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setMenu((v) => !v)}
-                  aria-label={`More for this ${noun}`}
-                  aria-haspopup="menu"
-                  aria-expanded={menu}
-                  className="grid size-10 place-items-center rounded-full border border-[#e2d5bf] bg-[#fffaf2] text-[#1d1c19] shadow-[0_1px_2px_rgba(80,60,30,0.08)] transition-colors hover:border-gold"
-                >
-                  <MoreIcon size={18} />
-                </button>
-                {menu && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-12 z-20 w-56 rounded-xl border border-line bg-panel py-1.5 shadow-xl"
-                  >
-                    <button
-                      role="menuitem"
-                      type="button"
-                      onClick={() => {
-                        setMenu(false)
-                        setDeleting(true)
-                      }}
-                      className="block w-full px-4 py-2 text-left text-[0.92rem] text-terracotta hover:bg-ink/[0.04]"
-                    >
-                      Delete this {noun}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          {deleting && (
-            <div className="mt-4">
-              <DeleteLecture
-                materialId={lectureId}
-                noun={noun}
-                onDeleted={onDeleted}
-                onCancel={() => setDeleting(false)}
-              />
-            </div>
-          )}
-          {total > 0 && (
-            <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-3">
-              <div
-                className="h-2 flex-1 overflow-hidden rounded-full bg-[#ebdfcf]"
-                role="progressbar"
-                aria-label="Lesson progress"
-                aria-valuemin={0}
-                aria-valuemax={total}
-                aria-valuenow={doneCount}
-                aria-valuetext={`${doneCount} of ${total} sections read`}
-              >
-                <div
-                  className="h-full rounded-full bg-grove-soft transition-[width] duration-500 motion-reduce:transition-none"
-                  style={{ width: `${(doneCount / total) * 100}%` }}
-                />
-              </div>
-              <p className="flex shrink-0 items-center gap-1.5 text-[0.88rem] font-semibold text-[#1d1c19]">
-                <ClockIcon size={17} />
-                {minutesLeft ? `${minutesLeft} min` : 'Done'}
-                <span className="sr-only">{minutesLeft ? ' left in this lecture' : ''}</span>
-              </p>
-              <DepthSwitch value={depth} onChange={changeDepth} />
-            </div>
-          )}
-          {total > 0 && depthNote && (
-            <p className="mt-2 text-[0.84rem] text-ink-soft" aria-live="polite">
-              {depthNote}
-            </p>
-          )}
-        </header>
+  const kicker = view.number
+    ? `Lecture ${view.number} of ${view.total}`
+    : view.lecture.role === 'assignment'
+      ? 'Assignment'
+      : view.lecture.role === 'reading'
+        ? 'Reading'
+        : 'Material'
 
-        <div ref={contentRef} className="mt-5">
-          {view.lecture.status !== 'mapped' ? (
-            <Notice>
-              Lyceo is still reading this material.{' '}
-              <Link href={`/materials/${view.lecture.id}`} className="text-grove underline underline-offset-4">
-                See its progress
-              </Link>
-            </Notice>
-          ) : !lesson ? (
-            <Notice>
-              {planning ? (
-                <span className="flex items-center gap-3" aria-live="polite">
-                  <span className="spinner" aria-hidden="true" /> Lyceo is planning this lesson from your lecture, at{' '}
-                  {DEPTH_LABEL[depth]} depth. It takes about a minute.
-                </span>
-              ) : (
-                <div>
-                  <h2 className="font-display text-[1.3rem] font-semibold leading-snug text-[#1d1c19]">
-                    How should Lyceo teach this lecture?
-                  </h2>
-                  <p className="mt-1.5 max-w-[42rem] text-[0.94rem] leading-relaxed text-ink-soft">
-                    Every depth covers the same ideas, results and formulas from your lecture; it changes the path to
-                    them. You can change it while you read: it applies to the sections Lyceo hasn’t written yet.
-                  </p>
-                  <DepthChoice value={depth} onChange={setDepthState} />
-                  {problem && (
-                    <p role="alert" className="mt-4 text-terracotta">
-                      {problem}
-                    </p>
-                  )}
-                  <button type="button" onClick={plan} className={`${PRIMARY} mt-6`}>
-                    <PlayIcon size={17} /> {problem ? 'Try again' : 'Write the lesson'}
+  return (
+    <LessonSheet
+      rootRef={rootRef}
+      onSelect={onSelect}
+      over={
+        selection && (
+          <div
+            style={{ top: selection.top, left: selection.left }}
+            className="absolute z-10 flex -translate-x-1/2 items-center rounded-full bg-grove text-[14.5px] font-medium text-ivory shadow-lg"
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <button
+              type="button"
+              className="rounded-l-full py-2 pl-4 pr-3 hover:bg-grove-soft"
+              onClick={() => {
+                onAsk({ sectionId: selection.sectionId, quote: selection.quote })
+                setSelection(null)
+              }}
+            >
+              Ask about this
+            </button>
+            <span aria-hidden="true" className="h-4 w-px bg-ivory/30" />
+            <button
+              type="button"
+              className="rounded-r-full py-2 pl-3 pr-4 hover:bg-grove-soft"
+              onClick={() => {
+                onAsk({ sectionId: selection.sectionId, quote: selection.quote, intent: 'intuitive' })
+                setSelection(null)
+              }}
+            >
+              Explain more intuitively
+            </button>
+          </div>
+        )
+      }
+    >
+      <LessonHeader
+        kicker={kicker}
+        title={view.lecture.title}
+        actions={
+          <>
+            <NeighborLink courseId={courseId} id={view.prevId} label="Previous lecture" icon={<ArrowLeftIcon size={17} />} />
+            <NeighborLink courseId={courseId} id={view.nextId} label="Next lecture" icon={<ArrowRightIcon size={17} />} />
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenu((v) => !v)}
+                aria-label={`More for this ${noun}`}
+                aria-haspopup="menu"
+                aria-expanded={menu}
+                className="lw-round"
+              >
+                <MoreIcon size={17} />
+              </button>
+              {menu && (
+                <div role="menu" className="absolute right-0 top-10 z-20 w-56 rounded-xl border border-ws-rule bg-ws-panel py-1.5 shadow-xl">
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => {
+                      setMenu(false)
+                      setDeleting(true)
+                    }}
+                    className="block w-full px-4 py-2 text-left text-[15px] text-terracotta hover:bg-ink/[0.04]"
+                  >
+                    Delete this {noun}
                   </button>
                 </div>
               )}
-            </Notice>
-          ) : (
-            <article className="rounded-[18px] border border-[#eee3d2] bg-[#fffaf3] px-4 py-5 shadow-[0_3px_18px_-8px_rgba(95,65,25,0.2)] sm:px-6 sm:py-6">
-              <div className="sm:grid sm:grid-cols-[34px_minmax(0,1fr)] sm:gap-x-3.5">
-                <LaurelMark size={34} className="hidden text-grove sm:block" />
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 pt-1 text-[0.86rem] font-semibold text-[#1d1c19]">
-                    <LaurelMark size={26} className="text-grove sm:hidden" /> Lyceo
+            </div>
+          </>
+        }
+      >
+        {deleting && (
+          <div className="mt-4">
+            <DeleteLecture materialId={lectureId} noun={noun} onDeleted={onDeleted} onCancel={() => setDeleting(false)} />
+          </div>
+        )}
+        {total > 0 && (
+          <LessonProgress
+            done={doneCount}
+            total={total}
+            minutesLeft={minutesLeft}
+            depth={depth}
+            onDepth={changeDepth}
+            note={depthNote}
+          />
+        )}
+      </LessonHeader>
+
+      <div ref={contentRef} className="mt-[38px]">
+        {view.lecture.status !== 'mapped' ? (
+          <LessonNotice>
+            Lyceo is still reading this material.{' '}
+            <Link href={`/materials/${view.lecture.id}`} className="text-grove underline underline-offset-4">
+              See its progress
+            </Link>
+          </LessonNotice>
+        ) : !lesson ? (
+          <LessonNotice>
+            {planning ? (
+              <span className="flex items-center gap-3" aria-live="polite">
+                <span className="spinner" aria-hidden="true" /> Lyceo is planning this lesson from your lecture, at{' '}
+                {DEPTH_LABEL[depth]} depth. It takes about a minute.
+              </span>
+            ) : (
+              <div>
+                <h2 className="lw-h2">How should Lyceo teach this lecture?</h2>
+                <p className="mt-2 text-[15px] leading-relaxed text-ws-soft">
+                  Every depth covers the same ideas, results and formulas from your lecture; it changes the path to
+                  them. You can change it while you read: it applies to the sections Lyceo hasn’t written yet.
+                </p>
+                <DepthChoice value={depth} onChange={setDepthState} />
+                {problem && (
+                  <p role="alert" className="mt-4 text-terracotta">
+                    {problem}
                   </p>
-                  <div className="mt-2 space-y-10">
-                    {shown.map((s, i) => (
-                      <section
-                        key={s.id}
-                        aria-labelledby={`${s.id}-title`}
-                        className="group/box"
-                        // The section being read can always come up to the top of the view, even while it's short
-                        // (still being written): the space below it fills as it arrives.
-                        style={
-                          i === shown.length - 1 && shown.length > 1 ? { minHeight: 'calc(100dvh - 15rem)' } : undefined
-                        }
-                      >
-                        <div className="flex items-baseline justify-between gap-3">
-                          <h2
-                            id={`${s.id}-title`}
-                            data-block={`${s.id}-title`}
-                            data-section={s.id}
-                            className="font-display text-[1.3rem] font-semibold leading-snug text-[#1d1c19]"
-                          >
-                            {s.title}
-                          </h2>
-                          {texts[s.id] && (
-                            <button
-                              type="button"
-                              onClick={() => onAsk({ sectionId: s.id })}
-                              aria-label={`Ask about this: ${s.title}`}
-                              className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[0.78rem] font-medium text-grove opacity-100 transition-opacity hover:bg-grove/[0.07] sm:px-2.5 sm:py-0.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover/box:opacity-100"
-                            >
-                              <ChatIcon size={16} />
-                              <span className="hidden sm:inline">Ask about this</span>
-                            </button>
-                          )}
-                        </div>
-                        <div className="mt-3">
-                          {texts[s.id] ? (
-                            <SectionBody sectionId={s.id} text={texts[s.id]} onAsk={onAsk} writing={writing(s.id)} />
-                          ) : writing(s.id) ? (
-                            <p className="flex items-center gap-3 text-[0.92rem] text-ink-soft" aria-live="polite">
-                              <span className="spinner" aria-hidden="true" /> {WRITING_LABEL[states[s.id] ?? 'generating']}
-                            </p>
-                          ) : null}
-                          {writing(s.id) && texts[s.id] && (
-                            <p className="mt-4 flex items-center gap-2 text-[0.86rem] text-ink-soft" aria-live="polite">
-                              <span className="spinner" aria-hidden="true" />{' '}
-                              {states[s.id] === 'validating'
-                                ? 'Checking'
-                                : states[s.id] === 'retrying'
-                                  ? 'Rewriting the parts that didn’t come out right'
-                                  : 'Writing'}
-                            </p>
-                          )}
-                          {failures[s.id] && (
-                            <div role="alert" className="border-l-2 border-terracotta pl-4">
-                              <p className="text-terracotta">{failures[s.id].message}</p>
-                              {failures[s.id].retryable && (
-                                <button
-                                  type="button"
-                                  className="mt-2 text-[0.92rem] text-grove underline underline-offset-4"
-                                  onClick={() => write(s.id, true)}
-                                >
-                                  Try again
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </section>
-                    ))}
-                  </div>
-
-                  {problem && (
-                    <div role="alert" className="mt-8 border-l-2 border-terracotta pl-4">
-                      <p className="text-terracotta">{problem}</p>
-                      <button
-                        type="button"
-                        className="mt-2 text-[0.92rem] text-grove underline underline-offset-4"
-                        onClick={() => setProblem(null)}
-                      >
-                        Try again
-                      </button>
-                    </div>
-                  )}
-
-                  {section && finished.has(section.id) && (
-                    <div className="mt-9 flex flex-wrap items-center gap-3">
-                      {next ? (
-                        <button type="button" onClick={goOn} className={PRIMARY}>
-                          <PlayIcon size={17} /> Continue: {next.title}
-                        </button>
-                      ) : !lessonComplete ? (
-                        <p className="text-[0.92rem] text-ink-soft">
-                          A section above didn’t come out right. Once it’s rewritten, you can finish the lecture.
-                        </p>
-                      ) : completed.includes(section.id) ? (
-                        view.nextId && courseId ? (
-                          <Link
-                            href={`/courses/${courseId}/lectures/${view.nextId}`}
-                            className={`${PRIMARY} no-underline`}
-                          >
-                            <PlayIcon size={17} /> Next lecture
-                          </Link>
-                        ) : (
-                          <p className="font-display text-[1.1rem] text-grove">You’ve read the whole lecture.</p>
-                        )
-                      ) : (
-                        <button type="button" onClick={goOn} className={PRIMARY}>
-                          <PlayIcon size={17} /> Finish the lecture
-                        </button>
-                      )}
-                      {view.skills.length > 0 && (
-                        <button type="button" onClick={practice} disabled={practicing} className={SECONDARY}>
-                          {practicing ? (
-                            <>
-                              <span className="spinner" aria-hidden="true" /> Writing questions
-                            </>
-                          ) : (
-                            <>
-                              <span className="text-gold">
-                                <SparkleIcon size={17} />
-                              </span>
-                              Practice this section
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
+                )}
+                <button type="button" onClick={plan} className={`${PRIMARY} mt-6`}>
+                  <PlayIcon size={17} /> {problem ? 'Try again' : 'Write the lesson'}
+                </button>
               </div>
-            </article>
-          )}
-        </div>
-      </div>
+            )}
+          </LessonNotice>
+        ) : (
+          <article>
+            <LessonSections>
+              {shown.map((s, i) => (
+                <LessonSection
+                  key={s.id}
+                  id={s.id}
+                  title={s.title}
+                  onAsk={texts[s.id] ? () => onAsk({ sectionId: s.id }) : undefined}
+                  fill={i === shown.length - 1 && shown.length > 1}
+                >
+                  {texts[s.id] ? (
+                    <SectionBody sectionId={s.id} text={texts[s.id]} onAsk={onAsk} writing={writing(s.id)} />
+                  ) : writing(s.id) ? (
+                    <LessonLine className="flex items-center gap-3 text-[15px] text-ws-soft" aria-live="polite">
+                      <span className="spinner" aria-hidden="true" /> {WRITING_LABEL[states[s.id] ?? 'generating']}
+                    </LessonLine>
+                  ) : null}
+                  {writing(s.id) && texts[s.id] && (
+                    <LessonLine className="mt-5 flex items-center gap-2 text-[14.5px] text-ws-soft" aria-live="polite">
+                      <span className="spinner" aria-hidden="true" />{' '}
+                      {states[s.id] === 'validating'
+                        ? 'Checking'
+                        : states[s.id] === 'retrying'
+                          ? 'Rewriting the parts that didn’t come out right'
+                          : 'Writing'}
+                    </LessonLine>
+                  )}
+                  {failures[s.id] && (
+                    <LessonLine role="alert">
+                      <div className="border-l-2 border-terracotta pl-4">
+                        <p className="text-terracotta">{failures[s.id].message}</p>
+                        {failures[s.id].retryable && (
+                          <button
+                            type="button"
+                            className="mt-2 text-[15px] text-grove underline underline-offset-4"
+                            onClick={() => write(s.id, true)}
+                          >
+                            Try again
+                          </button>
+                        )}
+                      </div>
+                    </LessonLine>
+                  )}
+                </LessonSection>
+              ))}
+            </LessonSections>
 
-      {selection && (
-        <div
-          style={{ top: selection.top, left: selection.left }}
-          className="absolute z-10 flex -translate-x-1/2 items-center rounded-full bg-grove text-[0.86rem] font-medium text-ivory shadow-lg"
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          <button
-            type="button"
-            className="rounded-l-full py-2 pl-4 pr-3 hover:bg-grove-soft"
-            onClick={() => {
-              onAsk({ sectionId: selection.sectionId, quote: selection.quote })
-              setSelection(null)
-            }}
-          >
-            Ask about this
-          </button>
-          <span aria-hidden="true" className="h-4 w-px bg-ivory/30" />
-          <button
-            type="button"
-            className="rounded-r-full py-2 pl-3 pr-4 hover:bg-grove-soft"
-            onClick={() => {
-              onAsk({ sectionId: selection.sectionId, quote: selection.quote, intent: 'intuitive' })
-              setSelection(null)
-            }}
-          >
-            Explain more intuitively
-          </button>
-        </div>
-      )}
-    </div>
+            {problem && (
+              <LessonLine role="alert" className="mt-8">
+                <div className="border-l-2 border-terracotta pl-4">
+                  <p className="text-terracotta">{problem}</p>
+                  <button
+                    type="button"
+                    className="mt-2 text-[15px] text-grove underline underline-offset-4"
+                    onClick={() => setProblem(null)}
+                  >
+                    Try again
+                  </button>
+                </div>
+              </LessonLine>
+            )}
+
+            {section && finished.has(section.id) && (
+              <LessonLine className="mt-11 flex flex-wrap items-center gap-3">
+                {next ? (
+                  <button type="button" onClick={goOn} className={PRIMARY}>
+                    <PlayIcon size={17} /> Continue: {next.title}
+                  </button>
+                ) : !lessonComplete ? (
+                  <p className="text-[15px] text-ws-soft">
+                    A section above didn’t come out right. Once it’s rewritten, you can finish the lecture.
+                  </p>
+                ) : completed.includes(section.id) ? (
+                  view.nextId && courseId ? (
+                    <Link href={`/courses/${courseId}/lectures/${view.nextId}`} className={`${PRIMARY} no-underline`}>
+                      <PlayIcon size={17} /> Next lecture
+                    </Link>
+                  ) : (
+                    <p className="text-[17px] font-semibold text-grove">You’ve read the whole lecture.</p>
+                  )
+                ) : (
+                  <button type="button" onClick={goOn} className={PRIMARY}>
+                    <PlayIcon size={17} /> Finish the lecture
+                  </button>
+                )}
+                {view.skills.length > 0 && (
+                  <button type="button" onClick={practice} disabled={practicing} className={SECONDARY}>
+                    {practicing ? (
+                      <>
+                        <span className="spinner" aria-hidden="true" /> Writing questions
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-gold">
+                          <SparkleIcon size={17} />
+                        </span>
+                        Practice this section
+                      </>
+                    )}
+                  </button>
+                )}
+              </LessonLine>
+            )}
+          </article>
+        )}
+      </div>
+    </LessonSheet>
   )
 }
-
-const PRIMARY =
-  'inline-flex items-center gap-2.5 rounded-full bg-grove px-6 py-3 text-[0.9rem] font-semibold text-ivory shadow-[0_6px_16px_-8px_rgba(20,45,20,0.7)] transition-colors hover:bg-grove-soft disabled:opacity-60'
-const SECONDARY =
-  'inline-flex items-center gap-2.5 rounded-full border border-[#dcc9a3] bg-[#fffbf4] px-6 py-3 text-[0.9rem] font-semibold text-grove transition-colors hover:border-gold disabled:opacity-60'
 
 function NeighborLink({
   courseId,
@@ -559,31 +492,16 @@ function NeighborLink({
   label: string
   icon: React.ReactNode
 }) {
-  const look =
-    'grid size-10 place-items-center rounded-full border border-[#e2d5bf] bg-[#fffaf2] text-[#1d1c19] shadow-[0_1px_2px_rgba(80,60,30,0.08)] transition-colors'
   if (!id || !courseId)
     return (
-      <span aria-hidden="true" className={`${look} opacity-35`}>
+      <span aria-hidden="true" className="lw-round opacity-35">
         {icon}
       </span>
     )
   return (
-    <Link
-      href={`/courses/${courseId}/lectures/${id}`}
-      aria-label={label}
-      title={label}
-      className={`${look} hover:border-gold`}
-    >
+    <Link href={`/courses/${courseId}/lectures/${id}`} aria-label={label} title={label} className="lw-round no-underline">
       {icon}
     </Link>
-  )
-}
-
-function Notice({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-[18px] border border-[#eee3d2] bg-[#fffaf3] px-6 py-8 text-[0.98rem] shadow-[0_3px_18px_-8px_rgba(95,65,25,0.2)]">
-      {children}
-    </div>
   )
 }
 

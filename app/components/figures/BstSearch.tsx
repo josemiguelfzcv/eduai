@@ -240,7 +240,7 @@ export default function BstSearch({ spec, state, onChange, expanded }: FigureVie
         </div>
 
         <div className={`min-w-0 flex-1 ${wide ? '' : 'mt-3'}`}>
-          <p className="min-h-[2.6em] font-display text-[0.95rem] leading-snug" aria-live="polite" data-readout="step">
+          <p className="min-h-[2.6em] font-sans text-[0.95rem] leading-snug" aria-live="polite" data-readout="step">
             {message}
             {verdict && <span className="font-semibold"> {verdict}</span>}
           </p>

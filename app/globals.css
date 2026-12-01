@@ -37,6 +37,21 @@
   --color-board-deep: #162a22;
   --color-chalk: #f1ede2;
 
+  /*
+    The Learning Workspace (a lecture's lesson, and Ask Lyceo beside it): a near-white page and neutral rules, so a
+    long stretch of explanation reads as a document. Used there only; My Academy keeps ivory and gold.
+  */
+  --color-ws-page: #fcfcfa;
+  --color-ws-ink: #1c201d;
+  --color-ws-soft: #5c635d;
+  --color-ws-rule: #e5e7e1;
+  --color-ws-panel: #ffffff;
+  --color-ws-code: #f3f5f1;
+  --color-ws-green: #1d6a48;
+  --color-ws-gold: #a8842f;
+  --color-ws-warm: #a4511f;
+  --color-ws-blue: #2f5f8f;
+
   --font-display: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
   --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-chalk: "Caveat", "Segoe Print", "Bradley Hand", cursive;

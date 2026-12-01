@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LaurelMark } from '../../components/learn/LaurelMark'
 import { SectionBody, type AskAbout } from '../../components/learn/LessonDocument'
+import { LessonLine, LessonSection, LessonSections, LessonSheet } from '../../components/learn/LessonParts'
 import { AcademyProvider } from '../../components/shell/academy'
-import { AcademyShell, SIDEBAR_OPEN, SIDEBAR_RAIL, useShell } from '../../components/shell/Shell'
+import { AcademyShell, SIDEBAR_OPEN, SIDEBAR_RAIL, useShell, useWorkspaceTone } from '../../components/shell/Shell'
 import { useFeatures } from '../../components/study/client'
 import { clampFigureState, describeFigure, readFigure } from '../../lib/figures/registry'
 import { supabase } from '../../lib/supabase'
@@ -14,9 +15,11 @@ import { BROKEN, PLAIN, SAMPLES, VARIANTS, type Sample } from './samples'
 
 // The development gallery: Lyceo's figures inside real lesson text, written by hand, with no model involved. It is
 // the place to look at a figure, try its controls and see what happens when a specification is wrong, before any
-// lesson is allowed to contain one. Signed in where the learning environment is on, it opens inside the app's own
-// shell, so the figures have exactly the room a lecture gives them, with the sidebar and the right panel open or
-// folded. Anywhere else it stands alone, with plain blocks holding the place of the two side panels.
+// lesson is allowed to contain one. The page is put together from the parts a lecture's page is made of (the
+// Learning Workspace: LessonParts, LessonDocument), so a figure is seen as a lesson shows it. Signed in where the
+// learning environment is on, it opens inside the app's own shell, so the figures have exactly the room a lecture
+// gives them, with the sidebar and the right panel open or folded. Anywhere else it stands alone, with plain blocks
+// holding the place of the two side panels.
 
 type Asked = { sectionId: string; quote?: string } | null
 
@@ -48,6 +51,7 @@ export function FigureGallery() {
 /** Inside the app's shell: the page column and the right panel are the real ones. */
 function InShell() {
   const shell = useShell()
+  useWorkspaceTone()
   const [asked, setAsked] = useState<Asked>(null)
   const setAside = shell?.setAside
   const closeAside = shell?.closeAside
@@ -74,10 +78,10 @@ function Standalone() {
   const [ask, setAsk] = useState(true)
   const [asked, setAsked] = useState<Asked>(null)
   return (
-    <div className="flex h-dvh min-w-[1024px] flex-col overflow-hidden bg-[#f8f1e6] text-ink">
+    <div className="flex h-dvh min-w-[1024px] flex-col overflow-hidden bg-ws-page text-ink">
       <div className="flex h-16 shrink-0 items-center gap-3 px-6">
         <LaurelMark size={30} className="text-grove" />
-        <p className="font-display text-[1.1rem] font-semibold">Figures</p>
+        <p className="text-[1.05rem] font-semibold">Figures</p>
         <p className="text-[0.84rem] text-ink-soft">development gallery</p>
         <span className="flex-1" />
         <Toggle on={sidebar} onClick={() => setSidebar((v) => !v)}>
@@ -90,7 +94,7 @@ function Standalone() {
       <div className="flex min-h-0 flex-1">
         <div
           style={{ width: sidebar ? SIDEBAR_OPEN : SIDEBAR_RAIL }}
-          className="m-0 flex shrink-0 items-start justify-center rounded-r-[30px] border border-dashed border-[#cdbf9f] p-4 text-center text-[0.78rem] text-ink-soft"
+          className="m-0 flex shrink-0 items-start justify-center rounded-r-[30px] border border-dashed border-[#c3c9c0] p-4 text-center text-[0.78rem] text-ink-soft"
         >
           {sidebar ? 'The sidebar’s place (280 px)' : '76'}
         </div>
@@ -121,7 +125,7 @@ function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; c
       type="button"
       onClick={onClick}
       aria-pressed={on}
-      className={`h-9 rounded-full border px-3.5 text-[0.82rem] font-medium text-grove ${on ? 'border-grove/50 bg-grove/[0.08]' : 'border-[#dcc9a3] bg-[#fffbf4]'}`}
+      className={`h-9 rounded-full border px-3.5 text-[0.82rem] font-medium text-grove ${on ? 'border-grove/50 bg-grove/[0.08]' : 'border-ws-rule bg-ws-panel'}`}
     >
       {children}
     </button>
@@ -158,7 +162,7 @@ function AskStandIn({ asked, onClose }: { asked: Asked; onClose: () => void }) {
   )
 }
 
-/** The page column, with the same wrappers a lecture's lesson has, so a figure gets the same room. */
+/** The page column, put together from a lecture's own parts, so a figure gets the same room and the same look. */
 function Sheet({ onAsk, note }: { onAsk: AskAbout; note: string }) {
   const column = useRef<HTMLDivElement | null>(null)
   const [width, setWidth] = useState<number | null>(null)
@@ -172,67 +176,57 @@ function Sheet({ onAsk, note }: { onAsk: AskAbout; note: string }) {
     return () => observer.disconnect()
   }, [])
   return (
-    <div className="relative px-8 pb-12 pt-5">
-      <div className="mx-auto max-w-[60rem]">
-        <header>
-          <p className="text-[0.86rem] text-ink-soft">Development only · never shown in production</p>
-          <h1 className="mt-1 font-display text-[clamp(1.55rem,2.3vw,2.05rem)] font-bold leading-[1.15] tracking-[-0.015em] text-[#1d1c19]">
-            Figures in a lesson
-          </h1>
-          <p className="mt-2 max-w-[44rem] text-[0.92rem] leading-relaxed text-ink-soft">
-            Every figure below comes from a specification written by hand inside ordinary lesson text. No model is called from this page, and nothing
-            here is saved. {note}
-          </p>
-          <p className="mt-2 text-[0.84rem] font-semibold text-[#1d1c19]" aria-live="polite">
-            A figure is {width ?? '…'} px wide right now.
-          </p>
-          {/* For trying how a figure moves on this machine: turn the 3D surface and watch the count. */}
-          <p className="mt-1 text-[0.84rem] text-ink-soft">
-            This window is drawing <FrameMeter />.
-          </p>
-        </header>
+    <LessonSheet>
+      <header className="lw-measure">
+        <p className="lw-kicker">Development only · never shown in production</p>
+        <h1 className="lw-title mt-1.5">Figures in a lesson</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-ws-soft">
+          Every figure below comes from a specification written by hand inside ordinary lesson text. No model is called from this page, and nothing
+          here is saved. {note}
+        </p>
+        <p className="mt-2 text-[14px] font-semibold text-ws-ink" aria-live="polite">
+          A figure is {width ?? '…'} px wide right now.
+        </p>
+        {/* For trying how a figure moves on this machine: turn the 3D surface and watch the count. */}
+        <p className="mt-1 text-[14px] text-ws-soft">
+          This window is drawing <FrameMeter />.
+        </p>
+      </header>
 
-        <article className="mt-5 rounded-[18px] border border-[#eee3d2] bg-[#fffaf3] px-4 py-5 shadow-[0_3px_18px_-8px_rgba(95,65,25,0.2)] sm:px-6 sm:py-6">
-          <div className="sm:grid sm:grid-cols-[34px_minmax(0,1fr)] sm:gap-x-3.5">
-            <LaurelMark size={34} className="hidden text-grove sm:block" />
-            <div className="min-w-0">
-              <p className="flex items-center gap-2 pt-1 text-[0.86rem] font-semibold text-[#1d1c19]">Lyceo</p>
-              <div ref={column} className="mt-2 space-y-10">
-                {SAMPLES.map((s) => (
-                  <Section key={s.id} sample={s} onAsk={onAsk} />
-                ))}
-                {VARIANTS.map((s) => (
-                  <Section key={s.id} sample={s} onAsk={onAsk} />
-                ))}
-                <Replay />
-                <Refused />
-                <BrowserState />
-                <Section sample={PLAIN} onAsk={onAsk} />
-              </div>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
+      <article ref={column} className="mt-[38px]">
+        <LessonSections>
+          {SAMPLES.map((s) => (
+            <Section key={s.id} sample={s} onAsk={onAsk} />
+          ))}
+          {VARIANTS.map((s) => (
+            <Section key={s.id} sample={s} onAsk={onAsk} />
+          ))}
+          <Replay />
+          <Refused />
+          <BrowserState />
+          <Section sample={PLAIN} onAsk={onAsk} />
+        </LessonSections>
+      </article>
+    </LessonSheet>
   )
 }
 
-function Heading({ id, children }: { id: string; children: React.ReactNode }) {
+/** A paragraph of the gallery's own, in the lesson's text column and type. */
+function Said({ children }: { children: React.ReactNode }) {
   return (
-    <h2 id={`${id}-title`} className="font-display text-[1.3rem] font-semibold leading-snug text-[#1d1c19]">
-      {children}
-    </h2>
+    <LessonLine>
+      <p className="lesson-text lw-p">{children}</p>
+    </LessonLine>
   )
 }
 
 function Section({ sample, onAsk }: { sample: Sample; onAsk: AskAbout }) {
   return (
-    <section aria-labelledby={`${sample.id}-title`} className="group/box" data-sample={sample.id}>
-      <Heading id={sample.id}>{sample.title}</Heading>
-      <div className="mt-3">
+    <div data-sample={sample.id}>
+      <LessonSection id={sample.id} title={sample.title}>
         <SectionBody sectionId={sample.id} text={sample.text} onAsk={onAsk} />
-      </div>
-    </section>
+      </LessonSection>
+    </div>
   )
 }
 
@@ -259,54 +253,58 @@ function Replay() {
   }
   const writing = shown < full.length
   return (
-    <section aria-labelledby="replay-title" data-sample="replay">
-      <Heading id="replay">While a section is being written</Heading>
-      <p className="lesson-text mt-3 max-w-[38rem] font-display text-[0.98rem] leading-[1.62] text-[#24231f]">
-        A section reaches the page a few characters at a time. Until a figure’s block is complete its place is held, and none of its
-        specification is ever shown as text.
-      </p>
-      <div className="mt-3 flex items-center gap-3">
-        <button type="button" onClick={play} className="h-9 rounded-full border border-[#dcc9a3] bg-[#fffbf4] px-3.5 text-[0.82rem] font-medium text-grove hover:border-gold">
-          {writing ? 'Start again' : 'Write this section again'}
-        </button>
-        <p className="text-[0.82rem] text-ink-soft" aria-live="polite" data-testid="replay-progress">
-          {writing ? `Writing: ${shown} of ${full.length} characters` : 'Written.'}
-        </p>
-      </div>
-      <div className="mt-4 rounded-[12px] border border-dashed border-[#e0d3bb] p-4">
-        <SectionBody sectionId="replay" text={full.slice(0, shown)} writing={writing} />
-      </div>
-    </section>
+    <div data-sample="replay">
+      <LessonSection id="replay" title="While a section is being written">
+        <Said>
+          A section reaches the page a few characters at a time. Until a figure’s block is complete its place is held, and none of its
+          specification is ever shown as text.
+        </Said>
+        <LessonLine className="mt-3 flex items-center gap-3">
+          <button type="button" onClick={play} className="h-9 rounded-full border border-ws-rule bg-ws-panel px-3.5 text-[14px] font-medium text-grove hover:border-[#b9bfb6]">
+            {writing ? 'Start again' : 'Write this section again'}
+          </button>
+          <p className="text-[14px] text-ws-soft" aria-live="polite" data-testid="replay-progress">
+            {writing ? `Writing: ${shown} of ${full.length} characters` : 'Written.'}
+          </p>
+        </LessonLine>
+        <div className="mt-5 rounded-[12px] border border-dashed border-[#cfd4cb] p-4">
+          <SectionBody sectionId="replay" text={full.slice(0, shown)} writing={writing} />
+        </div>
+      </LessonSection>
+    </div>
   )
 }
 
 /** Specifications that must not be drawn: what the page shows instead, and what the checks reported. */
 function Refused() {
   return (
-    <section aria-labelledby="refused-title" data-sample="refused">
-      <Heading id="refused">When a figure can’t be drawn</Heading>
-      <p className="lesson-text mt-3 max-w-[38rem] font-display text-[0.98rem] leading-[1.62] text-[#24231f]">
-        A specification is checked before anything is drawn. One that fails is replaced by a quiet line, the text around it stays, and the reason
-        goes to the log, not to the student.
-      </p>
-      <div className="mt-4 space-y-5">
-        {BROKEN.map((b, i) => {
-          const figure = parseSection(`refused-${i}`, b.text).find((x) => x.type === 'figure')
-          const read = figure?.type === 'figure' ? readFigure(figure.raw, figure.open) : null
-          return (
-            <div key={b.name} className="rounded-[12px] border border-dashed border-[#e0d3bb] p-4" data-broken={i}>
-              <p className="text-[0.8rem] font-semibold text-[#1d1c19]">{b.name}</p>
-              <p className="mt-0.5 text-[0.78rem] text-ink-soft" data-testid="verdict">
-                {read?.ok ? 'The checks accepted it: it is drawn.' : `The checks said: ${read?.message ?? 'no figure block found'}`}
-              </p>
-              <div className="mt-3">
-                <SectionBody sectionId={`refused-${i}`} text={b.text} />
+    <div data-sample="refused">
+      <LessonSection id="refused" title="When a figure can’t be drawn">
+        <Said>
+          A specification is checked before anything is drawn. One that fails is replaced by a quiet line, the text around it stays, and the
+          reason goes to the log, not to the student.
+        </Said>
+        <div className="mt-5 space-y-5">
+          {BROKEN.map((b, i) => {
+            const figure = parseSection(`refused-${i}`, b.text).find((x) => x.type === 'figure')
+            const read = figure?.type === 'figure' ? readFigure(figure.raw, figure.open) : null
+            return (
+              <div key={b.name} className="rounded-[12px] border border-dashed border-[#cfd4cb] p-4" data-broken={i}>
+                <LessonLine>
+                  <p className="text-[14px] font-semibold text-ws-ink">{b.name}</p>
+                  <p className="mt-0.5 text-[13.5px] text-ws-soft" data-testid="verdict">
+                    {read?.ok ? 'The checks accepted it: it is drawn.' : `The checks said: ${read?.message ?? 'no figure block found'}`}
+                  </p>
+                </LessonLine>
+                <div className="mt-3">
+                  <SectionBody sectionId={`refused-${i}`} text={b.text} />
+                </div>
               </div>
-            </div>
-          )
-        })}
-      </div>
-    </section>
+            )
+          })}
+        </div>
+      </LessonSection>
+    </div>
   )
 }
 
@@ -329,31 +327,34 @@ function BrowserState() {
     return { kept: clampFigureState(spec, sent), words: describeFigure(spec, sent), json: sent !== undefined }
   }, [spec, text])
   return (
-    <section aria-labelledby="state-title" data-sample="state">
-      <Heading id="state">What a browser sends is checked too</Heading>
-      <p className="lesson-text mt-3 max-w-[38rem] font-display text-[0.98rem] leading-[1.62] text-[#24231f]">
-        When a student asks about a figure, the browser will send where its controls stand. That is untrusted: every value is brought back inside
-        what the figure’s own specification allows before anything is computed or said from it. Type any state for the first figure:
-      </p>
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.currentTarget.value)}
-        rows={2}
-        spellCheck={false}
-        aria-label="A state, as a browser might send it"
-        className="mt-3 w-full rounded-[10px] border border-[#e0d3bb] bg-white px-3 py-2 font-mono text-[0.8rem] text-[#24231f]"
-      />
-      {result && (
-        <div className="mt-2 space-y-1.5 text-[0.84rem] leading-relaxed text-[#24231f]">
-          {!result.json && <p className="text-ink-soft">That isn’t JSON, so the figure’s opening state is used.</p>}
-          <p>
-            <span className="font-semibold">Kept:</span> <code className="font-mono text-[0.8rem]" data-testid="kept">{JSON.stringify(result.kept)}</code>
-          </p>
-          <p data-testid="said">
-            <span className="font-semibold">Said to Ask Lyceo:</span> {result.words}
-          </p>
-        </div>
-      )}
-    </section>
+    <div data-sample="state">
+      <LessonSection id="state" title="What a browser sends is checked too">
+        <Said>
+          When a student asks about a figure, the browser will send where its controls stand. That is untrusted: every value is brought back
+          inside what the figure’s own specification allows before anything is computed or said from it. Type any state for the first figure:
+        </Said>
+        <LessonLine>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.currentTarget.value)}
+            rows={3}
+            spellCheck={false}
+            aria-label="A state, as a browser might send it"
+            className="mt-3 w-full rounded-[10px] border border-ws-rule bg-white px-3 py-2 font-mono text-[13.5px] text-ws-ink"
+          />
+          {result && (
+            <div className="mt-2 space-y-1.5 text-[14.5px] leading-relaxed text-ws-ink">
+              {!result.json && <p className="text-ws-soft">That isn’t JSON, so the figure’s opening state is used.</p>}
+              <p>
+                <span className="font-semibold">Kept:</span> <code className="font-mono text-[13.5px]" data-testid="kept">{JSON.stringify(result.kept)}</code>
+              </p>
+              <p data-testid="said">
+                <span className="font-semibold">Said to Ask Lyceo:</span> {result.words}
+              </p>
+            </div>
+          )}
+        </LessonLine>
+      </LessonSection>
+    </div>
   )
 }

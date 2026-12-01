@@ -24,6 +24,7 @@ export function TopBar({
   left,
   motion,
   scrolled,
+  tone = 'classic',
   ask,
 }: {
   /** Where the page begins (the sidebar's width). */
@@ -31,6 +32,8 @@ export function TopBar({
   motion: string
   /** The page has scrolled under the bar. */
   scrolled: boolean
+  /** The tone of the page under the bar: the band the bar takes on once the page scrolls is the page's own colour. */
+  tone?: 'classic' | 'workspace'
   /** Set while a learning workspace offers Ask Lyceo. */
   ask: { visible: boolean; toggle: () => void } | null
 }) {
@@ -53,11 +56,15 @@ export function TopBar({
       className={`pointer-events-none absolute right-0 top-0 z-20 flex h-16 items-center transition-[left] ${motion}`}
       style={{ left }}
     >
-      {/* Clear over the page; ivory once the page scrolls under it. */}
+      {/* Clear over the page; the page's own colour once the page scrolls under it. */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 transition-[background-color,box-shadow,backdrop-filter] duration-300 ${
-          scrolled ? 'bg-[#f8f1e6]/92 shadow-[0_10px_24px_-20px_rgba(60,40,15,0.55)] backdrop-blur-md' : ''
+        className={`absolute inset-0 transition-[background-color,box-shadow,backdrop-filter] duration-300 motion-reduce:transition-none ${
+          !scrolled
+            ? ''
+            : tone === 'workspace'
+              ? 'bg-ws-page/92 shadow-[0_10px_24px_-20px_rgba(35,45,35,0.45)] backdrop-blur-md'
+              : 'bg-[#f8f1e6]/92 shadow-[0_10px_24px_-20px_rgba(60,40,15,0.55)] backdrop-blur-md'
         }`}
       />
       <div className="pointer-events-auto relative ml-auto flex items-center gap-3.5 pr-7">

@@ -88,7 +88,7 @@ function Drawn({ sectionId, storeKey, spec, onAsk }: { sectionId: string; storeK
       onClose={close}
       expandRef={expandButton}
     >
-      <Suspense fallback={<div className="h-[260px] animate-pulse rounded-[10px] bg-[#f3e9d8]/70 motion-reduce:animate-none" role="status" aria-label="Drawing the figure" />}>
+      <Suspense fallback={<div className="h-[260px] animate-pulse rounded-[10px] bg-[#eef0ea] motion-reduce:animate-none" role="status" aria-label="Drawing the figure" />}>
         <View spec={spec} state={state} onChange={change} expanded={expanded} />
       </Suspense>
     </FigureFrame>
@@ -99,7 +99,7 @@ function Drawn({ sectionId, storeKey, spec, onAsk }: { sectionId: string; storeK
       {larger ? (
         <div
           style={{ height: larger.height }}
-          className="flex items-center justify-center rounded-[14px] border border-dashed border-[#e0d3bb] font-sans text-[0.84rem] text-[#6d6b62]"
+          className="flex items-center justify-center rounded-[14px] border border-dashed border-[#cfd4cb] font-sans text-[14px] text-ws-soft"
         >
           This figure is open in the larger view.
         </div>

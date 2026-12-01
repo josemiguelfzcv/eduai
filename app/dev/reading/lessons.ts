@@ -1,7 +1,7 @@
 import type { LessonMessage } from '../../lib/views'
 
-// Three lessons written by hand for the reading gallery, in the dialect Lyceo's lessons are written in today
-// (lib/written-lesson.ts): sections, boxes for definitions, results, examples and warnings, displayed equations,
+// Three lessons written by hand for the Learning Workspace's preview, in the dialect Lyceo's lessons are written in
+// today (lib/written-lesson.ts): sections, boxes for definitions, results, examples and warnings, displayed equations,
 // lists, tables, code, page citations and one figure each. Their last section also uses two boxes the page can draw
 // but today's prompts don't ask for (takeaways on their own, and a question to try), so every kind of box is seen.
 // No model wrote any of it, and none is from anyone's course material: the pages they cite don't exist.

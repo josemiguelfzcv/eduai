@@ -416,7 +416,7 @@ export default function GradientField({ spec, state, onChange, expanded }: Figur
             </dd>
           </dl>
 
-          <p className="mt-3 font-display text-[0.93rem] leading-snug" aria-live="polite" data-readout="meaning">
+          <p className="mt-3 font-sans text-[0.93rem] leading-snug" aria-live="polite" data-readout="meaning">
             {flat ? (
               <>
                 Here the gradient is <Rich text="$(0, 0)$" />: a critical point. The surface is flat at it, no direction is uphill, and there is no arrow to draw.
@@ -426,7 +426,7 @@ export default function GradientField({ spec, state, onChange, expanded }: Figur
             )}
           </p>
           {state.surface && !flat && (
-            <p className="mt-2 font-display text-[0.93rem] leading-snug" data-readout="where">
+            <p className="mt-2 font-sans text-[0.93rem] leading-snug" data-readout="where">
               The gradient is an arrow of the <Rich text="$(x, y)$" /> plane, drawn below the surface: it says which way to move in that plane, and has no height of its own. The thin line on the surface is what the surface does above it.
             </p>
           )}

@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GlobalSidebar, SidebarRail } from './Sidebar'
 import { TopBar } from './TopBar'
 import { useMedia, usePreference } from './store'
@@ -16,6 +16,12 @@ import { useMedia, usePreference } from './store'
 //
 // It stays mounted across pages, so the sidebar keeps its open courses and sections and the page column keeps its
 // own scroll. The sidebar folds to a rail and Ask Lyceo folds away, independently; both choices are remembered.
+//
+// Two tones. My Academy's pages sit on ivory, the classic look. A lesson is read in the Learning Workspace, on a
+// near-white page: the page that shows one says so while it is open (useWorkspaceTone), and the shell draws the page
+// column and the band under the top bar to match. The sidebar and the top bar's controls are the same in both.
+
+export type Tone = 'classic' | 'workspace'
 
 type Shell = {
   /** The page column's scroll container. Its top runs under the top bar (HEADER pixels). */
@@ -27,6 +33,8 @@ type Shell = {
   openAside: () => void
   closeAside: () => void
   asideVisible: boolean
+  /** The tone the page column is drawn in. Pages don't set it directly: see useWorkspaceTone. */
+  setTone: (tone: Tone) => void
 }
 
 const ShellContext = createContext<Shell | null>(null)
@@ -37,10 +45,24 @@ export const SIDEBAR_OPEN = 280
 export const HEADER = 64
 export const SIDEBAR_RAIL = 76
 
+/**
+ * While the page that calls it is open, the shell draws the page column as the Learning Workspace does. It is set
+ * before the page is painted, so a lesson never appears on ivory first, and it is put back when the page leaves.
+ */
+export function useWorkspaceTone() {
+  const setTone = useShell()?.setTone
+  useLayoutEffect(() => {
+    if (!setTone) return
+    setTone('workspace')
+    return () => setTone('classic')
+  }, [setTone])
+}
+
 export function AcademyShell({ children }: { children: React.ReactNode }) {
   const [sidebar, setSidebar] = usePreference('lyceo.nav.sidebar', 'open', ['open', 'rail'] as const)
   const [ask, setAsk] = usePreference('lyceo.learn.ask', 'open', ['open', 'closed'] as const)
   const [aside, setAside] = useState<React.ReactNode | null>(null)
+  const [tone, setTone] = useState<Tone>('classic')
   const [animate, setAnimate] = useState(false)
   // Wide desktops keep Ask Lyceo beside the page; narrower laptop screens open it over the page.
   const wide = useMedia('(min-width: 1280px)')
@@ -75,7 +97,7 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', escape)
   }, [overlay, wide])
   const shell = useMemo<Shell>(
-    () => ({ scrollRef, holdScene, setAside, openAside, closeAside, asideVisible }),
+    () => ({ scrollRef, holdScene, setAside, openAside, closeAside, asideVisible, setTone }),
     [holdScene, openAside, closeAside, asideVisible],
   )
   const open = sidebar === 'open'
@@ -85,11 +107,17 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ShellContext.Provider value={shell}>
-      <div className="relative flex h-dvh min-w-[1024px] flex-col overflow-hidden bg-[#f8f1e6] text-ink">
+      <div
+        data-tone={tone}
+        className={`relative flex h-dvh min-w-[1024px] flex-col overflow-hidden text-ink ${
+          tone === 'workspace' ? 'bg-ws-page' : 'bg-[#f8f1e6]'
+        }`}
+      >
         <TopBar
           left={open ? SIDEBAR_OPEN : SIDEBAR_RAIL}
           motion={motion}
           scrolled={scrolled}
+          tone={tone}
           ask={aside ? { visible: asideVisible, toggle: () => (asideVisible ? closeAside() : openAside()) } : null}
         />
 

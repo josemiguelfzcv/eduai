@@ -5,13 +5,14 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useRequiredUser } from '../AppShell'
 import { useCourseWorkspace } from '../shell/academy'
-import { HEADER, useShell } from '../shell/Shell'
+import { HEADER, useShell, useWorkspaceTone } from '../shell/Shell'
 import { startQuickCheck } from '../study/client'
 import { clockQuery } from '../../lib/clock'
 import { ApiError, getJSON } from '../../lib/supabase'
 import type { LectureView } from '../../lib/views'
 import { AskPanel, type AskContext } from './AskPanel'
 import type { AskAbout } from './LessonDocument'
+import { LESSON_PRIMARY, LessonSheet } from './LessonParts'
 import { LessonView } from './LessonView'
 
 /**
@@ -31,6 +32,8 @@ export function LectureWorkspace({
   const user = useRequiredUser()
   const router = useRouter()
   const shell = useShell()
+  // A lesson is read in the Learning Workspace: the page behind it is the workspace's, from the first frame.
+  useWorkspaceTone()
   const workspace = useCourseWorkspace()
   const [view, setView] = useState<LectureView | null>(null)
   const [problem, setProblem] = useState<{ status: number; message: string } | null>(null)
@@ -118,21 +121,21 @@ export function LectureWorkspace({
 
   if (!view)
     return (
-      <div className="mx-auto max-w-[52rem] px-5 pt-10 sm:px-9 lg:px-12">
-        {problem ? (
-          <div className="rounded-[20px] border border-[#ece3d3] bg-[#fffdf9] px-6 py-8">
-            <h1 className="font-display text-[1.8rem]">
-              {problem.status === 404 ? 'This lecture isn’t here' : 'Something went wrong'}
-            </h1>
-            <p className="mt-2 text-ink-soft">{problem.message}</p>
-            <Link href={`/courses/${courseId}`} className="btn btn-primary mt-5 no-underline">
-              Back to the course
-            </Link>
-          </div>
-        ) : (
-          <LectureSkeleton />
-        )}
-      </div>
+      <LessonSheet>
+        <div className="lw-measure pt-5">
+          {problem ? (
+            <div className="lw-notice">
+              <h1 className="lw-h2">{problem.status === 404 ? 'This lecture isn’t here' : 'Something went wrong'}</h1>
+              <p className="mt-2 text-ws-soft">{problem.message}</p>
+              <Link href={`/courses/${courseId}`} className={`${LESSON_PRIMARY} mt-5 no-underline`}>
+                Back to the course
+              </Link>
+            </div>
+          ) : (
+            <LectureSkeleton />
+          )}
+        </div>
+      </LessonSheet>
     )
 
   return (
@@ -151,14 +154,16 @@ export function LectureWorkspace({
   )
 }
 
+/** The lesson's own shape while it is fetched: a kicker, a title, the progress line, a heading and a paragraph. */
 function LectureSkeleton() {
-  const bar = 'block animate-pulse rounded-lg bg-[#ebe3d4] motion-reduce:animate-none'
+  const bar = 'block animate-pulse rounded-lg bg-[#e9ebe5] motion-reduce:animate-none'
   return (
     <div aria-busy="true" aria-label="Opening the lecture">
-      <span className={`${bar} h-4 w-32`} />
+      <span className={`${bar} h-3.5 w-28`} />
       <span className={`${bar} mt-3 h-9 w-2/3`} />
-      <span className={`${bar} mt-6 h-2 w-full`} />
-      <div className="mt-8 space-y-3 rounded-[20px] border border-[#ece3d3] bg-[#fffdf9] px-9 py-8">
+      <span className={`${bar} mt-6 h-1.5 w-full`} />
+      <span className={`${bar} mt-12 h-6 w-1/2`} />
+      <div className="mt-6 space-y-3.5">
         {[92, 100, 84, 96, 60].map((w, i) => (
           <span key={i} className={`${bar} h-4`} style={{ width: `${w}%` }} />
         ))}

@@ -1,129 +1,103 @@
 'use client'
 
-import { lazy, Suspense } from 'react'
+// Inter's italic face, for emphasis in a sans body. Only pages that draw a lesson load it.
+import '@fontsource-variable/inter/wght-italic.css'
+import './workspace.css'
+import { lazy, Suspense, useMemo } from 'react'
 import { renderDisplayMath, renderInline } from '../../lib/lesson-render'
 import { blockText, parseSection, splitDisplayMath, type Block, type BoxKind } from '../../lib/written-lesson'
 import { FigureBoundary } from '../figures/FigureBoundary'
 import { FigurePlaceholder, FigureUnavailable } from '../figures/Placeholder'
-import { BookIcon, ChatIcon, ClipboardIcon, QuoteIcon, SparkleIcon } from './icons'
+import { ChatIcon } from './icons'
 
-// Drawing a written lesson: prose in the reading serif, formulas set apart in quiet frames, and boxes for
-// definitions, results and worked examples, each example with its takeaways beside it. Every leaf block carries its
-// id (data-block) so the reading position can point at it.
+// Drawing a written lesson in the Learning Workspace (workspace.css): prose in the sans at a readable measure,
+// formulas set apart by space, and boxes for definitions, results and worked examples, each example with its
+// takeaways at its end. Every leaf block carries its id (data-block) so the reading position can point at it.
 
 /** Figures, and all they need, are downloaded by the first lesson that shows one: a lesson without figures never pays for them. */
 const Figure = lazy(() => import('../figures/Figure'))
 
-/** Asks Lyceo about a section, or about a passage of it when `quote` is given. */
 /** Asks Lyceo about a section or a passage; "intuitive" asks for a more intuitive explanation of the passage at once. */
 export type AskAbout = (context: { sectionId: string; quote?: string; intent?: 'intuitive' }) => void
-
-/** The lesson's reading text: the serif at a comfortable size and leading, in lines of a readable length. */
-const PROSE = 'lesson-text max-w-[38rem] font-display text-[0.98rem] leading-[1.62] text-[#24231f]'
 
 const OWN_LABEL = 'Lyceo example'
 const OWN_NOTE = 'An example Lyceo made to explain this idea. It isn’t from your lecture.'
 
-const BOX: Record<BoxKind, { label: string; icon: React.ComponentType<{ size?: number }> }> = {
-  definition: { label: 'Definition', icon: BookIcon },
-  theorem: { label: 'Result', icon: BookIcon },
-  example: { label: 'Example', icon: ClipboardIcon },
-  note: { label: 'Watch out', icon: QuoteIcon },
-  takeaways: { label: 'Key takeaways', icon: SparkleIcon },
-  practice: { label: 'Try it', icon: ClipboardIcon },
+const BOX_LABEL: Record<BoxKind, string> = {
+  definition: 'Definition',
+  theorem: 'Result',
+  example: 'Example',
+  note: 'Watch out',
+  takeaways: 'Key takeaways',
+  practice: 'Try it',
 }
 
 /** Hidden until hovered or focused where there's a mouse; always shown on touch screens. */
 const REVEAL =
-  'opacity-100 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/box:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100'
+  'opacity-100 transition-opacity motion-reduce:transition-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/box:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100'
 
-export function Blocks({
-  blocks,
-  sectionId,
-  onAsk,
-  compact = false,
-  writing = false,
-}: {
+/**
+ * "Ask about this", as its mark alone: beside a section's title and on a box, so a title gets the whole line. Its
+ * name is its label for a screen reader, and shows when it is pointed at or reached with the keyboard.
+ */
+export function AskMark({ about, onClick, reveal = true }: { about: string; onClick: () => void; reveal?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={`Ask about this: ${about}`} className={`lw-ask ${reveal ? REVEAL : ''}`}>
+      <ChatIcon size={16} />
+      <span aria-hidden="true">Ask about this</span>
+    </button>
+  )
+}
+
+type BlocksProps = {
   blocks: Block[]
   sectionId: string
   onAsk?: AskAbout
+  /**
+   * Beside the lesson rather than in it (an answer of Ask Lyceo, the takeaways at the end of an example): no reading
+   * anchors, a box is only its title and a rule, and there is no room to draw a figure.
+   */
   compact?: boolean
   /** The text is still arriving, so a block without its end may yet get one. */
   writing?: boolean
-}) {
+}
+
+export function Blocks({ blocks, sectionId, onAsk, compact = false, writing = false }: BlocksProps) {
   const leaf = (id: string) => (compact ? {} : { 'data-block': id, 'data-section': sectionId })
   return (
     <>
       {blocks.map((b) => {
         switch (b.type) {
           case 'paragraph':
-            return (
-              <p
-                key={b.id}
-                {...leaf(b.id)}
-                className={compact ? 'lesson-text' : PROSE}
-                dangerouslySetInnerHTML={{ __html: renderInline(b.text) }}
-              />
-            )
+            return <p key={b.id} {...leaf(b.id)} className="lesson-text lw-p" dangerouslySetInnerHTML={{ __html: renderInline(b.text) }} />
           case 'heading':
-            return (
-              <h3
-                key={b.id}
-                {...leaf(b.id)}
-                className={
-                  compact
-                    ? 'font-sans text-[0.95em] font-semibold'
-                    : 'pt-1 font-display text-[1.14rem] font-semibold text-[#24231f]'
-                }
-                dangerouslySetInnerHTML={{ __html: renderInline(b.text) }}
-              />
-            )
+            return <h3 key={b.id} {...leaf(b.id)} className="lw-h3" dangerouslySetInnerHTML={{ __html: renderInline(b.text) }} />
           case 'list': {
             const List = b.ordered ? 'ol' : 'ul'
             return (
-              <List
-                key={b.id}
-                {...leaf(b.id)}
-                {...(b.ordered && b.start !== 1 ? { start: b.start } : {})}
-                className={`${b.ordered ? 'list-decimal' : 'list-disc'} space-y-1 pl-5 marker:text-[#8a7a5a] ${
-                  compact ? 'lesson-text' : PROSE
-                }`}
-              >
+              <List key={b.id} {...leaf(b.id)} {...(b.ordered && b.start !== 1 ? { start: b.start } : {})} className="lesson-text lw-list">
                 {b.items.map((item, i) => (
-                  <li key={i} className="pl-1" dangerouslySetInnerHTML={{ __html: renderInline(item) }} />
+                  <li key={i} dangerouslySetInnerHTML={{ __html: renderInline(item) }} />
                 ))}
               </List>
             )
           }
           case 'table':
             return (
-              <div key={b.id} {...leaf(b.id)} className="max-w-full overflow-x-auto">
-                <table
-                  className={`w-full border-collapse font-sans ${compact ? 'text-[0.85em]' : 'text-[0.9rem]'} text-[#24231f]`}
-                >
+              <div key={b.id} {...leaf(b.id)} className="lw-table">
+                <table>
                   <thead>
-                    <tr className="border-b border-[#d9cbb0]">
+                    <tr>
                       {b.header.map((cell, i) => (
-                        <th
-                          key={i}
-                          scope="col"
-                          style={{ textAlign: b.align[i] ?? 'left' }}
-                          className="px-2.5 py-1.5 font-semibold"
-                          dangerouslySetInnerHTML={{ __html: renderInline(cell) }}
-                        />
+                        <th key={i} scope="col" style={{ textAlign: b.align[i] ?? 'left' }} dangerouslySetInnerHTML={{ __html: renderInline(cell) }} />
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {b.rows.map((row, r) => (
-                      <tr key={r} className="border-b border-[#ecdfca] last:border-0">
+                      <tr key={r}>
                         {row.map((cell, i) => (
-                          <td
-                            key={i}
-                            style={{ textAlign: b.align[i] ?? 'left' }}
-                            className="px-2.5 py-1.5 align-top"
-                            dangerouslySetInnerHTML={{ __html: renderInline(cell) }}
-                          />
+                          <td key={i} style={{ textAlign: b.align[i] ?? 'left' }} dangerouslySetInnerHTML={{ __html: renderInline(cell) }} />
                         ))}
                       </tr>
                     ))}
@@ -133,27 +107,15 @@ export function Blocks({
             )
           case 'code':
             return (
-              <pre
-                key={b.id}
-                {...leaf(b.id)}
-                className="max-w-full overflow-x-auto rounded-[10px] border border-[#ecdfca] bg-[#f8efe1] px-3.5 py-2 font-mono text-[0.82rem] leading-relaxed text-[#2e2c26]"
-              >
+              <pre key={b.id} {...leaf(b.id)} className="lw-code">
                 <code>{b.text}</code>
               </pre>
             )
           case 'math':
             return (
-              <div
-                key={b.id}
-                {...leaf(b.id)}
-                className={`flex flex-wrap justify-center gap-3 ${compact ? 'py-0.5' : 'py-1'}`}
-              >
+              <div key={b.id} {...leaf(b.id)} className="lw-math">
                 {splitDisplayMath(b.tex).map((tex, i) => (
-                  <div
-                    key={i}
-                    className="lesson-math max-w-full overflow-x-auto rounded-[10px] border border-[#ecdfca] bg-[#f8efe1] px-3.5 py-1.5"
-                    dangerouslySetInnerHTML={{ __html: renderDisplayMath(tex) }}
-                  />
+                  <div key={i} className="lesson-math" dangerouslySetInnerHTML={{ __html: renderDisplayMath(tex) }} />
                 ))}
               </div>
             )
@@ -163,7 +125,7 @@ export function Blocks({
             // couldn't be. In an answer or a side note there is no room to draw one.
             if (compact) return b.open && writing ? null : <FigureUnavailable key={b.id} />
             return (
-              <div key={b.id} {...leaf(b.id)}>
+              <div key={b.id} {...leaf(b.id)} className="lw-figure">
                 {b.open && writing ? (
                   <FigurePlaceholder />
                 ) : (
@@ -178,8 +140,8 @@ export function Blocks({
             )
           case 'box':
             return compact ? (
-              <div key={b.id} className="space-y-2 border-l-2 border-gold/60 pl-3">
-                {b.title && <p className="font-sans text-[0.92em] font-semibold">{b.title}</p>}
+              <div key={b.id} className="lw-note">
+                {b.title && <p className="lw-note-title" dangerouslySetInnerHTML={{ __html: renderInline(b.title) }} />}
                 <Blocks blocks={b.blocks} sectionId={sectionId} compact writing={writing} />
               </div>
             ) : (
@@ -202,70 +164,36 @@ function LessonBox({
   onAsk?: AskAbout
   writing: boolean
 }) {
-  const look = BOX[box.kind]
-  const Icon = look.icon
   // An example of Lyceo's own carries a quiet label, so the student can tell it from the lecture's examples.
-  const title = box.title ?? (box.own ? OWN_LABEL : look.label)
-  const ownLabel = box.own && box.title ? OWN_LABEL : null
-  const example = box.kind === 'example' || box.kind === 'practice'
+  const kind = box.own ? OWN_LABEL : BOX_LABEL[box.kind]
+  const title = box.title ?? kind
+  // A title that only repeats the kind ("Key takeaways" titled "Key takeaways") is said once.
+  const named = !!box.title && box.title.trim().toLowerCase() !== kind.toLowerCase()
   return (
     <section
-      // What kind of box it is and whether it was given a title of its own, for styles that tell the kinds apart.
+      // What kind of box it is and whether it was given a title of its own: the styles tell the kinds apart by these.
       data-box={box.kind}
-      data-box-titled={box.title ? '' : undefined}
-      className={`group/box overflow-hidden rounded-[14px] border ${
-        box.kind === 'note' ? 'border-gold/45' : 'border-[#e9dfcd]'
-      }`}
-      aria-label={ownLabel ? `${ownLabel}: ${title}` : title}
+      data-box-titled={named ? '' : undefined}
+      className="lw-box group/box"
+      aria-label={box.own && box.title ? `${OWN_LABEL}: ${title}` : title}
     >
-      <header
-        data-block={box.id}
-        data-section={sectionId}
-        className={`flex items-center gap-2.5 px-4 py-2.5 ${box.kind === 'note' ? 'bg-gold/[0.12]' : 'bg-parchment'}`}
-      >
-        <span className="text-[#3b3426]">
-          <Icon size={18} />
-        </span>
-        <h3 className="flex-1 font-sans text-[0.78rem] font-semibold uppercase leading-snug tracking-[0.1em] text-[#3b3426]">
-          <span dangerouslySetInnerHTML={{ __html: renderInline(title) }} />
-          {ownLabel && (
-            <span title={OWN_NOTE} className="ml-2.5 whitespace-nowrap text-[0.75rem] font-normal normal-case tracking-normal text-[#6d6b62]">
-              {ownLabel}
-            </span>
-          )}
+      <header data-block={box.id} data-section={sectionId} className="lw-box-head">
+        <h3 className="lw-box-title">
+          <span className="lw-box-kind" title={box.own ? OWN_NOTE : undefined}>
+            {kind}
+          </span>
+          {named && <span className="lw-box-name" dangerouslySetInnerHTML={{ __html: renderInline(title) }} />}
         </h3>
-        {onAsk && (
-          <button
-            type="button"
-            onClick={() => onAsk({ sectionId, quote: blockText({ ...box, title }).slice(0, 1200) })}
-            aria-label={`Ask about this: ${title}`}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 font-sans text-[0.78rem] font-medium text-grove hover:bg-grove/[0.07] sm:px-2.5 sm:py-0.5 ${REVEAL}`}
-          >
-            <ChatIcon size={16} />
-            <span className="hidden sm:inline">Ask about this</span>
-          </button>
-        )}
+        {onAsk && <AskMark about={title} onClick={() => onAsk({ sectionId, quote: blockText({ ...box, title }).slice(0, 1200) })} />}
       </header>
-      <div
-        className={`grid gap-4 px-5 py-4 ${example ? 'bg-[#fffaf3]' : 'bg-[#fcf5ea]'} ${
-          box.aside ? 'md:grid-cols-[minmax(0,1fr)_minmax(11rem,13.5rem)]' : ''
-        }`}
-      >
-        <div className="min-w-0 space-y-3">
+      <div className="lw-box-body">
+        <div className="lw-flow-box">
           <Blocks blocks={box.blocks} sectionId={sectionId} onAsk={onAsk} writing={writing} />
         </div>
         {box.aside?.type === 'box' && (
-          <aside
-            className="self-start rounded-[10px] border border-[#eadcc3] bg-[#f6ecdb] px-3.5 py-3"
-            aria-label={box.aside.title ?? 'Key takeaways'}
-          >
-            <p className="flex items-center gap-1.5 font-sans text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-[#3b3426]">
-              <span className="text-gold">
-                <SparkleIcon size={15} />
-              </span>
-              {box.aside.title ?? 'Key takeaways'}
-            </p>
-            <div className="mt-2 space-y-1.5 font-sans text-[0.78rem] leading-snug text-[#2e2c26] [&_li]:pl-0">
+          <aside className="lw-box-aside" aria-label={box.aside.title ?? 'Key takeaways'}>
+            <p>{box.aside.title ?? 'Key takeaways'}</p>
+            <div className="lw-flow-box">
               <Blocks blocks={box.aside.blocks} sectionId={sectionId} compact />
             </div>
           </aside>
@@ -287,9 +215,11 @@ export function SectionBody({
   onAsk?: AskAbout
   writing?: boolean
 }) {
+  const blocks = useMemo(() => parseSection(sectionId, text), [sectionId, text])
   return (
-    <div className="space-y-4">
-      <Blocks blocks={parseSection(sectionId, text)} sectionId={sectionId} onAsk={onAsk} writing={writing} />
+    // "lw" again here: a section carries the workspace's type and colours wherever it is drawn, not only on a lesson's sheet.
+    <div className="lw lw-flow">
+      <Blocks blocks={blocks} sectionId={sectionId} onAsk={onAsk} writing={writing} />
     </div>
   )
 }
@@ -297,7 +227,7 @@ export function SectionBody({
 /** Markdown-ish text for Ask Lyceo's answers: paragraphs, lists and formulas, without reading anchors. */
 export function RichText({ text }: { text: string }) {
   return (
-    <div className="space-y-2">
+    <div className="lw lw-answer">
       <Blocks blocks={parseSection('chat', text)} sectionId="chat" compact />
     </div>
   )

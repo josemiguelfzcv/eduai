@@ -1,16 +1,20 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { clockBody } from '../../lib/clock'
 import type { LessonMessage } from '../../lib/views'
 import { deleteJSON } from '../../lib/supabase'
-import { ChatIcon, CloseIcon, MoreIcon, PersonIcon, PlusIcon, SendIcon } from './icons'
+import { ChatIcon, CloseIcon, MoreIcon, PlusIcon, SendIcon } from './icons'
 import { LaurelMark } from './LaurelMark'
 import { RichText } from './LessonDocument'
 import { postEvents } from './stream'
 
 // Ask Lyceo: a conversation beside the lesson. Asking never moves the lesson; the conversation scrolls on its own and
 // is kept per lecture. A question can carry a passage of the lesson (selected, or a box's "Ask about this").
+//
+// It is a tool beside the lesson, not a second page: a narrow panel (the shell sets its width, and lets its edge be
+// dragged), one line of header, the student's questions as bubbles on the right and Lyceo's answers as plain text
+// in the Learning Workspace's type (workspace.css), so an answer has the panel's whole width to read in.
 
 /**
  * What a question is about: a section of the lesson, or a passage quoted from it. With intent "intuitive" the panel
@@ -44,11 +48,45 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const busy = answer !== null
 
-  // Keep the newest message in view.
+  // The conversation scrolls on its own. A new message brings it to its end; from then on it stays at its end while
+  // an answer arrives, the box for the question grows or the panel changes width, unless the student has scrolled
+  // up to read something: then it is left where they put it.
+  const atEnd = useRef(true)
   useEffect(() => {
     const list = listRef.current
-    if (list) list.scrollTop = list.scrollHeight
-  }, [messages, answer])
+    if (!list) return
+    list.scrollTop = list.scrollHeight
+    atEnd.current = true
+  }, [messages])
+  useEffect(() => {
+    const list = listRef.current
+    if (list && atEnd.current) list.scrollTop = list.scrollHeight
+  }, [answer])
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const onScroll = () => {
+      atEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 8
+    }
+    list.addEventListener('scroll', onScroll, { passive: true })
+    const observer = new ResizeObserver(() => {
+      if (atEnd.current) list.scrollTop = list.scrollHeight
+    })
+    observer.observe(list)
+    return () => {
+      list.removeEventListener('scroll', onScroll)
+      observer.disconnect()
+    }
+  }, [])
+
+  // The box for the question is as tall as what is typed in it, up to a few lines, and goes back to one line when
+  // the question is sent.
+  useLayoutEffect(() => {
+    const input = inputRef.current
+    if (!input) return
+    input.style.height = 'auto'
+    input.style.height = draft ? `${Math.min(input.scrollHeight, 140)}px` : ''
+  }, [draft])
 
   // A passage to ask about: put the cursor in the box.
   useEffect(() => {
@@ -109,70 +147,54 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
   }
 
   return (
-    <section aria-labelledby="ask-title" className="flex h-full flex-col">
-      <header className="border-b border-[#eadfcd] px-5 pb-4 pt-[18px]">
-        <div className="flex items-center gap-3">
-          <span className="text-[#1d1c19]">
-            <ChatIcon size={26} />
-          </span>
-          <h2
-            id="ask-title"
-            className="min-w-0 flex-1 font-display text-[1.72rem] font-bold leading-tight tracking-[-0.015em] text-[#1d1c19]"
+    <section aria-labelledby="ask-title" className="lw flex h-full flex-col">
+      <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-ws-rule pl-4 pr-2">
+        <span className="text-grove">
+          <ChatIcon size={18} />
+        </span>
+        <h2 id="ask-title" className="min-w-0 flex-1 truncate font-sans text-[15.5px] font-semibold leading-none tracking-[-0.005em] text-ws-ink">
+          Ask Lyceo
+        </h2>
+        <div className="relative flex items-center">
+          <button
+            type="button"
+            onClick={() => setMenu((v) => !v)}
+            aria-label="Conversation options"
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            className="grid size-8 place-items-center rounded-lg text-ws-soft hover:bg-ink/[0.05] hover:text-ws-ink"
           >
-            Ask Lyceo
-          </h2>
-          <div className="relative flex items-center">
-            <button
-              type="button"
-              onClick={() => setMenu((v) => !v)}
-              aria-label="Conversation options"
-              aria-haspopup="menu"
-              aria-expanded={menu}
-              className="grid size-9 place-items-center rounded-lg text-[#3e3d36] hover:bg-ink/[0.05] hover:text-ink"
-            >
-              <MoreIcon size={20} />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Ask Lyceo"
-              className="grid size-9 place-items-center rounded-lg text-[#3e3d36] hover:bg-ink/[0.05] hover:text-ink"
-            >
-              <CloseIcon size={19} />
-            </button>
-            {menu && (
-              <div
-                role="menu"
-                className="absolute right-0 top-10 z-10 w-56 rounded-xl border border-line bg-panel py-1.5 shadow-xl"
+            <MoreIcon size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Ask Lyceo"
+            className="grid size-8 place-items-center rounded-lg text-ws-soft hover:bg-ink/[0.05] hover:text-ws-ink"
+          >
+            <CloseIcon size={17} />
+          </button>
+          {menu && (
+            <div role="menu" className="absolute right-0 top-9 z-10 w-56 rounded-xl border border-ws-rule bg-ws-panel py-1.5 shadow-xl">
+              <button
+                role="menuitem"
+                type="button"
+                onClick={clear}
+                disabled={!messages.length || busy}
+                className="block w-full px-4 py-2 text-left text-[14.5px] hover:bg-ink/[0.04] disabled:opacity-50"
               >
-                <button
-                  role="menuitem"
-                  type="button"
-                  onClick={clear}
-                  disabled={!messages.length || busy}
-                  className="block w-full px-4 py-2 text-left text-[0.9rem] hover:bg-ivory disabled:opacity-50"
-                >
-                  Clear this conversation
-                </button>
-              </div>
-            )}
-          </div>
+                Clear this conversation
+              </button>
+            </div>
+          )}
         </div>
-        <p className="mt-1 pl-[38px] text-[0.84rem] leading-snug text-[#55544d]">
-          A course assistant for quick questions, clarifications, and deeper dives.
-        </p>
       </header>
 
-      <div
-        ref={listRef}
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5"
-        aria-live="polite"
-      >
+      <div ref={listRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4" aria-live="polite">
         {messages.length === 0 && answer === null && (
-          <div className="rounded-2xl border border-dashed border-[#e2d7c3] px-4 py-5 text-[0.88rem] leading-relaxed text-ink-soft">
-            Ask anything about this lecture. To ask about a passage, select it in the lesson, or use “Ask about this” on
-            a box.
-          </div>
+          <p className="rounded-[12px] border border-dashed border-[#cfd4cb] px-3.5 py-3 text-[14px] leading-relaxed text-ws-soft">
+            Ask anything about this lecture. To ask about a passage, select it in the lesson or use “Ask about this”.
+          </p>
         )}
         {messages.map((m) =>
           m.role === 'student' ? (
@@ -183,15 +205,15 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
         )}
         {answer !== null && <LyceoMessage text={answer} at={null} pending={!answer} />}
         {error && (
-          <p role="alert" className="text-[0.92rem] text-terracotta">
+          <p role="alert" className="text-[14.5px] text-terracotta">
             {error}
           </p>
         )}
       </div>
 
-      <div className="px-4 pb-4 pt-2">
+      <div className="shrink-0 px-3 pb-3 pt-2">
         {context && (
-          <div className="mb-2 flex items-start gap-2 rounded-xl bg-sage/70 px-3 py-2 text-[0.8rem] text-grove">
+          <div className="mb-2 flex items-start gap-2 rounded-xl bg-[#eef0ea] px-3 py-2 text-[13px] leading-snug text-grove">
             <span className="line-clamp-2 min-w-0 flex-1">
               <About context={context} titles={titles} />
             </span>
@@ -206,7 +228,7 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
           </div>
         )}
         <form
-          className="flex items-end gap-1.5 rounded-[16px] border border-[#e6dac6] bg-[#fffaf3] p-1.5 shadow-[0_2px_10px_-6px_rgba(90,60,20,0.25)] focus-within:border-grove/40"
+          className="flex items-end gap-1 rounded-[14px] border border-ws-rule bg-white p-1 shadow-[0_2px_10px_-6px_rgba(40,50,40,0.25)] focus-within:border-grove/40"
           onSubmit={(e) => {
             e.preventDefault()
             send()
@@ -221,36 +243,32 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
             }}
             title="Ask about the section you're reading"
             aria-label="Ask about the section you're reading"
-            className="grid size-10 shrink-0 place-items-center rounded-xl text-[#1d1c19] hover:bg-ink/[0.05] disabled:opacity-40"
+            className="grid size-9 shrink-0 place-items-center rounded-[10px] text-ws-ink hover:bg-ink/[0.05] disabled:opacity-40"
           >
-            <PlusIcon size={21} />
+            <PlusIcon size={19} />
           </button>
           <textarea
             ref={inputRef}
             rows={1}
             value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value)
-              e.target.style.height = 'auto'
-              e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`
-            }}
+            onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
                 send()
               }
             }}
-            placeholder="Ask a follow-up question..."
+            placeholder="Ask a question…"
             aria-label="Your question"
-            className="max-h-[140px] min-h-10 flex-1 resize-none bg-transparent px-1 py-2.5 text-[0.88rem] outline-none placeholder:text-[#6d6b62]"
+            className="max-h-[140px] min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[14.5px] leading-[1.4] text-ws-ink outline-none placeholder:text-ws-soft"
           />
           <button
             type="submit"
             disabled={!draft.trim() || busy}
             aria-label="Send"
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-grove text-ivory transition-colors hover:bg-grove-soft disabled:cursor-default disabled:bg-grove/80"
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-grove text-ivory transition-colors hover:bg-grove-soft disabled:cursor-default disabled:bg-grove/80"
           >
-            <SendIcon size={18} />
+            <SendIcon size={17} />
           </button>
         </form>
       </div>
@@ -284,48 +302,41 @@ function About({ context, titles }: { context: AskContext; titles: Record<string
   )
 }
 
+/** The student's question: a bubble on the right, with the passage it was about, if any, quoted at its top. */
 function StudentMessage({ m, titles }: { m: LessonMessage; titles: Record<string, string> }) {
   return (
-    <div>
-      <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-[#ebe6d5] text-[#3e3d36]">
-          <PersonIcon size={19} />
-        </span>
-        <div className="min-w-0 flex-1 rounded-[14px] bg-sage px-4 py-2.5 text-[0.86rem] leading-[1.45] text-[#1d1c19]">
-          {m.context && (m.context.quote || m.context.sectionId) && (
-            <p className="mb-1.5 line-clamp-3 border-l-2 border-grove/30 pl-2.5 text-[0.8rem] text-[#4b4a42]">
-              <About context={m.context} titles={titles} />
-            </p>
-          )}
-          <p className="whitespace-pre-wrap">{m.content}</p>
-        </div>
+    <div className="flex flex-col items-end">
+      <div className="max-w-[90%] rounded-[14px] bg-[#eef0ea] px-3.5 py-2.5 text-[14.5px] leading-[1.5] text-ws-ink">
+        <span className="sr-only">You asked: </span>
+        {m.context && (m.context.quote || m.context.sectionId) && (
+          <p className="mb-1.5 line-clamp-3 border-l-2 border-grove/30 pl-2.5 text-[13px] leading-snug text-ws-soft">
+            <About context={m.context} titles={titles} />
+          </p>
+        )}
+        <p className="whitespace-pre-wrap">{m.content}</p>
       </div>
-      <p className="mt-1 text-right text-[0.7rem] text-[#6d6b62]">{time(m.createdAt)}</p>
+      <p className="mt-1 text-[11.5px] text-ws-soft">{time(m.createdAt)}</p>
     </div>
   )
 }
 
+/** Lyceo's answer: its name, then simply the text, as wide as the panel. No card around it. */
 function LyceoMessage({ text, at, pending = false }: { text: string; at: string | null; pending?: boolean }) {
   return (
     <div>
-      <div className="flex items-start gap-2.5">
-        <span className="mt-2 grid w-9 shrink-0 place-items-center text-grove">
-          <LaurelMark size={30} />
-        </span>
-        <div className="min-w-0 flex-1 rounded-[14px] border border-[#eee4d4] bg-[#fffbf6] px-4 py-3 shadow-[0_1px_3px_rgba(80,60,30,0.06)]">
-          <p className="text-[0.84rem] font-semibold text-[#1d1c19]">Lyceo</p>
-          <div className="mt-1 font-display text-[0.89rem] leading-[1.42] text-[#24231f]">
-            {pending ? (
-              <p className="flex items-center gap-2 font-sans text-[0.84rem] text-ink-soft">
-                <span className="spinner" aria-hidden="true" /> Thinking
-              </p>
-            ) : (
-              <RichText text={text} />
-            )}
-          </div>
-        </div>
+      <p className="flex items-center gap-1.5 text-[13.5px] font-semibold leading-none text-ws-ink">
+        <LaurelMark size={20} className="text-grove" /> Lyceo
+      </p>
+      <div className="mt-2">
+        {pending ? (
+          <p className="flex items-center gap-2 text-[14px] text-ws-soft">
+            <span className="spinner" aria-hidden="true" /> Thinking
+          </p>
+        ) : (
+          <RichText text={text} />
+        )}
       </div>
-      {at && <p className="mt-1 text-right text-[0.7rem] text-[#6d6b62]">{time(at)}</p>}
+      {at && <p className="mt-1 text-right text-[11.5px] text-ws-soft">{time(at)}</p>}
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { LaurelMark } from '../../components/learn/LaurelMark'
 import { SectionBody, type AskAbout } from '../../components/learn/LessonDocument'
 import { LessonLine, LessonSection, LessonSections, LessonSheet } from '../../components/learn/LessonParts'
 import { AcademyProvider } from '../../components/shell/academy'
-import { AcademyShell, SIDEBAR_OPEN, SIDEBAR_RAIL, useShell, useWorkspaceTone } from '../../components/shell/Shell'
+import { AcademyShell, ASK, SIDEBAR_OPEN, SIDEBAR_RAIL, useShell, useWorkspaceTone } from '../../components/shell/Shell'
 import { useFeatures } from '../../components/study/client'
 import { clampFigureState, describeFigure, readFigure } from '../../lib/figures/registry'
 import { supabase } from '../../lib/supabase'
@@ -108,8 +108,8 @@ function Standalone() {
           />
         </main>
         {ask && (
-          <div className="w-[380px] shrink-0 pb-3 pr-3 2xl:w-[440px]">
-            <div className="h-full overflow-hidden rounded-[20px] border border-[#ebdfcc] bg-[#fbf4eb]">
+          <div style={{ width: ASK.width }} className="shrink-0 pb-3 pr-3">
+            <div className="h-full overflow-hidden rounded-[20px] border border-ws-rule bg-ws-panel">
               <AskStandIn asked={asked} onClose={() => setAsk(false)} />
             </div>
           </div>
@@ -135,18 +135,18 @@ function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; c
 /** Where Ask Lyceo sits. Here it only shows what a figure hands over when "Ask about this" is pressed. */
 function AskStandIn({ asked, onClose }: { asked: Asked; onClose: () => void }) {
   return (
-    <div className="flex h-full flex-col p-5">
+    <div className="flex h-full flex-col p-4">
       <div className="flex items-center justify-between">
-        <p className="font-display text-[1.05rem] font-semibold text-[#1d1c19]">Ask Lyceo’s place</p>
+        <p className="text-[15.5px] font-semibold text-ws-ink">Ask Lyceo’s place</p>
         <button type="button" onClick={onClose} className="rounded-full px-2.5 py-1 text-[0.8rem] text-grove hover:bg-grove/[0.07]">
           Close
         </button>
       </div>
-      <p className="mt-2 text-[0.84rem] leading-relaxed text-ink-soft">
+      <p className="mt-2 text-[14px] leading-relaxed text-ws-soft">
         No question is sent from this page. Press <span className="font-semibold">Ask about this</span> on a figure to see what it would hand to
         Ask Lyceo: the figure as it stands at that moment, in words computed from its numbers.
       </p>
-      <div className="mt-4 min-h-0 flex-1 overflow-y-auto rounded-[12px] border border-[#eadcc3] bg-[#fffaf3] p-3.5 text-[0.84rem] leading-relaxed text-[#24231f]">
+      <div className="mt-4 min-h-0 flex-1 overflow-y-auto rounded-[12px] border border-ws-rule bg-ws-page p-3.5 text-[14px] leading-relaxed text-ws-ink">
         {asked ? (
           <>
             <p className="text-[0.74rem] font-semibold text-ink-soft">Section {asked.sectionId}</p>

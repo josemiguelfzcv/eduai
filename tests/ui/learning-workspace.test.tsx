@@ -4,6 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { RichText, SectionBody } from '../../app/components/learn/LessonDocument'
 import { LESSONS } from '../../app/dev/reading/lessons'
 import { blockIds, parseSection } from '../../app/lib/written-lesson'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const readSource = (path: string) => readFileSync(join(import.meta.dirname, '../..', path), 'utf8')
 
 // The Learning Workspace draws a lesson from a few classes (app/components/learn/workspace.css): one per kind of
 // block, by which it is spaced and given its width. If the page stopped putting one of them on, that kind of block
@@ -151,24 +155,108 @@ describe("the parts of a lecture's page", () => {
 
 describe('Ask Lyceo beside a lesson', () => {
   let html = ''
+  let empty = ''
+  const asked = lesson('probability').asked
   before(async () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL ??= 'https://example.supabase.co'
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= 'stand-in'
     const { AskPanel } = await import('../../app/components/learn/AskPanel')
-    html = renderToStaticMarkup(
-      <AskPanel lectureId={0} initial={lesson('computing').asked} context={null} setContext={() => {}} titles={{ c3: 'Why the shape of the tree decides the cost' }} reading={null} onClose={() => {}} />,
-    )
+    const titles = Object.fromEntries(lesson('probability').sections.map((s) => [s.id, s.title]))
+    html = renderToStaticMarkup(<AskPanel lectureId={0} initial={asked} context={{ sectionId: 'p2' }} setContext={() => {}} titles={titles} reading={() => 'p2'} onClose={() => {}} />)
+    empty = renderToStaticMarkup(<AskPanel lectureId={0} initial={[]} context={null} setContext={() => {}} titles={titles} reading={null} onClose={() => {}} />)
   })
 
-  test('the panel, its title and its conversation', () => {
-    assert.equal(count(html, /<section[^>]*aria-labelledby="ask-title"/g), 1)
-    assert.equal(count(html, /<h2[^>]*id="ask-title"/g), 1)
-    assert.equal(count(html, /aria-live="polite"/g), 1)
+  test('the panel is drawn in the workspace, with one line of header and no description', () => {
+    assert.match(html, /^<section aria-labelledby="ask-title" class="lw flex h-full flex-col"><header class="flex h-\[52px\] /)
+    assert.equal(count(html, /<h2 id="ask-title"[^>]*>Ask Lyceo<\/h2>/g), 1)
+    const header = /<header[\s\S]*?<\/header>/.exec(html)![0]
+    assert.ok(!/<p\b/.test(header), 'no paragraph under the title')
+    assert.ok(!html.includes('A course assistant'))
+    assert.ok(header.includes('aria-label="Conversation options"') && header.includes('aria-label="Close Ask Lyceo"'))
+    assert.ok(!/font-display|#fbf4eb|#fffbf6|bg-sage|bg-parchment/.test(html), 'none of the classic panel is left')
   })
 
-  test("a student's question and Lyceo's answer", () => {
-    const answers = lesson('computing').asked.filter((m) => m.role === 'lyceo').length
-    assert.equal(count(html, /<div class="lw lw-answer">/g), answers, "the text of each of Lyceo's answers")
-    assert.ok(html.includes('<pre class="lw-code">') && html.includes('def insert(root, key):'), 'code in an answer')
+  test("a question is a bubble on the right, with the passage it was about; an answer is plain text, without a card", () => {
+    const questions = asked.filter((m) => m.role === 'student')
+    const answers = asked.filter((m) => m.role === 'lyceo')
+    assert.equal(count(html, /<div class="flex flex-col items-end"><div class="max-w-\[90%\] rounded-\[14px\] bg-\[#eef0ea\] /g), questions.length)
+    assert.equal(count(html, /<span class="sr-only">You asked: <\/span>/g), questions.length, 'a screen reader hears whose words they are')
+    assert.equal(count(html, /<div class="lw lw-answer">/g), answers.length, "the text of each of Lyceo's answers")
+    assert.equal(count(html, /<svg[^>]*width="20"[^>]*><\/svg> Lyceo<\/p>|<\/svg> Lyceo<\/p>/g), answers.length, 'each answer starts with the laurel and the name, on one line')
+    // No surface around an answer: after the name comes the text itself.
+    assert.equal(count(html, /<\/svg> Lyceo<\/p><div class="mt-2"><div class="lw lw-answer">/g), answers.length)
+    assert.ok(!html.includes('shadow-[0_1px_3px') && !html.includes('#eee4d4'))
+    // The passage a question was about is quoted in its bubble, by its section's title or by its words.
+    const withContext = questions.filter((m) => m.context?.sectionId || m.context?.quote).length
+    assert.ok(withContext >= 1)
+    assert.equal(count(html, /<p class="mb-1\.5 line-clamp-3 border-l-2 /g), withContext)
+    assert.ok(html.includes('About the section </span><span class="italic">“'))
+  })
+
+  test('the conversation scrolls on its own, and what is being asked about sits over the box', () => {
+    assert.equal(count(html, /<div class="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain [^"]*" aria-live="polite">/g), 1)
+    assert.ok(html.includes('aria-label="Remove the passage"'), 'the passage about to be asked about, with a way to drop it')
+    assert.ok(html.includes('placeholder="Ask a question…"') && html.includes('aria-label="Your question"'))
+    assert.match(html, /<button type="submit" disabled="" aria-label="Send"/, 'nothing to send yet')
+    assert.match(html, /<button type="button" title="Ask about the section you&#x27;re reading"/)
+  })
+
+  test('with nothing asked yet it says how to ask, in one short note', () => {
+    assert.ok(empty.includes('Ask anything about this lecture.'))
+    assert.equal(count(empty, /lw-answer/g), 0)
+    assert.match(empty, /<button type="button" disabled="" title="Ask about the section you&#x27;re reading"/, 'no lesson to read, so no section to ask about')
+  })
+})
+
+describe("Ask Lyceo's width", () => {
+  let shell: typeof import('../../app/components/shell/Shell')
+  let store: typeof import('../../app/components/shell/store')
+  before(async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL ??= 'https://example.supabase.co'
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= 'stand-in'
+    shell = await import('../../app/components/shell/Shell')
+    store = await import('../../app/components/shell/store')
+  })
+
+  test('opens at about 310 px and can be dragged between 280 and 480', () => {
+    assert.deepEqual({ ...shell.ASK }, { width: 312, min: 280, max: 480, step: 16 })
+    assert.ok(shell.ASK.width >= 300 && shell.ASK.width <= 320)
+  })
+
+  test('a remembered width is a whole number inside the range, whatever was stored', () => {
+    const { within } = store
+    assert.equal(within(312, 280, 480), 312)
+    assert.equal(within(100, 280, 480), 280)
+    assert.equal(within(9000, 280, 480), 480)
+    assert.equal(within(333.6, 280, 480), 334)
+    assert.equal(within(Number('wide'), 280, 480), null)
+    assert.equal(within(Infinity, 280, 480), null)
+    // Drawn without a browser (no storage to read): the usual width.
+    let seen = 0
+    const Probe = () => {
+      seen = store.usePreferenceNumber('lyceo.learn.ask.width', 312, 280, 480)[0]
+      return null
+    }
+    renderToStaticMarkup(<Probe />)
+    assert.equal(seen, 312)
+  })
+
+  test('its edge is a separator a keyboard can move, and says how wide the panel is', () => {
+    const html = renderToStaticMarkup(<shell.AsideEdge width={340} onDrag={() => {}} onSet={() => {}} />)
+    assert.match(html, /^<div role="separator" aria-orientation="vertical" aria-label="Width of Ask Lyceo" aria-controls="ask-lyceo" aria-valuemin="280" aria-valuemax="480" aria-valuenow="340" aria-valuetext="340 pixels wide" tabindex="0"/)
+    assert.ok(html.includes('cursor-col-resize') && html.includes('touch-none'))
+    // It sits over the panel's left edge: half on the page, half on the panel.
+    assert.ok(html.includes('right:334px'))
+    assert.ok(html.includes('motion-reduce:transition-none'))
+  })
+
+  test('the page column changes width in one step: nothing eases the width of the panel', () => {
+    const source = readSource('app/components/shell/Shell.tsx')
+    const aside = source.slice(source.indexOf('id="ask-lyceo"'), source.indexOf('{aside}'))
+    assert.ok(!/transition-\[width|transition-all/.test(aside), 'no eased width')
+    assert.match(aside, /style=\{\{ width: asideVisible \? asideWidth : 0 \}\}/)
+    assert.match(aside, /transition-opacity duration-200 motion-reduce:transition-none/)
+    // Folded away it stays on the page (so the conversation, its scroll and a question being typed are kept), unreachable.
+    assert.match(aside, /aria-hidden=\{!asideVisible\}\s+inert=\{!asideVisible\}/)
   })
 })

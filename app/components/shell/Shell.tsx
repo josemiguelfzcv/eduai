@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GlobalSidebar, SidebarRail } from './Sidebar'
 import { TopBar } from './TopBar'
-import { useMedia, usePreference } from './store'
+import { useMedia, usePreference, usePreferenceNumber, within } from './store'
 
 // The application shell, the same on every page inside Lyceo (desktop web):
 //
@@ -16,6 +16,11 @@ import { useMedia, usePreference } from './store'
 //
 // It stays mounted across pages, so the sidebar keeps its open courses and sections and the page column keeps its
 // own scroll. The sidebar folds to a rail and Ask Lyceo folds away, independently; both choices are remembered.
+//
+// Ask Lyceo is a narrow panel beside the page (ASK): its left edge can be dragged, or moved with the arrow keys, and
+// the width is remembered. Opening and closing it changes the page column's width in one step, with no slide: a
+// lesson holds figures as wide as the column, and a width that eased for a third of a second would redraw each of
+// them thirty times and move the text under them every time. The panel itself fades in.
 //
 // Two tones. My Academy's pages sit on ivory, the classic look. A lesson is read in the Learning Workspace, on a
 // near-white page: the page that shows one says so while it is open (useWorkspaceTone), and the shell draws the page
@@ -44,6 +49,8 @@ export const SIDEBAR_OPEN = 280
 /** The top bar's height. Pages scroll under it, so a page's own top starts this far down. */
 export const HEADER = 64
 export const SIDEBAR_RAIL = 76
+/** Ask Lyceo's width in px: what it opens at, how far its edge can be dragged, and what one press of an arrow moves it. */
+export const ASK = { width: 312, min: 280, max: 480, step: 16 } as const
 
 /**
  * While the page that calls it is open, the shell draws the page column as the Learning Workspace does. It is set
@@ -61,6 +68,10 @@ export function useWorkspaceTone() {
 export function AcademyShell({ children }: { children: React.ReactNode }) {
   const [sidebar, setSidebar] = usePreference('lyceo.nav.sidebar', 'open', ['open', 'rail'] as const)
   const [ask, setAsk] = usePreference('lyceo.learn.ask', 'open', ['open', 'closed'] as const)
+  const [askWidth, setAskWidth] = usePreferenceNumber('lyceo.learn.ask.width', ASK.width, ASK.min, ASK.max)
+  // The width while the edge is being dragged; it is kept once the drag ends.
+  const [dragged, setDragged] = useState<number | null>(null)
+  const asideWidth = dragged ?? askWidth
   const [aside, setAside] = useState<React.ReactNode | null>(null)
   const [tone, setTone] = useState<Tone>('classic')
   const [animate, setAnimate] = useState(false)
@@ -154,21 +165,35 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
                 onClick={closeAside}
               />
             )}
+            {aside && asideVisible && (
+              <AsideEdge
+                width={asideWidth}
+                onDrag={setDragged}
+                onSet={(next) => {
+                  setDragged(null)
+                  setAskWidth(next)
+                }}
+              />
+            )}
             {aside && (
               <div
                 id="ask-lyceo"
-                className={`shrink-0 overflow-hidden transition-[width,opacity] ${motion} ${
-                  wide ? 'relative' : 'absolute inset-y-0 right-0 z-30'
-                } ${asideVisible ? 'w-[380px] opacity-100 2xl:w-[440px]' : 'pointer-events-none w-0 opacity-0'}`}
+                // The width changes in one step (see the top of this file); only the panel's own fade is eased.
+                style={{ width: asideVisible ? asideWidth : 0 }}
+                className={`shrink-0 overflow-hidden ${wide ? 'relative' : 'absolute inset-y-0 right-0 z-30'} ${
+                  asideVisible ? '' : 'pointer-events-none'
+                }`}
                 aria-hidden={!asideVisible}
                 inert={!asideVisible}
               >
-                <div className="h-full w-[380px] pb-3 pr-3 2xl:w-[440px]" style={{ paddingTop: HEADER }}>
+                <div className="h-full pb-3 pr-3" style={{ width: asideWidth, paddingTop: HEADER }}>
                   <div
-                    className={`h-full overflow-hidden rounded-[20px] border border-[#ebdfcc] bg-[#fbf4eb] ${
+                    className={`h-full overflow-hidden rounded-[20px] border border-ws-rule bg-ws-panel ${
+                      animate ? 'transition-opacity duration-200 motion-reduce:transition-none' : ''
+                    } ${asideVisible ? 'opacity-100' : 'opacity-0'} ${
                       wide
-                        ? 'shadow-[0_14px_34px_-28px_rgba(80,55,20,0.55)]'
-                        : 'shadow-[0_20px_60px_-20px_rgba(60,40,15,0.45)]'
+                        ? 'shadow-[0_14px_34px_-28px_rgba(40,50,40,0.5)]'
+                        : 'shadow-[0_20px_60px_-20px_rgba(30,40,30,0.45)]'
                     }`}
                   >
                     {aside}
@@ -180,5 +205,85 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     </ShellContext.Provider>
+  )
+}
+
+/**
+ * Ask Lyceo's left edge: a separator that can be dragged, or moved from the keyboard (the arrows by a step, Home and
+ * End to the narrowest and the widest), and put back to the usual width with a double click. It sits over the edge,
+ * half on the page and half on the panel, and shows only when it is pointed at, focused or held.
+ *
+ * While it is dragged the page follows at most once a frame, and the pointer stays with the edge even when it moves
+ * faster than the page can follow (the edge captures it), so the drag never selects text or drops halfway.
+ */
+export function AsideEdge({ width, onDrag, onSet }: { width: number; onDrag: (width: number) => void; onSet: (width: number) => void }) {
+  const drag = useRef<{ x: number; from: number; to: number } | null>(null)
+  const frame = useRef(0)
+  const [held, setHeld] = useState(false)
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  const fit = (value: number) => within(value, ASK.min, ASK.max) ?? ASK.width
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Width of Ask Lyceo"
+      aria-controls="ask-lyceo"
+      aria-valuemin={ASK.min}
+      aria-valuemax={ASK.max}
+      aria-valuenow={width}
+      aria-valuetext={`${width} pixels wide`}
+      tabIndex={0}
+      title="Drag to resize. Double-click for the usual width."
+      data-held={held ? '' : undefined}
+      style={{ right: width - 6, top: HEADER + 10, bottom: 22 }}
+      className="group/edge absolute z-40 w-3 cursor-col-resize touch-none outline-none"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        // No text selection, and no click on what lies under the edge.
+        e.preventDefault()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        drag.current = { x: e.clientX, from: width, to: width }
+        setHeld(true)
+        onDrag(width)
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current
+        if (!d) return
+        // Dragging left makes the panel wider.
+        d.to = fit(d.from + d.x - e.clientX)
+        cancelAnimationFrame(frame.current)
+        frame.current = requestAnimationFrame(() => drag.current && onDrag(drag.current.to))
+      }}
+      // The one way a drag ends: the pointer was released, or the browser took it away.
+      onLostPointerCapture={() => {
+        const d = drag.current
+        if (!d) return
+        drag.current = null
+        cancelAnimationFrame(frame.current)
+        setHeld(false)
+        onSet(d.to)
+      }}
+      onDoubleClick={() => onSet(ASK.width)}
+      onKeyDown={(e) => {
+        const to =
+          e.key === 'ArrowLeft'
+            ? width + ASK.step
+            : e.key === 'ArrowRight'
+              ? width - ASK.step
+              : e.key === 'Home'
+                ? ASK.min
+                : e.key === 'End'
+                  ? ASK.max
+                  : null
+        if (to === null) return
+        e.preventDefault()
+        onSet(fit(to))
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 rounded-full bg-grove opacity-0 transition-opacity duration-150 group-hover/edge:opacity-30 group-focus-visible/edge:opacity-60 group-data-[held]/edge:opacity-60 motion-reduce:transition-none"
+      />
+    </div>
   )
 }

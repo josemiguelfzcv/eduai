@@ -15,7 +15,7 @@ import {
   LessonSheet,
 } from '../../components/learn/LessonParts'
 import { AcademyProvider } from '../../components/shell/academy'
-import { AcademyShell, SIDEBAR_OPEN, SIDEBAR_RAIL, useShell, useWorkspaceTone } from '../../components/shell/Shell'
+import { AcademyShell, ASK, SIDEBAR_OPEN, SIDEBAR_RAIL, useShell, useWorkspaceTone } from '../../components/shell/Shell'
 import { useFeatures } from '../../components/study/client'
 import type { TechnicalDepth } from '../../lib/depth'
 import { supabase } from '../../lib/supabase'
@@ -160,8 +160,8 @@ function Standalone() {
           />
         </main>
         {ask && (
-          <div className="w-[380px] shrink-0 pb-3 pr-3 2xl:w-[440px]">
-            <div className="h-full overflow-hidden rounded-[20px] border border-[#ebdfcc] bg-[#fbf4eb] shadow-[0_14px_34px_-28px_rgba(80,55,20,0.55)]">
+          <div style={{ width: ASK.width }} className="shrink-0 pb-3 pr-3">
+            <div className="h-full overflow-hidden rounded-[20px] border border-ws-rule bg-ws-panel shadow-[0_14px_34px_-28px_rgba(40,50,40,0.5)]">
               <AskDemo lesson={lesson} context={context} setContext={setContext} onClose={() => setAsk(false)} />
             </div>
           </div>

@@ -105,7 +105,7 @@ export const SAMPLES: Sample[] = [NORMAL, BST, GRADIENT]
 
 /**
  * The same three figures given other specifications: what each field does, and the edges of each layout (a
- * one-sided probability with a unit on its axis, a full tree of fifteen keys, a saddle, a hill and waves).
+ * one-sided probability with a unit on its axis, a full tree of fifteen keys, a saddle, a hill, the same hill opened as a surface, and waves).
  */
 export const VARIANTS: Sample[] = [
   {
@@ -182,6 +182,26 @@ export const VARIANTS: Sample[] = [
   "point": { "x": 1.5, "y": -1 },
   "show": { "curves": true, "field": false },
   "controls": ["point", "field"]
+}
+:::`,
+  },
+  {
+    id: 'gradient-surface',
+    title: 'The same hill, opened as a surface',
+    text: String.raw`The view from above and the surface are one figure seen two ways. This one opens as a surface, with the level plane through the point. The plane cuts the hill along the level curve the point lies on, and below it, on the $(x, y)$ plane, is that same curve, which the gradient crosses at a right angle. The gradient stays on the plane: it is a direction to move in, not a slope drawn on the hill.
+
+:::figure
+{
+  "type": "gradient_field",
+  "v": 1,
+  "title": "A hill, seen as a surface",
+  "goal": "Connect the three pictures of one function: its surface, its level curves and its gradient.",
+  "look": "Turn the surface until you look straight down on it. What does it become?",
+  "function": { "kind": "hill", "height": 2, "width": 1.2 },
+  "view": { "x": [-3, 3], "y": [-3, 3] },
+  "point": { "x": 1.5, "y": -1 },
+  "show": { "curves": true, "surface": true, "plane": true },
+  "controls": ["point", "curves", "field"]
 }
 :::`,
   },

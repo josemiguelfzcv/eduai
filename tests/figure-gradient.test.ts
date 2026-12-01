@@ -16,7 +16,10 @@ import {
   sumTex,
   surfaceOf,
   surfaceStats,
+  TILT,
+  VIEW_START,
   type GradientSpec,
+  type GradientState,
   type SurfaceSpec,
 } from '../app/lib/figures/gradient'
 import { readFigure } from '../app/lib/figures/registry'
@@ -50,6 +53,8 @@ const SPEC: GradientSpec = {
   controls: ['point', 'curves', 'field'],
 }
 const { initial, clamp, describe: words, check, facts } = gradientField
+/** How the figure opens unless told otherwise: seen from above. The view's angles wait for the surface. */
+const FROM_ABOVE = { surface: false, plane: false, az: VIEW_START.az, el: VIEW_START.el }
 
 /** Points spread evenly over the view, the same every run. */
 function* points(count: number): Generator<[number, number]> {
@@ -288,9 +293,9 @@ describe('the figure’s specification and state', () => {
     assert.equal(pointDecimals(SPEC), 1)
     assert.equal(pointStep(SPEC), 0.1)
     assert.deepEqual(pointRange(SPEC, 'x'), [-3, 3])
-    assert.deepEqual(initial(SPEC), { x: 1.5, y: 1, curves: true, field: false })
-    assert.deepEqual(clamp(SPEC, { x: 99, y: -0.123456, curves: false, field: true }), { x: 3, y: -0.1, curves: false, field: true })
-    assert.deepEqual(clamp(SPEC, { x: 'left', y: NaN, curves: 0, field: 'yes' }), { x: 1.5, y: 1, curves: true, field: false })
+    assert.deepEqual(initial(SPEC), { x: 1.5, y: 1, curves: true, field: false, ...FROM_ABOVE })
+    assert.deepEqual(clamp(SPEC, { x: 99, y: -0.123456, curves: false, field: true }), { x: 3, y: -0.1, curves: false, field: true, ...FROM_ABOVE })
+    assert.deepEqual(clamp(SPEC, { x: 'left', y: NaN, curves: 0, field: 'yes' }), { x: 1.5, y: 1, curves: true, field: false, ...FROM_ABOVE })
     assert.ok(Object.is(clamp(SPEC, { x: -0.04, y: 0 }).x, 0), 'never a negative zero')
     for (const junk of [null, undefined, 'state', 3, [], [1, 2]]) assert.deepEqual(clamp(SPEC, junk), initial(SPEC))
     // A view that doesn't start on the grid: the point still only takes positions it can be written at.
@@ -301,7 +306,51 @@ describe('the figure’s specification and state', () => {
     assert.equal(pointStep({ ...SPEC, point: { x: 0.25, y: 1 } }), 0.01)
     // What the specification doesn't offer can't be changed from outside.
     const still = { ...SPEC, controls: [] as GradientSpec['controls'], show: { field: true } }
-    assert.deepEqual(clamp(still, { x: 0, y: 0, curves: false, field: false }), { x: 1.5, y: 1, curves: true, field: true })
+    assert.deepEqual(clamp(still, { x: 0, y: 0, curves: false, field: false }), { x: 1.5, y: 1, curves: true, field: true, ...FROM_ABOVE })
+  })
+
+  test('the same figure opens as a surface when asked, and the view the browser sends is brought inside what a view can be', () => {
+    assert.deepEqual(initial({ ...SPEC, show: { surface: true, plane: true } }), { x: 1.5, y: 1, curves: true, field: false, surface: true, plane: true, az: VIEW_START.az, el: VIEW_START.el })
+    // Switching views and turning the surface are always the student's: they change how the function is seen, not what is shown.
+    const still = { ...SPEC, controls: [] as GradientSpec['controls'] }
+    const turned = clamp(still, { x: 0, y: 0, surface: true, plane: true, az: 1.25, el: 0.9 })
+    assert.deepEqual(turned, { x: 1.5, y: 1, curves: true, field: false, surface: true, plane: true, az: 1.25, el: 0.9 })
+    // A turn is kept within half a turn either way, a tilt within its limits, both to three decimals.
+    assert.equal(clamp(SPEC, { az: 7 }).az, Number((7 - 2 * Math.PI).toFixed(3)))
+    assert.equal(clamp(SPEC, { az: -40.123456 }).az, Number(Math.atan2(Math.sin(-40.123456), Math.cos(-40.123456)).toFixed(3)))
+    assert.deepEqual([clamp(SPEC, { el: -3 }).el, clamp(SPEC, { el: 0 }).el, clamp(SPEC, { el: 9 }).el, clamp(SPEC, { el: 0.123456 + 0.2 }).el], [TILT[0], TILT[0], TILT[1], 0.323])
+    for (const junk of ['1', NaN, Infinity, null, {}, [1]]) {
+      const state = clamp(SPEC, { az: junk, el: junk, surface: junk, plane: junk })
+      assert.deepEqual([state.az, state.el, state.surface, state.plane], [VIEW_START.az, VIEW_START.el, false, false])
+    }
+    // What is inherited is not the state's own: only its own fields are read.
+    const inherited = Object.create({ surface: true, plane: true, az: 2, el: 1 })
+    assert.deepEqual(clamp(SPEC, inherited), initial(SPEC))
+    // The specification takes the two new switches and nothing else there.
+    const text = (show: unknown) => `:::figure\n${JSON.stringify({ ...SPEC, show })}\n:::`
+    const read = (show: unknown) => {
+      const block = parseSection('s1', text(show)).find((b) => b.type === 'figure')
+      assert.ok(block && block.type === 'figure')
+      return readFigure(block.raw, block.open)
+    }
+    assert.ok(read({ surface: true, plane: true }).ok)
+    assert.ok(read({ curves: false, surface: true }).ok)
+    assert.ok(!read({ surface: 'yes' }).ok)
+    assert.ok(!read({ surface: true, turn: 1 }).ok)
+  })
+
+  test('in words, the surface view says where the gradient lives and what the level plane cuts', () => {
+    const above = words(SPEC, initial(SPEC))
+    const surface: GradientState = { ...initial(SPEC), surface: true }
+    assert.ok(!/surface standing|level plane|no height of its own/.test(above))
+    assert.match(words(SPEC, surface), /It is drawn as a surface standing over the \(x, y\) plane, with that plane drawn below it\. The point is at \(1\.5, 1\), where f = 3\.25\./)
+    assert.match(words(SPEC, surface), /The arrow lies in the \(x, y\) plane: the gradient is a direction to move in that plane and has no height of its own\.$/)
+    assert.match(words(SPEC, { ...surface, plane: true }), /A level plane at height 3\.25 cuts the surface along the level curve through the point\.$/)
+    // The plane is the surface view's: from above it is not mentioned, and neither is the view's turn.
+    assert.equal(words(SPEC, { ...initial(SPEC), plane: true, az: 2 }), above)
+    assert.equal(words(SPEC, { ...surface, az: 2, el: 1 }), words(SPEC, surface))
+    // At a critical point there is no arrow to place.
+    assert.ok(!/The arrow lies/.test(words(SPEC, { ...surface, x: 0, y: 0 })))
   })
 
   test('its description gives the numbers the figure computes, and says when there is no direction to give', () => {
@@ -309,9 +358,9 @@ describe('the figure’s specification and state', () => {
       words(SPEC, initial(SPEC)),
       'The function f(x, y) = x² + y², shown for x from -3 to 3 and y from -3 to 3, with its level curves. The point is at (1.5, 1), where f = 3.25. The gradient there is (3, 2), of length 3.606: it points up and to the right, the direction in which f increases fastest, at right angles to the level curve through the point.',
     )
-    assert.match(words(SPEC, { x: 0, y: 0, curves: false, field: true }), /with its gradient drawn as a field of arrows\. The point is at \(0, 0\), where f = 0\. The gradient there is \(0, 0\): the surface is flat at that point, a critical point, and no direction is uphill\.$/)
-    assert.match(words(SPEC, { x: -2, y: 0, curves: true, field: true }), /with its level curves and its gradient drawn as a field of arrows\..*The gradient there is \(-4, 0\), of length 4: it points straight to the left/)
-    assert.match(words(SPEC, { x: 0, y: -1, curves: true, field: false }), /it points straight down/)
+    assert.match(words(SPEC, { ...FROM_ABOVE, x: 0, y: 0, curves: false, field: true }), /with its gradient drawn as a field of arrows\. The point is at \(0, 0\), where f = 0\. The gradient there is \(0, 0\): the surface is flat at that point, a critical point, and no direction is uphill\.$/)
+    assert.match(words(SPEC, { ...FROM_ABOVE, x: -2, y: 0, curves: true, field: true }), /with its level curves and its gradient drawn as a field of arrows\..*The gradient there is \(-4, 0\), of length 4: it points straight to the left/)
+    assert.match(words(SPEC, { ...FROM_ABOVE, x: 0, y: -1, curves: true, field: false }), /it points straight down/)
     const f = Object.fromEntries(facts(SPEC).map((x) => [x.name, x.value]))
     assert.deepEqual([f['x of the point'], f['y of the point'], f['f at the point'], f['x component of the gradient'], f['y component of the gradient']], [1.5, 1, 3.25, 3, 2])
     close(f['length of the gradient'], Math.sqrt(13), 1e-12)
@@ -328,7 +377,7 @@ describe('the figure’s specification and state', () => {
     assert.deepEqual(surface.gradient(1.5, 1), [3, 2])
     assert.ok(GRADIENT.text.includes(gradientAt(surface, 1.5, 1).length.toFixed(3)))
     assert.ok(GRADIENT.text.includes(gradientAt(surface, 3, 2).length.toFixed(3)))
-    assert.deepEqual(clamp(read.spec, { x: 3, y: 2, curves: true, field: false }), { x: 3, y: 2, curves: true, field: false })
+    assert.deepEqual(clamp(read.spec, { x: 3, y: 2, curves: true, field: false }), { x: 3, y: 2, curves: true, field: false, ...FROM_ABOVE })
     assert.equal(gradientAt(surface, 0, 0).length, 0)
     // The other specifications of the gallery are valid figures too.
     for (const sample of VARIANTS) {

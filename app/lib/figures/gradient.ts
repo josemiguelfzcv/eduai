@@ -6,7 +6,8 @@ import type { FigureDef } from './types'
 // The gradient of a function of two variables, as a figure: its level curves, a point the student moves, and the
 // gradient at that point. The function is one of a few families written out here, each with its gradient worked out
 // by hand; the curves, the arrow and every number shown come from those same two functions, so the picture can't
-// say one thing and the formula another. (A surface drawn in three dimensions will read the same two functions.)
+// say one thing and the formula another. The same function drawn as a surface in three dimensions (lib/figures/surface3d)
+// reads the same two functions: the two views share the point, the curves and the arrow, and only how they are seen differs.
 
 export type Surface = {
   /** f(x, y). */
@@ -149,13 +150,36 @@ export const gradientSchema = z.strictObject({
   view: z.strictObject({ x: pair, y: pair }),
   /** Where the point opens. */
   point: z.strictObject({ x: real(50), y: real(50) }),
-  /** What is drawn when the figure opens: the level curves (yes unless said otherwise) and the field of arrows (no unless said). */
-  show: z.optional(z.strictObject({ curves: z.optional(z.boolean()), field: z.optional(z.boolean()) })),
+  /**
+   * What is drawn when the figure opens: the level curves (yes unless said otherwise), the field of arrows (no unless
+   * said), the function as a surface in three dimensions instead of from above (no unless said), and on that surface
+   * the level plane through the point (no unless said).
+   */
+  show: z.optional(
+    z.strictObject({ curves: z.optional(z.boolean()), field: z.optional(z.boolean()), surface: z.optional(z.boolean()), plane: z.optional(z.boolean()) }),
+  ),
   /** What the student may do: move the point, and switch the level curves or the field of arrows on and off. */
   controls: z.array(z.enum(['point', 'curves', 'field'])).check(z.maxLength(3)),
 })
 export type GradientSpec = z.infer<typeof gradientSchema>
-export type GradientState = { x: number; y: number; curves: boolean; field: boolean }
+export type GradientState = {
+  x: number
+  y: number
+  curves: boolean
+  field: boolean
+  /** Drawn as a surface in three dimensions rather than from above. The student may always switch: it changes how the function is seen, never what is shown. */
+  surface: boolean
+  /** On the surface, the level plane through the point. */
+  plane: boolean
+  /** How the surface is seen: turned by `az` around the vertical, from `el` above the plane (radians). */
+  az: number
+  el: number
+}
+
+/** Where the surface's view opens: turned a little, seen from about thirty degrees above the plane. */
+export const VIEW_START = { az: -0.62, el: 0.52 } as const
+/** How far the view tilts: never level with the plane, never straight down on it. */
+export const TILT: readonly [number, number] = [0.18, 1.35]
 
 const can = (spec: GradientSpec, control: GradientSpec['controls'][number]) => spec.controls.includes(control)
 const span = (spec: GradientSpec) => ({ x: spec.view.x[1] - spec.view.x[0], y: spec.view.y[1] - spec.view.y[0] })
@@ -293,11 +317,11 @@ export function levelCurve(surface: Surface, view: GradientSpec['view'], level: 
 }
 
 function shown(spec: GradientSpec) {
-  return { curves: spec.show?.curves ?? true, field: spec.show?.field ?? false }
+  return { curves: spec.show?.curves ?? true, field: spec.show?.field ?? false, surface: spec.show?.surface ?? false, plane: spec.show?.plane ?? false }
 }
 
 function initial(spec: GradientSpec): GradientState {
-  return { x: spec.point.x, y: spec.point.y, ...shown(spec) }
+  return { x: spec.point.x, y: spec.point.y, ...shown(spec), ...VIEW_START }
 }
 
 function clamp(spec: GradientSpec, state: unknown): GradientState {
@@ -311,8 +335,15 @@ function clamp(spec: GradientSpec, state: unknown): GradientState {
     y: can(spec, 'point') ? inside(given.y, pointRange(spec, 'y'), start.y) : start.y,
     curves: can(spec, 'curves') && typeof given.curves === 'boolean' ? given.curves : start.curves,
     field: can(spec, 'field') && typeof given.field === 'boolean' ? given.field : start.field,
+    surface: typeof given.surface === 'boolean' ? given.surface : start.surface,
+    plane: typeof given.plane === 'boolean' ? given.plane : start.plane,
+    az: turned(numberOr(given.az, start.az)),
+    el: Number(Math.min(TILT[1], Math.max(TILT[0], numberOr(given.el, start.el))).toFixed(3)),
   }
 }
+
+/** An angle brought back between half a turn one way and half a turn the other. */
+const turned = (angle: number) => Number(Math.atan2(Math.sin(angle), Math.cos(angle)).toFixed(3)) + 0
 
 /** Which way a direction points, in words a reader can check against the picture. */
 function heading(gx: number, gy: number): string {
@@ -331,13 +362,18 @@ function describe(spec: GradientSpec, state: GradientState): string {
     `The function f(x, y) = ${plain(surface.tex)}, shown for x from ${num(spec.view.x[0])} to ${num(spec.view.x[1])} and y from ${num(spec.view.y[0])} to ${num(spec.view.y[1])}${
       state.curves ? ', with its level curves' : ''
     }${state.field ? `${state.curves ? ' and' : ', with'} its gradient drawn as a field of arrows` : ''}.`,
-    `The point is at ${at}, where f = ${num(surface.value(state.x, state.y), 3)}.`,
   ]
+  if (state.surface) parts.push('It is drawn as a surface standing over the (x, y) plane, with that plane drawn below it.')
+  parts.push(`The point is at ${at}, where f = ${num(surface.value(state.x, state.y), 3)}.`)
   if (length < FLAT) parts.push(`The gradient there is (0, 0): the surface is flat at that point, a critical point, and no direction is uphill.`)
   else
     parts.push(
-      `The gradient there is (${num(gx, 3)}, ${num(gy, 3)}), of length ${num(length, 3)}: it points ${heading(gx, gy)}, the direction in which f increases fastest, at right angles to the level curve through the point.`,
+      `The gradient there is (${num(gx, 3)}, ${num(gy, 3)}), of length ${num(length, 3)}: it points ${heading(gx, gy)}, the direction in which f increases fastest, at right angles to the level curve through the point.${
+        state.surface ? ' The arrow lies in the (x, y) plane: the gradient is a direction to move in that plane and has no height of its own.' : ''
+      }`,
     )
+  if (state.surface && state.plane)
+    parts.push(`A level plane at height ${num(surface.value(state.x, state.y), 3)} cuts the surface along the level curve through the point.`)
   return parts.join(' ')
 }
 
@@ -401,6 +437,6 @@ export const gradientField: FigureDef<GradientSpec, GradientState> = {
   {"kind":"waves","amplitude":..,"kx":..,"ky":..} for f = amplitude sin(kx x) cos(ky y).
   Use the lesson's own function when it is one of these; otherwise pick the simplest one that shows the idea and say in the text that it is Lyceo's example.
 - view: the part of the plane shown; the two axes share one scale, so keep it near a square. point: where the point opens, inside the view.
-- show (optional): whether the level curves and the field of arrows are drawn at the start. controls: any of "point", "curves", "field"; [] for a still figure.
+- show (optional): whether the level curves and the field of arrows are drawn at the start. "surface": true opens it as a surface in three dimensions instead of from above, and "plane": true adds the level plane through the point; the student can switch between the two views either way. controls: any of "point", "curves", "field"; [] for a still figure.
 - The figure computes f, the gradient and the level curves from the function: never write those numbers into the specification.`,
 }

@@ -117,6 +117,59 @@ describe('a figure in a lesson', () => {
     assert.ok(!JSON_MARKS.test(html), `raw specification on the page: ${JSON_MARKS.exec(html)?.[0]}`)
   })
 
+  test('the two views of the gradient are one figure: the switch is always there, and from above nothing of the surface shows', async () => {
+    const html = await settled(<SectionBody sectionId="gradient" text={GRADIENT.text} />)
+    assert.match(html, /<button[^>]*aria-pressed="true"[^>]*aria-label="Seen from above, in two dimensions"/)
+    assert.match(html, /<button[^>]*aria-pressed="false"[^>]*aria-label="As a surface, in three dimensions"/)
+    assert.ok(!/Reset view|Level plane through the point|data-surface|The surface straight above the arrow/.test(html))
+  })
+
+  test('the gradient opens as a surface when its specification says so, with the same formulas and numbers', async () => {
+    const text = GRADIENT.text.replace('"show": { "curves": true, "field": false }', '"show": { "curves": true, "field": false, "surface": true, "plane": true }')
+    assert.notEqual(text, GRADIENT.text)
+    const html = await settled(<SectionBody sectionId="surface" text={text} />)
+    assert.equal(count(html, /<section[^>]*aria-label="Figure: The gradient of f\(x, y\) = x\^2 \+ y\^2"/g), 1)
+    assert.match(html, /<button[^>]*aria-pressed="true"[^>]*aria-label="As a surface, in three dimensions"/)
+    // The same function, point and gradient as from above.
+    const tex = formulas(html)
+    for (const formula of ['f(x, y) = x^2 + y^2', '\\nabla f(x, y) = \\left(2x,\\; 2y\\right)', '(1.5,\\, 1)', 'f = 3.25', '\\nabla f = (3,\\, 2)', '|\\nabla f| = 3.606'])
+      assert.ok(tex.includes(formula), `${formula} is not among ${tex.join(' | ')}`)
+    // The surface has its canvas and can be turned from the keyboard; the view from above is not drawn as well.
+    assert.equal(count(html, /<canvas[^>]*data-surface/g), 1)
+    assert.equal(count(html, /<canvas/g), 1)
+    assert.match(html, /<div[^>]*role="group"[^>]*aria-label="The function as a surface over the \(x, y\) plane\.[^"]*"[^>]*tabindex="0"/)
+    // It says where the gradient lives, and what the plane is.
+    assert.ok(html.includes('The gradient is an arrow of the'))
+    assert.ok(html.includes('has no height of its own'))
+    assert.ok(html.includes('The surface straight above the arrow'))
+    assert.ok(html.includes('The level plane at the point’s height'))
+    assert.ok(html.includes('on the plane and at their heights on the surface'))
+    // Its controls: the point's two sliders, the three switches (the plane among them, on), and the view put back.
+    assert.equal(count(html, /<input[^>]*type="range"[^>]*>/g), 2)
+    assert.equal(count(html, /type="checkbox"/g), 3)
+    assert.match(html, /<input[^>]*type="checkbox"[^>]*checked=""[^>]*\/>\s*Level plane through the point/)
+    assert.match(html, /<button[^>]*disabled=""[^>]*>Reset view<\/button>/)
+    // The two handles that move the point, one on the plane and one on the surface.
+    assert.equal(count(html, /data-handle="(surface|plane)"/g), 2)
+    assert.ok(!JSON_MARKS.test(html), `raw specification on the page: ${JSON_MARKS.exec(html)?.[0]}`)
+    // In words, for Ask Lyceo and a screen reader: the view is named, and so is where the arrow lies.
+    assert.ok(html.includes('It is drawn as a surface standing over the (x, y) plane'))
+    assert.ok(html.includes('A level plane at height 3.25 cuts the surface along the level curve through the point.'))
+  })
+
+  test('a still figure can still be turned, but its point has no handles', async () => {
+    const text = GRADIENT.text
+      .replace('"show": { "curves": true, "field": false }', '"show": { "surface": true }')
+      .replace('"controls": ["point", "curves", "field"]', '"controls": []')
+    const html = await settled(<SectionBody sectionId="still" text={text} />)
+    assert.equal(count(html, /<canvas[^>]*data-surface/g), 1)
+    assert.equal(count(html, /data-handle=/g), 0)
+    assert.equal(count(html, /<input[^>]*type="range"[^>]*>/g), 0)
+    assert.ok(html.includes('Drag the picture to turn the surface.'))
+    // The plane is the view's own switch, like the turn.
+    assert.equal(count(html, /type="checkbox"/g), 1)
+  })
+
   test('every figure of the gallery draws', async () => {
     for (const sample of [...SAMPLES, ...VARIANTS]) {
       const html = await settled(<SectionBody sectionId={sample.id} text={sample.text} />)

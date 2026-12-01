@@ -1,9 +1,11 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
+import type { FeaturesAnswer } from '../../lib/features'
 import { useFeatures } from '../study/client'
 import { AcademyProvider } from './academy'
 import { AcademyShell } from './Shell'
+import { SignedOut } from './SignedOut'
 
 // Every page inside Lyceo opens in the shell, where the learning environment is on (the redesign environment).
 // Elsewhere (production) pages render exactly as before, and the public pages (the landing, the demo, privacy)
@@ -19,8 +21,14 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
 }
 
 function InsideFrame({ children }: { children: React.ReactNode }) {
-  const features = useFeatures()
+  return <Inside features={useFeatures()}>{children}</Inside>
+}
+
+/** What a page inside Lyceo opens in, once it is known which parts of Lyceo run here. Nothing until then. */
+export function Inside({ features, children }: { features: FeaturesAnswer | null; children: React.ReactNode }) {
   if (!features) return null
+  // The server refuses the session this device holds. No page in here can load, in either look: one page says so.
+  if (features.signedOut) return <SignedOut />
   if (!features.learningLoop) return <>{children}</>
   return (
     <AcademyProvider>

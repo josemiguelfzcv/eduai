@@ -9,6 +9,7 @@ import { useFeatures } from '../../components/study/client'
 import { clampFigureState, describeFigure, readFigure } from '../../lib/figures/registry'
 import { supabase } from '../../lib/supabase'
 import { parseSection } from '../../lib/written-lesson'
+import { FrameMeter } from '../FrameMeter'
 import { BROKEN, PLAIN, SAMPLES, VARIANTS, type Sample } from './samples'
 
 // The development gallery: Lyceo's figures inside real lesson text, written by hand, with no model involved. It is
@@ -184,6 +185,10 @@ function Sheet({ onAsk, note }: { onAsk: AskAbout; note: string }) {
           </p>
           <p className="mt-2 text-[0.84rem] font-semibold text-[#1d1c19]" aria-live="polite">
             A figure is {width ?? '…'} px wide right now.
+          </p>
+          {/* For trying how a figure moves on this machine: turn the 3D surface and watch the count. */}
+          <p className="mt-1 text-[0.84rem] text-ink-soft">
+            This window is drawing <FrameMeter />.
           </p>
         </header>
 

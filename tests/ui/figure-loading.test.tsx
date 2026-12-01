@@ -11,6 +11,8 @@ test('before a figure’s code has arrived its place is held, and nothing of it 
   const html = renderToStaticMarkup(<SectionBody sectionId="normal" text={NORMAL.text} />)
   assert.equal((html.match(/aria-label="Drawing the figure"/g) ?? []).length, 1)
   assert.ok(!html.includes('aria-label="Figure:'), 'the figure itself is not there yet')
+  // The place is as tall as a figure of its kind will be, not a fixed 240 px: the text under it stays where it is.
+  assert.match(html, /<div class="lw-figure-slot" data-figure-held="740" style="min-height:740px"><div role="status" aria-label="Drawing the figure" class="lw-figure-wait">/)
   // The lesson around it is already complete.
   assert.ok(html.includes('make a prediction') && html.includes('Two things to take from it'))
   assert.ok(!/normal_distribution|&quot;type&quot;|&quot;controls&quot;|:::/.test(html))

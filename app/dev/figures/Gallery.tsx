@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LaurelMark } from '../../components/learn/LaurelMark'
 import { SectionBody, type AskAbout } from '../../components/learn/LessonDocument'
 import { LessonLine, LessonSection, LessonSections, LessonSheet } from '../../components/learn/LessonParts'
@@ -55,7 +55,8 @@ function InShell() {
   const [asked, setAsked] = useState<Asked>(null)
   const setAside = shell?.setAside
   const closeAside = shell?.closeAside
-  useEffect(() => {
+  // Before the page is painted, as a lecture's page does: the figures are laid out once, at the width they will have.
+  useLayoutEffect(() => {
     if (!setAside || !closeAside) return
     setAside(<AskStandIn asked={asked} onClose={closeAside} />)
   }, [setAside, closeAside, asked])

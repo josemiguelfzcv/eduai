@@ -2,6 +2,7 @@
 
 import { Component } from 'react'
 import { FigureUnavailable } from './Placeholder'
+import { FigureSettled } from './Slot'
 
 type State = { failed: boolean; download: boolean }
 
@@ -18,6 +19,8 @@ export function isDownloadFailure(error: unknown): boolean {
  * again, which is the only way to ask for that code once more.
  */
 export class FigureBoundary extends Component<{ type: string; children: React.ReactNode }, State> {
+  static contextType = FigureSettled
+  declare context: React.ContextType<typeof FigureSettled>
   state: State = { failed: false, download: false }
 
   static getDerivedStateFromError(error: unknown): State {
@@ -26,6 +29,8 @@ export class FigureBoundary extends Component<{ type: string; children: React.Re
 
   componentDidCatch(error: unknown) {
     console.warn('figure_failed', { type: this.props.type, message: error instanceof Error ? error.message : String(error) })
+    // The place held for the figure can be let go: the line that stands for the figure is all there will be.
+    this.context(false)
   }
 
   render() {

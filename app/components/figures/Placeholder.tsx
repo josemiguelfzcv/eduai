@@ -3,8 +3,8 @@
 
 /**
  * A figure that isn't drawn yet: its specification is still arriving (the section is being written), or its code is
- * loading. It holds the figure's place, so the text below doesn't jump when the figure appears, and it never shows
- * any of the specification.
+ * loading. It never shows any of the specification. It fills the place the lesson holds for the figure (Slot), which
+ * is about as tall as the figure will be, so the text below doesn't jump when the figure appears.
  */
 export function FigurePlaceholder() {
   return (

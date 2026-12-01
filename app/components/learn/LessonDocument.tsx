@@ -3,11 +3,13 @@
 // Inter's italic face, for emphasis in a sans body. Only pages that draw a lesson load it.
 import '@fontsource-variable/inter/wght-italic.css'
 import './workspace.css'
-import { lazy, Suspense, useMemo } from 'react'
+import { lazy, Suspense, useEffect, useMemo } from 'react'
+import { FIGURES_PER_SECTION } from '../../lib/figures/block'
 import { renderDisplayMath, renderInline } from '../../lib/lesson-render'
-import { blockText, parseSection, splitDisplayMath, type Block, type BoxKind } from '../../lib/written-lesson'
+import { blockText, figuresOf, parseSection, splitDisplayMath, type Block, type BoxKind } from '../../lib/written-lesson'
 import { FigureBoundary } from '../figures/FigureBoundary'
 import { FigurePlaceholder, FigureUnavailable } from '../figures/Placeholder'
+import { FigureSlot } from '../figures/Slot'
 import { ChatIcon } from './icons'
 
 // Drawing a written lesson in the Learning Workspace (workspace.css): prose in the sans at a readable measure,
@@ -60,9 +62,11 @@ type BlocksProps = {
   compact?: boolean
   /** The text is still arriving, so a block without its end may yet get one. */
   writing?: boolean
+  /** The figures this section draws: the first few it holds (lib/figures/block). Absent, every figure is drawn. */
+  drawn?: ReadonlySet<string>
 }
 
-export function Blocks({ blocks, sectionId, onAsk, compact = false, writing = false }: BlocksProps) {
+export function Blocks({ blocks, sectionId, onAsk, compact = false, writing = false, drawn }: BlocksProps) {
   const leaf = (id: string) => (compact ? {} : { 'data-block': id, 'data-section': sectionId })
   return (
     <>
@@ -122,20 +126,26 @@ export function Blocks({ blocks, sectionId, onAsk, compact = false, writing = fa
           case 'figure':
             // Nothing of a figure's specification is ever shown as text. While its end hasn't arrived (the section
             // is still being written) its place is held; once it has, the figure is drawn, or a quiet line says it
-            // couldn't be. In an answer or a side note there is no room to draw one.
+            // couldn't be. In an answer or a side note there is no room to draw one, and a section draws only its
+            // first few: one past that gets the same quiet line.
             if (compact) return b.open && writing ? null : <FigureUnavailable key={b.id} />
+            if (drawn && !drawn.has(b.id))
+              return (
+                <div key={b.id} {...leaf(b.id)} className="lw-figure" data-figure-over-limit="">
+                  {b.open && writing ? null : <FigureUnavailable />}
+                </div>
+              )
             return (
               <div key={b.id} {...leaf(b.id)} className="lw-figure">
-                {b.open && writing ? (
-                  <FigurePlaceholder />
-                ) : (
-                  // If the figure's code can't be downloaded or fails, the lesson stays and says so quietly.
+                {/* The figure's place is held at about its own height from the start, so the text under it stays put. */}
+                <FigureSlot sectionId={sectionId} blockId={b.id} raw={b.raw} pending={b.open && writing}>
+                  {/* If the figure's code can't be downloaded or fails, the lesson stays and says so quietly. */}
                   <FigureBoundary type="figure">
                     <Suspense fallback={<FigurePlaceholder />}>
                       <Figure sectionId={sectionId} blockId={b.id} raw={b.raw} onAsk={onAsk} />
                     </Suspense>
                   </FigureBoundary>
-                )}
+                </FigureSlot>
               </div>
             )
           case 'box':
@@ -145,7 +155,7 @@ export function Blocks({ blocks, sectionId, onAsk, compact = false, writing = fa
                 <Blocks blocks={b.blocks} sectionId={sectionId} compact writing={writing} />
               </div>
             ) : (
-              <LessonBox key={b.id} box={b} sectionId={sectionId} onAsk={onAsk} writing={writing} />
+              <LessonBox key={b.id} box={b} sectionId={sectionId} onAsk={onAsk} writing={writing} drawn={drawn} />
             )
         }
       })}
@@ -158,11 +168,13 @@ function LessonBox({
   sectionId,
   onAsk,
   writing,
+  drawn,
 }: {
   box: Extract<Block, { type: 'box' }>
   sectionId: string
   onAsk?: AskAbout
   writing: boolean
+  drawn?: ReadonlySet<string>
 }) {
   // An example of Lyceo's own carries a quiet label, so the student can tell it from the lecture's examples.
   const kind = box.own ? OWN_LABEL : BOX_LABEL[box.kind]
@@ -188,7 +200,7 @@ function LessonBox({
       </header>
       <div className="lw-box-body">
         <div className="lw-flow-box">
-          <Blocks blocks={box.blocks} sectionId={sectionId} onAsk={onAsk} writing={writing} />
+          <Blocks blocks={box.blocks} sectionId={sectionId} onAsk={onAsk} writing={writing} drawn={drawn} />
         </div>
         {box.aside?.type === 'box' && (
           <aside className="lw-box-aside" aria-label={box.aside.title ?? 'Key takeaways'}>
@@ -216,10 +228,18 @@ export function SectionBody({
   writing?: boolean
 }) {
   const blocks = useMemo(() => parseSection(sectionId, text), [sectionId, text])
+  // A section draws its first figures and no more (lib/figures/block): its text stays whole, and one past the limit
+  // gets the line that says a figure belongs there. The reason goes to the log, not to the student.
+  const figures = useMemo(() => figuresOf(blocks).map((f) => f.id), [blocks])
+  const drawn = useMemo(() => new Set(figures.slice(0, FIGURES_PER_SECTION)), [figures])
+  const over = writing ? 0 : figures.length - drawn.size
+  useEffect(() => {
+    if (over > 0) console.warn('figure_over_limit', { section: sectionId, figures: figures.length, drawn: FIGURES_PER_SECTION })
+  }, [over, sectionId, figures.length])
   return (
     // "lw" again here: a section carries the workspace's type and colours wherever it is drawn, not only on a lesson's sheet.
     <div className="lw lw-flow">
-      <Blocks blocks={blocks} sectionId={sectionId} onAsk={onAsk} writing={writing} />
+      <Blocks blocks={blocks} sectionId={sectionId} onAsk={onAsk} writing={writing} drawn={drawn} />
     </div>
   )
 }

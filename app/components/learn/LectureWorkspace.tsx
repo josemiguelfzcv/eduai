@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useRequiredUser } from '../AppShell'
 import { useCourseWorkspace } from '../shell/academy'
 import { HEADER, useShell, useWorkspaceTone } from '../shell/Shell'
@@ -66,11 +66,13 @@ export function LectureWorkspace({
   const titles = useMemo(() => Object.fromEntries((outline ?? []).map((s) => [s.id, s.title])), [outline])
   const scrollRef = shell?.scrollRef
 
-  // Ask Lyceo lives in the shell's right panel while this lecture is open.
+  // Ask Lyceo lives in the shell's right panel while this lecture is open. It is put there before the lesson is first
+  // painted: the panel takes its width from the page column, and a lesson laid out once without it and again with it
+  // would move under the reader (its figures are as wide as the column).
   const setAside = shell?.setAside
   const closeAside = shell?.closeAside
   const messages = view?.messages
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!setAside || !closeAside || !messages) return
     /** The section at the top of the lesson column now. */
     const readingNow = () => {

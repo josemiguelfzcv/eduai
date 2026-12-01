@@ -188,11 +188,13 @@ export default function BstSearch({ spec, state, onChange, expanded }: FigureVie
                             e.preventDefault()
                             pick()
                           },
-                          className: 'cursor-pointer outline-none [&:focus-visible>circle:last-of-type]:stroke-[#24231f]',
                         }
                       : {})}
                     opacity={role === 'out' ? 0.3 : 1}
-                    style={{ transition: 'opacity 200ms' }}
+                    // A node ruled out fades; it is simply fainter at once for whoever asked for less motion.
+                    className={`transition-opacity duration-200 motion-reduce:transition-none ${
+                      pick ? 'cursor-pointer outline-none [&:focus-visible>circle:last-of-type]:stroke-[#24231f]' : ''
+                    }`}
                   >
                     {role === 'next' && <circle cx={cx} cy={cy} r={r + 5} fill="none" stroke={ORANGE} strokeWidth={1.75} strokeDasharray="4 3.5" />}
                     <circle

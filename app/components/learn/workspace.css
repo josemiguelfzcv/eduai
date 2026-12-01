@@ -498,12 +498,27 @@ ol.lw-list > li::marker {
   padding-top: 12px;
   border-top: 1px solid var(--color-ws-rule);
 }
+/*
+  The place a figure takes, held at about the figure's own height until the figure is there (figures/Slot). What is
+  in it fills it: the placeholder while the figure's code arrives, then the figure's own frame, so one frame is seen
+  from start to end and nothing under it moves.
+*/
+.lw-figure-slot,
+.lw-figure-place {
+  display: flex;
+  flex-direction: column;
+}
+.lw-figure-slot > *,
+.lw-figure-place > * {
+  flex: 1 0 auto;
+  min-width: 0;
+}
 /* A figure whose place is held, and one that couldn't be drawn. */
 .lw-figure-wait {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 240px;
+  min-height: 240px;
   border: 1px solid var(--color-ws-rule);
   border-radius: 14px;
   background: var(--color-ws-panel);
@@ -512,6 +527,8 @@ ol.lw-list > li::marker {
   color: var(--color-ws-soft);
 }
 .lw-figure-missing {
+  flex-grow: 0;
+  width: 100%;
   max-width: var(--lw-measure, 600px);
   margin-inline: auto;
   padding: 12px 16px;

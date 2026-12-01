@@ -1,7 +1,8 @@
 import katex from 'katex'
 import { readFigure } from './figures/registry'
 import { INLINE_MATH } from './lesson-render'
-import { OWN_EXAMPLE, parseSection, type Block, type OutlineSection, type SectionKind } from './written-lesson'
+import { FIGURES_PER_SECTION } from './figures/block'
+import { figuresOf, OWN_EXAMPLE, parseSection, type Block, type OutlineSection, type SectionKind } from './written-lesson'
 
 // Deterministic checks of what a model wrote, before it is kept and shown as finished. A model call that "succeeded"
 // can still return an empty section, a box that never closes, a formula KaTeX can't draw, a table without its header
@@ -99,11 +100,7 @@ function openBoxes(blocks: Block[]): string[] {
 }
 
 /** Every figure block, at any depth. */
-export function figures(blocks: Block[]): Extract<Block, { type: 'figure' }>[] {
-  return blocks.flatMap((b) =>
-    b.type === 'figure' ? [b] : b.type === 'box' ? [...figures(b.blocks), ...(b.aside ? figures([b.aside]) : [])] : [],
-  )
-}
+export const figures = figuresOf
 
 /** Every formula in the text, inline and displayed, as KaTeX would be given it. */
 export function formulas(blocks: Block[]): { tex: string; display: boolean }[] {
@@ -268,10 +265,18 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
   if (pipes) errors.push({ code: 'table', message: 'A table is missing its header rule (|---|), so it would show as raw text.' })
   // A figure that can't be drawn never costs the student the explanation: the page shows a quiet line in its place
   // and the text stays. So it is worth knowing (and worth a repair), not a reason to throw the section away.
-  for (const f of figures(blocks)) {
+  const drawn = figures(blocks)
+  for (const f of drawn.slice(0, FIGURES_PER_SECTION)) {
     const read = readFigure(f.raw, f.open)
     if (!read.ok) warnings.push({ code: 'figure-invalid', message: `A figure can't be drawn: ${read.message}` })
   }
+  // The page draws a section's first figures and no more. The text of the others stays as it was written: the page
+  // says a figure belongs there, and this says why it isn't drawn.
+  if (drawn.length > FIGURES_PER_SECTION)
+    warnings.push({
+      code: 'figure-limit',
+      message: `The section has ${drawn.length} figures; a section draws its first ${FIGURES_PER_SECTION}, so ${drawn.length - FIGURES_PER_SECTION} of them ${drawn.length - FIGURES_PER_SECTION === 1 ? "isn't" : "aren't"} shown.`,
+    })
 
   for (const concept of expect.concepts) {
     const c = conceptCoverage(blocks, concept)

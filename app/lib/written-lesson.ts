@@ -386,6 +386,13 @@ export function parseSection(sectionId: string, source: string): Block[] {
   return root.blocks
 }
 
+/** Every figure block in reading order, at any depth (a figure can sit inside a box). */
+export function figuresOf(blocks: Block[]): Extract<Block, { type: 'figure' }>[] {
+  return blocks.flatMap((b) =>
+    b.type === 'figure' ? [b] : b.type === 'box' ? [...figuresOf(b.blocks), ...(b.aside ? figuresOf([b.aside]) : [])] : [],
+  )
+}
+
 /** Every block id in reading order, nested boxes included. */
 export function blockIds(blocks: Block[]): string[] {
   const out: string[] = []

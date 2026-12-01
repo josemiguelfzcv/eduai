@@ -6,6 +6,7 @@ import type { FigureCommon } from '../../lib/figures/types'
 import { FigureBoundary } from './FigureBoundary'
 import { FigureFrame } from './FigureFrame'
 import { FigureUnavailable } from './Placeholder'
+import { useFigureSettled } from './Slot'
 import { figureKey, useFigureState } from './store'
 import type { FigureViewProps } from './view'
 
@@ -36,9 +37,13 @@ type Props = {
 
 function Figure({ sectionId, blockId, raw, onAsk }: Props) {
   const read = useMemo(() => readFigure(raw), [raw])
+  // The lesson holds the figure's place until it is told the figure is on the page, drawn or not (Slot).
+  const settled = useFigureSettled()
   useEffect(() => {
-    if (!read.ok) console.warn('figure_invalid', { section: sectionId, block: blockId, problem: read.problem, message: read.message })
-  }, [read, sectionId, blockId])
+    if (read.ok) return
+    console.warn('figure_invalid', { section: sectionId, block: blockId, problem: read.problem, message: read.message })
+    settled(false)
+  }, [read, sectionId, blockId, settled])
   if (!read.ok) return <FigureUnavailable />
   return (
     <FigureBoundary key={raw} type={read.spec.type}>
@@ -48,6 +53,13 @@ function Figure({ sectionId, blockId, raw, onAsk }: Props) {
 }
 
 export default memo(Figure)
+
+/** Says the drawing is on the page. Put after the drawing, inside what waits for its code: it is there when the drawing is. */
+function Arrived() {
+  const settled = useFigureSettled()
+  useEffect(() => settled(true), [settled])
+  return null
+}
 
 function Drawn({ sectionId, storeKey, spec, onAsk }: { sectionId: string; storeKey: string; spec: FigureSpec; onAsk?: Ask }) {
   const def = figureDef(spec.type)!
@@ -90,12 +102,13 @@ function Drawn({ sectionId, storeKey, spec, onAsk }: { sectionId: string; storeK
     >
       <Suspense fallback={<div className="h-[260px] animate-pulse rounded-[10px] bg-[#eef0ea] motion-reduce:animate-none" role="status" aria-label="Drawing the figure" />}>
         <View spec={spec} state={state} onChange={change} expanded={expanded} />
+        {!expanded && <Arrived />}
       </Suspense>
     </FigureFrame>
   )
 
   return (
-    <div ref={place}>
+    <div ref={place} className="lw-figure-place">
       {larger ? (
         <div
           style={{ height: larger.height }}

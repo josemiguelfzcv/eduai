@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AskPanel, type AskContext } from '../../components/learn/AskPanel'
 import { ArrowLeftIcon, PlayIcon } from '../../components/learn/icons'
 import { LaurelMark } from '../../components/learn/LaurelMark'
@@ -95,7 +95,8 @@ function InShell() {
   const setAside = shell?.setAside
   const closeAside = shell?.closeAside
   const openAside = shell?.openAside
-  useEffect(() => {
+  // Before the page is painted, as a lecture's page does: the lesson is laid out once, at the width it will have.
+  useLayoutEffect(() => {
     if (!setAside || !closeAside) return
     setAside(<AskDemo lesson={lesson} context={context} setContext={setContext} onClose={closeAside} />)
   }, [setAside, closeAside, lesson, context])

@@ -5,6 +5,13 @@
 export const FIGURE_MAX_CHARS = 4000
 
 /**
+ * How many figures a section draws: its first two. A figure is something to stop at and try; with more than two in a
+ * section the explanation between them gets lost, and the page gets heavy. One past the limit is not drawn (the page
+ * says a figure belongs there and goes on), and the checks report it, so nothing a section says is thrown away.
+ */
+export const FIGURES_PER_SECTION = 2
+
+/**
  * The body of a figure block as its lines arrive: it knows when its JSON object has ended (braces outside strings
  * are back to none), so a forgotten closing fence can't make the rest of the section part of the figure.
  */
@@ -115,6 +122,15 @@ export function readSpecJson(raw: string): { ok: true; value: Record<string, unk
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: 'The specification must be one JSON object.' }
   return { ok: true, value: value as Record<string, unknown> }
+}
+
+/**
+ * The kind a specification says it is, read off its text without parsing it: enough to hold a place of the right
+ * size before the figure's own code has arrived, or while its last lines are still being written. Nothing is decided
+ * by it (what is drawn is decided by the checked specification), and a kind nobody knows is just a name.
+ */
+export function figureKind(raw: string): string | null {
+  return /"type"\s*:\s*"([a-z][a-z0-9_]{0,40})"/.exec(raw)?.[1] ?? null
 }
 
 /** A figure's title, for naming it in a quote or a digest without reading the rest of its specification. */

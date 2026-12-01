@@ -257,6 +257,88 @@ describe('a figure that can’t be drawn', () => {
   })
 })
 
+describe('the place a figure takes', () => {
+  test('is held at the height of its kind, from the text of its block alone', async () => {
+    const held = async (text: string) => /<div class="lw-figure-slot" data-figure-held="(\d+)" style="min-height:(\d+)px">/.exec(await settled(<SectionBody sectionId="s" text={text} />))?.slice(1)
+    assert.deepEqual(await held(NORMAL.text), ['740', '740'])
+    assert.deepEqual(await held(BST.text), ['690', '690'])
+    assert.deepEqual(await held(GRADIENT.text), ['800', '800'])
+    // The same function opened as a surface is taller, and its place says so before any figure code is there.
+    assert.deepEqual(await held(VARIANTS.find((v) => v.id === 'gradient-surface')!.text), ['920', '920'])
+  })
+
+  test('while a figure is still arriving its place is held the same way, as soon as its kind is known', () => {
+    const upTo = (mark: string) => NORMAL.text.slice(0, NORMAL.text.indexOf(mark) + mark.length)
+    const before = atOnce(<SectionBody sectionId="s" text={upTo(':::figure')} writing />)
+    assert.match(before, /<div class="lw-figure-slot" data-figure-held="240" style="min-height:240px">/, 'no kind yet: room for a line')
+    const known = atOnce(<SectionBody sectionId="s" text={upTo('"normal_distribution"')} writing />)
+    assert.match(known, /<div class="lw-figure-slot" data-figure-held="740" style="min-height:740px">/)
+    assert.equal(count(known, /aria-label="Drawing the figure"/g), 1)
+    assert.ok(!JSON_MARKS.test(known), 'nothing of the specification is on the page, not even its kind')
+  })
+
+  test('the figure fills the place it is given, and a line that stands for a figure does not', async () => {
+    const drawn = await settled(<SectionBody sectionId="s" text={NORMAL.text} />)
+    assert.match(drawn, /<div class="lw-figure-slot"[^>]*><div class="lw-figure-place"><section class="lw-figure-frame"/)
+    const refused = await settled(<SectionBody sectionId="s" text={BROKEN[0].text} />)
+    assert.match(refused, /<div class="lw-figure-slot"[^>]*><p role="note" class="lw-figure-missing">/)
+  })
+})
+
+describe('more than two figures in a section', () => {
+  const spec = (title: string) => `:::figure\n{"type":"normal_distribution","v":1,"title":"${title}","goal":"See the mean move.","mean":{"value":0,"min":-3,"max":3,"step":0.5},"sd":{"value":1,"min":0.5,"max":2.5,"step":0.25},"controls":["mean"]}\n:::`
+  const text = ['Before.', spec('First'), 'Between.', spec('Second'), ':::example In a box', 'Set-up.', spec('Third'), ':::', 'After.', spec('Fourth')].join('\n\n')
+
+  test('the first two are drawn, and each one past them is a quiet line in its place', async () => {
+    const html = await settled(<SectionBody sectionId="s" text={text} />)
+    assert.deepEqual([...html.matchAll(/aria-label="Figure: (\w+)"/g)].map((m) => m[1]), ['First', 'Second'])
+    assert.equal(count(html, /class="lw-figure-slot"/g), 2)
+    assert.equal(count(html, /<div data-block="[^"]+" data-section="s" class="lw-figure" data-figure-over-limit=""><p role="note" class="lw-figure-missing">A figure belongs here/g), 2)
+    // The text around all four is whole, in order, and the places stay places a reader can be at.
+    for (const words of ['Before.', 'Between.', 'Set-up.', 'After.']) assert.ok(html.includes(`>${words}</p>`), words)
+    assert.equal(count(html, /class="lw-figure"/g), 4)
+    assert.ok(!/Third|Fourth/.test(html) && !JSON_MARKS.test(html), 'nothing of a figure that is not drawn reaches the page')
+  })
+
+  test('a figure past the limit that is still arriving holds no place and shows nothing', () => {
+    const arriving = text.slice(0, text.lastIndexOf('"goal"'))
+    const html = atOnce(<SectionBody sectionId="s" text={arriving} writing />)
+    assert.equal(count(html, /data-figure-over-limit=""/g), 2)
+    assert.equal(count(html, /A figure belongs here/g), 1, 'the third is complete and says so; the fourth says nothing until it is')
+    assert.match(html, /data-figure-over-limit=""><\/div><\/div>$/)
+  })
+
+  test('two figures are simply two figures', async () => {
+    const two = await settled(<SectionBody sectionId="s" text={['Before.', spec('First'), spec('Second'), 'After.'].join('\n\n')} />)
+    assert.equal(count(two, /aria-label="Figure: /g), 2)
+    assert.ok(!two.includes('data-figure-over-limit') && !two.includes('A figure belongs here'))
+  })
+})
+
+describe('less motion, for whoever asked for it', () => {
+  test('the tree fades what a comparison rules out, and stops fading under reduced motion', async () => {
+    const html = await settled(<SectionBody sectionId="bst" text={BST.text} />)
+    const nodes = html.match(/<g[^>]*aria-label="Search for -?\d+"[^>]*>/g) ?? []
+    assert.equal(nodes.length, 7)
+    for (const node of nodes) {
+      assert.match(node, /class="transition-opacity duration-200 motion-reduce:transition-none /)
+      assert.ok(!/style="[^"]*transition/.test(node), 'no transition written on the element itself, where the preference could not reach it')
+    }
+    const edges = html.match(/<line[^>]*class="transition-\[opacity,stroke\][^"]*"/g) ?? []
+    assert.ok(edges.length >= 6 && edges.every((e) => e.includes('motion-reduce:transition-none')))
+  })
+
+  test('nothing in a figure eases without saying when to stop', async () => {
+    const pages = await Promise.all([NORMAL, BST, GRADIENT, ...VARIANTS].map((s) => settled(<SectionBody sectionId={s.id} text={s.text} />)))
+    for (const html of pages) {
+      assert.ok(!/style="[^"]*\btransition\s*:/.test(html), 'an inline transition ignores the preference')
+      // A class that eases a shape or a size says what to do under reduced motion; colour alone may change.
+      for (const cls of html.match(/class="[^"]*\b(?:transition-opacity|transition-transform|transition-\[[^\]]*\]|animate-[a-z]+)[^"]*"/g) ?? [])
+        assert.ok(/motion-reduce:(?:transition-none|animate-none)/.test(cls), cls)
+    }
+  })
+})
+
 describe('a lesson without figures', () => {
   test('draws no part of the figure system', () => {
     const html = atOnce(<SectionBody sectionId="plain" text={PLAIN.text} />)

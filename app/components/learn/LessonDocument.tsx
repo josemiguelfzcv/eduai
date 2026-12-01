@@ -210,6 +210,9 @@ function LessonBox({
   const example = box.kind === 'example' || box.kind === 'practice'
   return (
     <section
+      // What kind of box it is and whether it was given a title of its own, for styles that tell the kinds apart.
+      data-box={box.kind}
+      data-box-titled={box.title ? '' : undefined}
       className={`group/box overflow-hidden rounded-[14px] border ${
         box.kind === 'note' ? 'border-gold/45' : 'border-[#e9dfcd]'
       }`}

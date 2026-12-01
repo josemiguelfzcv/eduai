@@ -12,7 +12,8 @@ import type { LessonMessage } from '../../lib/views'
 // computes (tests/reading-gallery.test.ts).
 
 export type GalleryLesson = {
-  id: 'probability' | 'computing' | 'calculus'
+  /** 'probability', 'computing' or 'calculus' here; the lessons in earlier formats (earlier.ts) have ids of their own. */
+  id: string
   /** The tab's name. */
   subject: string
   course: string

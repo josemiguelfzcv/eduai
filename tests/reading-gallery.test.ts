@@ -2,6 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { EARLIER } from '../app/dev/reading/earlier'
 import { LESSONS } from '../app/dev/reading/lessons'
 import { figureDef, readFigure } from '../app/lib/figures/registry'
 import { checkAnswer, checkSection, figures, type SectionExpectation } from '../app/lib/lesson-checks'
@@ -247,6 +248,15 @@ describe("the Learning Workspace's stylesheet", () => {
 })
 
 describe("the lecture's page and its preview", () => {
+  test('the preview shows lessons in the formats they were stored in before, beside the three in today\'s', () => {
+    const preview = read('app/dev/reading/Gallery.tsx')
+    assert.match(preview, /const ALL = \[\.\.\.LESSONS, \.\.\.EARLIER\]/)
+    assert.match(preview, /aria-label="Lessons as they were stored before"/)
+    // They are told apart from today's lessons by their ids, so a choice kept in the tab can't land on the wrong one.
+    assert.ok(EARLIER.every((l) => l.id.startsWith('earlier-')) && LESSONS.every((l) => !l.id.startsWith('earlier-')))
+    assert.equal(new Set([...LESSONS, ...EARLIER].map((l) => l.id)).size, LESSONS.length + EARLIER.length)
+  })
+
   test('are put together from the same parts', () => {
     const page = read('app/components/learn/LessonView.tsx')
     const preview = read('app/dev/reading/Gallery.tsx')
@@ -271,7 +281,7 @@ describe('the development galleries', () => {
   })
 
   test('the preview asks no model and saves nothing', () => {
-    const source = read('app/dev/reading/Gallery.tsx') + read('app/dev/reading/lessons.ts') + read('app/dev/reading/page.tsx')
+    const source = read('app/dev/reading/Gallery.tsx') + read('app/dev/reading/lessons.ts') + read('app/dev/reading/earlier.ts') + read('app/dev/reading/page.tsx')
     assert.ok(!/\bfetch\(|postJSON|putJSON|deleteJSON|getJSON|\/api\//.test(source), 'no request of its own')
     assert.ok(!/localStorage/.test(source), 'nothing kept beyond the tab')
     // Ask Lyceo's own panel is shown, with sending and clearing stopped before the panel hears of them.

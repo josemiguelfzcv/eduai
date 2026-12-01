@@ -8,7 +8,7 @@ import { useCourseWorkspace } from '../shell/academy'
 import { HEADER, useShell, useWorkspaceTone } from '../shell/Shell'
 import { startQuickCheck } from '../study/client'
 import { clockQuery } from '../../lib/clock'
-import { ApiError, getJSON } from '../../lib/supabase'
+import { ApiError, getJSON, signInWithGoogle, supabase } from '../../lib/supabase'
 import type { LectureView } from '../../lib/views'
 import { AskPanel, type AskContext } from './AskPanel'
 import { warmLessonFonts } from './fonts'
@@ -128,19 +128,7 @@ export function LectureWorkspace({
   if (!view)
     return (
       <LessonSheet>
-        <div className="lw-measure pt-5">
-          {problem ? (
-            <div className="lw-notice">
-              <h1 className="lw-h2">{problem.status === 404 ? 'This lecture isn’t here' : 'Something went wrong'}</h1>
-              <p className="mt-2 text-ws-soft">{problem.message}</p>
-              <Link href={`/courses/${courseId}`} className={`${LESSON_PRIMARY} mt-5 no-underline`}>
-                Back to the course
-              </Link>
-            </div>
-          ) : (
-            <LectureSkeleton />
-          )}
-        </div>
+        <div className="lw-measure pt-5">{problem ? <LectureProblem {...problem} courseId={courseId} /> : <LectureSkeleton />}</div>
       </LessonSheet>
     )
 
@@ -157,6 +145,45 @@ export function LectureWorkspace({
         router.push(`/courses/${view.lecture.courseId ?? courseId}`)
       }}
     />
+  )
+}
+
+/**
+ * A lecture that couldn't be opened, and the one thing to do about it. A session the server no longer accepts (it
+ * ended, or was signed out elsewhere) is not something the course's page can fix, and the landing page would only
+ * offer My Academy again, since this device still holds the session: the way on is to sign in again from here.
+ */
+export function LectureProblem({ status, message, courseId }: { status: number; message: string; courseId: number }) {
+  const signedOut = status === 401
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const signIn = async () => {
+    setBusy(true)
+    setFailed(null)
+    // The session this device holds is no use any more: it is dropped first, so signing in starts clean. Signing in
+    // comes back to My Academy, as it does from anywhere else.
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+    const { error } = await signInWithGoogle()
+    if (error) {
+      setFailed(error.message)
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="lw-notice" role="alert">
+      <h1 className="lw-h2">{signedOut ? 'You’re signed out' : status === 404 ? 'This lecture isn’t here' : 'Something went wrong'}</h1>
+      <p className="mt-2 text-ws-soft">{signedOut ? 'Your session ended. Sign in again to go on: your lessons and your place in them are kept.' : message}</p>
+      {signedOut ? (
+        <button type="button" onClick={signIn} disabled={busy} className={`${LESSON_PRIMARY} mt-5`}>
+          {busy && <span className="spinner" aria-hidden="true" />} Sign in again
+        </button>
+      ) : (
+        <Link href={`/courses/${courseId}`} className={`${LESSON_PRIMARY} mt-5 no-underline`}>
+          Back to the course
+        </Link>
+      )}
+      {failed && <p className="mt-3 text-[15px] text-terracotta">{failed}</p>}
+    </div>
   )
 }
 

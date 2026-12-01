@@ -282,6 +282,44 @@ After the example.`,
     assert.ok(proof.type === 'box' && proof.kind === 'theorem' && proof.title === 'Proof')
   })
 
+  test('a kind written with a capital letter is that kind, with its title', () => {
+    const blocks = parseSection('s1', ':::Definition Kernel width\nHow far the weights reach.\n:::\n:::NOTE\nIt matters.\n:::\n:::Example Lyceo example: two points\nSample.\n:::\nAfter.')
+    assert.deepEqual(
+      blocks.map((b) => (b.type === 'box' ? [b.kind, b.title, b.open, b.blocks.length, !!b.own] : b.type)),
+      [['definition', 'Kernel width', false, 1, false], ['note', null, false, 1, false], ['example', 'two points', false, 1, true], 'paragraph'],
+    )
+    // Before, the fence was read as a closing one: the box and its title were lost, and only its text was left.
+    const proof = parseSection('s1', ':::Proof\nBy linearity.\n:::')[0]
+    assert.ok(proof.type === 'box' && proof.kind === 'theorem' && proof.title === 'Proof')
+    const figure = parseSection('s1', ':::Figure Figure 3: the curve\nThe curve rises.\n:::')[0]
+    assert.ok(figure.type === 'box' && figure.kind === 'note' && figure.title === 'Figure 3: the curve')
+  })
+
+  test('only for names the page knows: any other word after a fence is read as it always was', () => {
+    // A capitalised word that is no kind still closes the box it follows, and its words are dropped.
+    const closed = parseSection('s1', ':::example A\nInside.\n::: End of the example\nOutside.')
+    assert.deepEqual(closed.map((b) => (b.type === 'box' ? [b.kind, b.open, b.blocks.length] : b.type)), [['example', false, 1], 'paragraph'])
+    // In lower case an unknown name opens a note called by that name, as before.
+    const opened = parseSection('s1', ':::insight\nA thought.\n:::')[0]
+    assert.ok(opened.type === 'box' && opened.kind === 'note' && opened.title === 'Insight')
+    // Words inside a line are never a fence.
+    assert.deepEqual(parseSection('s1', 'A :::Definition in a sentence.').map((b) => b.type), ['paragraph'])
+  })
+
+  test('a box opened under another name remembers what it was called; one opened as a kind has nothing to remember', () => {
+    const called = (text: string) => {
+      const b = parseSection('s1', text)[0]
+      return b.type === 'box' ? [b.kind, b.called ?? null, b.title] : null
+    }
+    assert.deepEqual(called(':::warning Careful\nA.\n:::'), ['note', 'Warning', 'Careful'])
+    assert.deepEqual(called(':::intuition Why it works\nA.\n:::'), ['note', 'Intuition', 'Why it works'])
+    assert.deepEqual(called(':::proof\nA.\n:::'), ['theorem', 'Proof', 'Proof'])
+    assert.deepEqual(called(':::Lemma A small step\nA.\n:::'), ['theorem', 'Lemma', 'A small step'])
+    assert.deepEqual(called(':::exercise\nA.\n:::'), ['practice', 'Exercise', 'Exercise'])
+    assert.deepEqual(called(':::figure Figure 3\nIn words.\n:::'), ['note', 'Figure', 'Figure 3'])
+    for (const kind of ['definition', 'theorem', 'example', 'note', 'takeaways', 'practice']) assert.deepEqual(called(`:::${kind} T\nA.\n:::`), [kind, null, 'T'])
+  })
+
   test('a stray closing fence is ignored and an unclosed box stays marked open', () => {
     const blocks = parseSection('s1', 'Text.\n:::\n:::definition Kernel\nA weight.')
     assert.deepEqual(

@@ -22,12 +22,15 @@ import type { TechnicalDepth } from '../../lib/depth'
 import { supabase } from '../../lib/supabase'
 import { readingMinutes } from '../../lib/written-lesson'
 import { useReadingPosition } from '../../components/learn/useReadingPosition'
+import { EARLIER } from './earlier'
 import { LESSONS, type GalleryLesson } from './lessons'
 
 // The Learning Workspace, shown with lessons written by hand: the page a lecture's lesson is read on, without a
 // lecture. The sheet, the header, the sections, the figures and Ask Lyceo are the app's own components, the very
 // ones a lecture's page is made of (LessonParts, LessonDocument, AskPanel), so what is seen here is what a real
-// lesson gets. No model is called from here and nothing is saved.
+// lesson gets. Beside the three lessons in today's format it shows three in the formats lessons were stored in
+// before (earlier.ts), to see that what is already kept is still drawn whole. No model is called from here and
+// nothing is saved.
 //
 // Signed in where the learning environment is on, it opens inside the app's own shell, so the page is seen with the
 // sidebar and Ask Lyceo open or folded. Anywhere else it stands alone, with a block in the sidebar's place.
@@ -49,13 +52,14 @@ function remember(key: string, value: string) {
   }
 }
 
-const IDS = LESSONS.map((l) => l.id)
+const ALL = [...LESSONS, ...EARLIER]
+const IDS = ALL.map((l) => l.id)
 
 /** The lesson on show. Only ever mounted in the browser (the page draws nothing until it knows who is signed in). */
 function useLesson() {
   const [lessonId, setLessonId] = useState<GalleryLesson['id']>(() => remembered('lyceo-reading-lesson', IDS, IDS[0]))
   return {
-    lesson: LESSONS.find((l) => l.id === lessonId) ?? LESSONS[0],
+    lesson: ALL.find((l) => l.id === lessonId) ?? LESSONS[0],
     chooseLesson: (next: GalleryLesson['id']) => {
       remember('lyceo-reading-lesson', next)
       setLessonId(next)
@@ -299,6 +303,14 @@ function PreviewBar({ lesson, onLesson }: { lesson: GalleryLesson; onLesson: (l:
         <span aria-hidden="true" className="h-5 w-px bg-ivory/25" />
         <div role="group" aria-label="Lesson" className="flex items-center gap-0.5">
           {LESSONS.map((l) => (
+            <button key={l.id} type="button" aria-pressed={lesson.id === l.id} onClick={() => onLesson(l.id)} className={choice(lesson.id === l.id)}>
+              {l.subject}
+            </button>
+          ))}
+        </div>
+        <span aria-hidden="true" className="h-5 w-px bg-ivory/25" />
+        <div role="group" aria-label="Lessons as they were stored before" className="flex items-center gap-0.5">
+          {EARLIER.map((l) => (
             <button key={l.id} type="button" aria-pressed={lesson.id === l.id} onClick={() => onLesson(l.id)} className={choice(lesson.id === l.id)}>
               {l.subject}
             </button>

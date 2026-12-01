@@ -72,6 +72,12 @@ export type Block =
       open: boolean
       /** An example of Lyceo's own, not the lecture's: written ":::example Lyceo example: <title>", shown with its own label. */
       own?: boolean
+      /**
+       * What the box was called when it was opened under a name that isn't one of the kinds ("Warning", "Proof",
+       * "Intuition", "Figure"). It is drawn as the nearest kind, and called by its own name: a proof is not headed
+       * "Result", nor an intuition "Watch out".
+       */
+      called?: string
     }
 
 type Container = { blocks: Block[]; box: Extract<Block, { type: 'box' }> | null }
@@ -97,6 +103,9 @@ const BOX_ALIASES: Record<string, BoxKind> = {
   check: 'practice',
   summary: 'takeaways',
 }
+
+/** Every name a box can be opened with: the kinds, their other names, and the "figure" older lessons used for a box. */
+const KNOWN_BOXES = new Set<string>([...BOX_KINDS, ...Object.keys(BOX_ALIASES), 'figure'])
 
 /**
  * The cells of a table row, split on the pipes that separate cells: not on an escaped \| nor inside $...$, where a
@@ -280,6 +289,14 @@ export function parseSection(sectionId: string, source: string): Block[] {
     const fence = /^:{3,}\s*([a-z]+)?\s*(.*)$/.exec(trimmed)
     if (fence) {
       flush()
+      // A kind written with a capital (":::Definition", ":::NOTE") is the same kind: without this the fence was
+      // taken for a closing one, and the box and its title were lost. Only for names the page knows; any other
+      // word after a fence is read as it always was.
+      const capital = fence[1] ? null : /^([A-Za-z]+)\b\s*(.*)$/.exec(fence[2])
+      if (capital && KNOWN_BOXES.has(capital[1].toLowerCase())) {
+        fence[1] = capital[1].toLowerCase()
+        fence[2] = capital[2]
+      }
       const named = fence[1]?.toLowerCase()
       const opensFigure = /^:{3,}\s*figure\b\s*(.*)$/i.exec(trimmed)
       if (opensFigure && specFollows(at + 1, opensFigure[1])) {
@@ -308,6 +325,7 @@ export function parseSection(sectionId: string, source: string): Block[] {
           aside: null,
           open: true,
           ...(own ? { own: true } : {}),
+          ...(named && named !== kind ? { called: named[0].toUpperCase() + named.slice(1) } : {}),
         }
         const parent = top()
         // Takeaways inside an example sit beside it rather than inside its text.

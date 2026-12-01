@@ -176,8 +176,9 @@ function LessonBox({
   writing: boolean
   drawn?: ReadonlySet<string>
 }) {
-  // An example of Lyceo's own carries a quiet label, so the student can tell it from the lecture's examples.
-  const kind = box.own ? OWN_LABEL : BOX_LABEL[box.kind]
+  // An example of Lyceo's own carries a quiet label, so the student can tell it from the lecture's examples. A box
+  // opened under another name (a proof, a warning, an intuition) is drawn as the nearest kind and called by its own.
+  const kind = box.own ? OWN_LABEL : (box.called ?? BOX_LABEL[box.kind])
   const title = box.title ?? kind
   // A title that only repeats the kind ("Key takeaways" titled "Key takeaways") is said once.
   const named = !!box.title && box.title.trim().toLowerCase() !== kind.toLowerCase()

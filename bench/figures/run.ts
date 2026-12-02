@@ -12,6 +12,7 @@ import { CANNED_PLANS, FIGURE_SECTIONS } from './canned'
 import { cannedAnswers, costPlan, evaluate, expectationFor, FIGURES_CEILING_USD, FIGURES_LIMITS, FIGURES_MARGIN_USD, keptFrom, LESSON_MODEL, measureFigures, type Evaluation, type Parts } from './harness'
 import { MATERIALS, TAUGHT } from './materials'
 import { lessonFiles, report, summary } from './report'
+import { runSizes } from './sizes'
 
 // The figures evaluation (Visual Intelligence). From the repository root:
 //
@@ -19,6 +20,8 @@ import { lessonFiles, report, summary } from './report'
 //   npm run bench:figures -- dry        the whole harness with stand-in providers (free; output in a temp folder)
 //   npm run bench:figures -- plan       what a paid run could cost at most, and what it is expected to cost
 //   npm run bench:figures -- ledger     what paid runs have spent so far, against the ceiling
+//   npm run bench:figures -- sizes <run folder>   what a run's plan and sections weigh, field by field (no model,
+//                                       free; prints numbers and field names, never what a lesson says)
 //   npm run bench:figures -- run --run-budget 2 --confirm-paid
 //       options: --only normal-distribution,the-gradient   some lectures only
 //                --skip controls,pairs,plans-off           leave parts out
@@ -121,6 +124,12 @@ export async function main(argv: string[]) {
   const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}-${command === 'run' ? 'paid' : 'dry'}-figures`
   const model = typeof a.model === 'string' ? a.model : LESSON_MODEL
   if (command === 'checks') return checks()
+  if (command === 'sizes') {
+    const dir = argv[1]
+    if (!dir || dir.startsWith('--')) throw new Error('Give the folder of a run: npm run bench:figures -- sizes bench/private/figures/runs/<run>')
+    for (const line of runSizes(dir)) console.log(line)
+    return
+  }
   if (command === 'dry') {
     const outDir = mkdtempSync(join(tmpdir(), 'lyceo-figures-dry-'))
     const fake = fakeProviders(cannedAnswers())
@@ -168,7 +177,7 @@ export async function main(argv: string[]) {
     }
     return
   }
-  console.log('Commands: checks, dry, plan, ledger, run. See bench/figures/README.md.')
+  console.log('Commands: checks, dry, plan, ledger, sizes, run. See bench/figures/README.md.')
 }
 
 if (process.argv[1]?.endsWith(join('bench', 'figures', 'run.ts')))

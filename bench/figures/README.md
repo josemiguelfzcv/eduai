@@ -54,11 +54,14 @@ npm run bench:figures -- checks    the checks on the hand-written sections (no m
 npm run bench:figures -- dry       the whole harness with stand-in providers (no model, free)
 npm run bench:figures -- plan      what a paid run could cost at most, and what it is expected to cost
 npm run bench:figures -- ledger    what paid runs have spent so far
+npm run bench:figures -- sizes bench/private/figures/runs/<run>
+                                   what that run's plan and sections weigh, field by field (no model, free)
 npm run bench:figures -- run --run-budget 2 --confirm-paid
 ```
 
-`run` takes `--only normal-distribution,the-gradient` (some lectures only) and `--skip controls,pairs,plans-off`
-(leave parts out). A first run of one lecture, to see that everything works before the rest:
+`run` takes `--only normal-distribution,the-gradient` (some lectures only), `--skip controls,pairs,plans-off`
+(leave parts out) and `--cache none` or `--cache instructions` (the prompt cache, as `LYCEO_LESSON_CACHE` sets it in
+the app; without it, the provider's own caching, as the app does by default). A first run of one lecture, to see that everything works before the rest:
 
 ```
 npm run bench:figures -- run --only binary-search-trees --skip controls,pairs,plans-off --run-budget 0.5 --confirm-paid
@@ -90,6 +93,9 @@ Under `bench/private/figures/runs/<run>/`, which git ignores (a dry run writes t
 - `report.md`: the tables and counts above.
 - `results.json`: every plan and section with its measures, and the numbers the report states.
 - `calls.jsonl`: every model call with its tokens, cost and time, written as each finishes.
+  Input tokens are split by how each was billed (plain, written to the cache, read from it); reasoning is part of
+  the output count. `sizes` reads these two files and prints numbers and field names only, so its output can be
+  passed on while the files stay private.
 - `lessons/<lecture>.json` and `.md`: each lesson as it was written.
 
 A model's output is kept private like every benchmark output: nothing under `bench/private` is committed, pushed or

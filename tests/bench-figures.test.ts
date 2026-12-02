@@ -108,6 +108,26 @@ describe('the figures evaluation, run without a model', () => {
   })
 })
 
+describe('what a run weighs, field by field', () => {
+  test('sizes reads a run’s own files and prints numbers and field names, never what a lesson says', async () => {
+    const { result, outDir } = await dry({ lectures: ['binary-search-trees'], parts: { controls: false, pairs: false, plansOff: false } })
+    const { runSizes } = await import('../bench/figures/sizes')
+    const lines = runSizes(outDir)
+    const text = lines.join('\n')
+    assert.match(lines[0], /^Run test-run · model gpt-6\.2-sol · prompt cache implicit$/)
+    assert.match(text, /== binary-search-trees: the plan\ncall: input \d+ tokens \(plain \d+, written to cache \d+, read \d+\) · output \d+, of which reasoning \d+ · not reasoning \d+ · USD 0\.\d{6}/)
+    assert.match(text, /kept plan: \d+ characters of JSON · \d\.\d\d characters to each token that was not reasoning · content \d+ characters, keys and punctuation \d+/)
+    assert.match(text, /concepts \d+ in 5 \(\d+ each\): name \d+ · dependsOn \d+ · keyResult \d+ · mistakes \d+ · approach \d+ · lectureExample \d+ · figure \d+/)
+    assert.match(text, /an empty example for 4 concepts and "none" for 4 figures/)
+    assert.equal(lines.filter((l) => /^s\d · /.test(l)).length, 6)
+    // The plan's own sentences and the sections' are in the run's files, and none of them is printed.
+    const lesson = result.lessons['binary-search-trees']
+    const said = [lesson.plan.orientation!.problem, lesson.plan.concepts[1].keyResult!, lesson.plan.concepts[0].name, lesson.outline[2].title, Object.values(lesson.sections)[2].slice(0, 60)]
+    for (const sentence of said) assert.ok(!text.includes(sentence), sentence)
+    assert.throws(() => runSizes(join(outDir, 'lessons')), /No results\.json and calls\.jsonl/)
+  })
+})
+
 describe('what a paid run may spend', () => {
   test('the ceiling is USD 2 for the whole evaluation, and the plan fits under it', () => {
     assert.equal(FIGURES_CEILING_USD, 2)

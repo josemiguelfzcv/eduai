@@ -50,9 +50,9 @@ export type FigureDef<Spec extends FigureCommon, State> = {
   describe(spec: Spec, state: State): string
   /** The numbers the surrounding text should state, so a figure can be checked against the lesson it sits in. */
   facts(spec: Spec): FigureFact[]
-  /** For the lesson plan: when this kind of figure helps, in one line. */
+  /** For the lesson plan: what this kind of figure shows and what the student does with it, in one line. */
   when: string
-  /** For the section writer: how to write its specification. */
+  /** For the section that teaches the concept: how to write its specification. */
   guide: string
 }
 

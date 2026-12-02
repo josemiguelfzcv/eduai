@@ -2,8 +2,10 @@ import 'server-only'
 import { z } from 'zod'
 import type { PageText } from '../skill-map'
 import type { TechnicalDepth } from '../depth'
+import { FIGURES_PER_SECTION } from '../figures/block'
+import { FIGURE_TYPES, figureDef, isFigureType, type PlannedFigure } from '../figures/registry'
 import type { CheckIssue, Orientation, PlanConcept, PlannedConcept } from '../lesson-checks'
-import { parseSection, type Block, type OutlineSection, type SectionKind } from '../written-lesson'
+import { cleanOutline, parseSection, type Block, type OutlineSection, type SectionKind } from '../written-lesson'
 import { FORMAT, MAX_SOURCE_CHARS, outlineSchema, pagesForPrompt, sectionPages, skillBlock, TUTOR, type OutlineSkill, type SkillContext } from './prompts'
 
 // Lesson v2: the teaching the benchmark found best (its architecture C: a plan of concepts, prerequisites, notation
@@ -17,6 +19,11 @@ export const LESSON_V2 = 'lesson-v2'
 export const LESSON_V2_1 = 'lesson-v2.1'
 /** Lesson v2.1 with a teaching approach for each concept, and the lecture's own example noted (pedagogical autonomy). */
 export const LESSON_V2_2 = 'lesson-v2.2'
+/**
+ * Lesson v2.2 planned with figures (Visual Intelligence, behind LYCEO_FIGURES): the plan may give a concept one of
+ * the interactive figures Lyceo can draw, and the section that teaches the concept writes its specification.
+ */
+export const LESSON_V2_3 = 'lesson-v2.3'
 
 // The lecture determines the curriculum; Lyceo determines the best way to teach it. What a lesson covers (concepts,
 // definitions, formulas, assumptions, notation, terminology, methods, objectives) comes from the lecture and is held
@@ -80,25 +87,55 @@ export const planSchema = z.object({
   ),
 })
 
+const figureChoiceSchema = z.object({
+  type: z.enum(['none', ...FIGURE_TYPES] as [string, ...string[]]).describe('The kind of figure, or "none"'),
+  purpose: z.string().describe('In one sentence: what the student should do with the figure and what they should discover. Empty when the type is "none"'),
+})
+
+/** The plan's schema when figures are on: each concept also says whether one of Lyceo's figures would help teach it. */
+export const planSchemaWithFigures = planSchema.extend({
+  concepts: z.array(
+    conceptSchema.extend({
+      figure: figureChoiceSchema.describe('An interactive figure for this concept, only when one of the kinds listed would show what words and formulas leave hard to picture'),
+    }),
+  ),
+})
+
 /** The example the lecture itself uses for a concept, and whether the course relies on it (lesson v2.2). */
 export type LectureExample = { example: string; pages: number[]; courseReliesOnIt: boolean }
 
 export type LessonPlan = {
-  version: typeof LESSON_V2 | typeof LESSON_V2_1 | typeof LESSON_V2_2
-  /** approach and lectureExample come with lesson v2.2; plans made before don't have them. */
-  concepts: (PlanConcept & PlannedConcept & { mistakes: string[]; approach?: string; lectureExample?: LectureExample | null })[]
+  version: typeof LESSON_V2 | typeof LESSON_V2_1 | typeof LESSON_V2_2 | typeof LESSON_V2_3
+  /**
+   * approach and lectureExample come with lesson v2.2; plans made before don't have them. figure comes with lesson
+   * v2.3, on the concepts the plan gives one (most have none).
+   */
+  concepts: (PlanConcept & PlannedConcept & { mistakes: string[]; approach?: string; lectureExample?: LectureExample | null; figure?: PlannedFigure })[]
   notation: { symbol: string; meaning: string }[]
   /** Lesson v2.1: what the introduction establishes. Absent from lessons planned before. */
   orientation?: Orientation
 }
 
-/** The request that plans a lecture's lesson (v2). Its output is read by readPlan. */
+/**
+ * What the planner is told about figures, when they are on: when one earns its place, and the kinds there are (one
+ * line each, from the registry, so a kind added there is offered here).
+ */
+function figuresBullet() {
+  return `- figures: Lyceo can draw a few kinds of interactive figure, which the student works with their own hands (the kinds are listed below). For each concept, decide whether one of them would let the student see or try something that words and formulas alone leave hard to picture: how a result changes as a parameter moves, how a procedure advances one step at a time, which way a quantity grows. If so, give its type and its purpose: in one sentence, what the student should do with it and what they should discover. Otherwise its type is "none" and its purpose is empty. Most concepts need none, and a lesson with no figure at all is fine: a figure that only decorates, that repeats what a sentence already says, or that shows something other than the concept is worse than none. Plan a figure only where the lecture teaches what that kind of figure shows, at most one for a concept and at most ${FIGURES_PER_SECTION} in one section, and never for the introduction or the closing section. The kinds:
+${FIGURE_TYPES.map((type) => `  - ${type}: ${figureDef(type)!.when}.`).join('\n')}`
+}
+
+/**
+ * The request that plans a lecture's lesson (v2). Its output is read by readPlan. `figures`: LYCEO_FIGURES is on, so
+ * the plan may give a concept a figure; without it the request is exactly what it was before figures existed.
+ */
 export function planRequest(opts: {
   courseName: string | null | undefined
   lectureTitle: string
   skills: OutlineSkill[]
   pages: PageText[]
   graded: boolean
+  figures?: boolean
 }) {
   const skillList = opts.skills
     .map((s) => `- id ${s.id}: ${s.name}${s.objective ? `. Goal: ${s.objective}` : ''}${s.pages.length ? ` (pages ${s.pages.join(', ')})` : ''}`)
@@ -106,7 +143,7 @@ export function planRequest(opts: {
   const system = `${TEACHER_V2}
 
 Plan a written lesson that teaches this lecture so the student understands it, not only reads it. The lecture decides what the lesson covers: plan every idea it teaches, so nothing examinable is left out. You decide how to teach it. Study the lecture first, then plan:
-- concepts: the ideas the student must understand, in teaching order: what builds on what, which need not be the lecture's order. For each: its name as a syllabus would name it, what it depends on (earlier concepts by their exact names, or prior knowledge the lecture assumes), the definition or result at its core in the lecture's notation, the mistakes students most often make with it, how you will make it click (the simplest example, analogy or route in; your own when it beats the lecture's), and the example the lecture itself uses for it, if any, with whether the course relies on that example.
+- concepts: the ideas the student must understand, in teaching order: what builds on what, which need not be the lecture's order. For each: its name as a syllabus would name it, what it depends on (earlier concepts by their exact names, or prior knowledge the lecture assumes), the definition or result at its core in the lecture's notation, the mistakes students most often make with it, how you will make it click (the simplest example, analogy or route in; your own when it beats the lecture's), and the example the lecture itself uses for it, if any, with whether the course relies on that example.${opts.figures ? `\n${figuresBullet()}` : ''}
 - notation: every symbol the lecture uses and what it means there, exactly as the lecture writes it.
 - orientation: what a professor would establish before teaching anything: the problem the lecture solves, in plain words; why it matters; what the student needs to know already; how the main concepts connect (by their exact names, in teaching order); what the student will be able to explain or do by the end; the clearest concrete example, motivating problem, analogy or application to open with (the lecture's own if it is clear, or a simpler one of yours: say which); and the pages all this draws on. What you say about the lecture must be in it.
 - sections: between 4 and 9, in teaching order. The first is the introduction (kind "introduction"): it orients the student using the orientation, teaches no concept formally (no concepts of its own), and takes 3 to 5 minutes. After it, each section is responsible for one or two concepts (their exact names) and comes after every concept they depend on. Give the lecture pages it draws on, whether it must work an example with concrete numbers, and its reading time: about 3 minutes for a light idea, up to 12 for a hard derivation. After the introduction come the foundations: background the lecture assumes but a student may lack, taught from standard knowledge of the field (plan it only when it is needed). End with a short section that ties the ideas together.
@@ -119,7 +156,7 @@ ${skillList || '(none)'}
 
 The lecture:
 ${pagesForPrompt(opts.pages)}`
-  return { system, prompt, maxOutputTokens: 6000, schema: planSchema }
+  return { system, prompt, maxOutputTokens: 6000, schema: opts.figures ? planSchemaWithFigures : planSchema }
 }
 
 const clean = (s: unknown, max: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -132,12 +169,27 @@ function lectureExampleOf(raw: { example?: unknown; pages?: unknown[]; courseRel
   return { example, pages, courseReliesOnIt: raw?.courseReliesOnIt === true }
 }
 
+/**
+ * The figure the planner gave a concept, or null: one of the kinds Lyceo can draw, with a purpose that says
+ * something. "none", a kind nobody knows, or a kind given without saying what it is for is no figure.
+ */
+function plannedFigureOf(raw: { type?: unknown; purpose?: unknown } | null | undefined): PlannedFigure | null {
+  const type = typeof raw?.type === 'string' ? raw.type.trim() : ''
+  const purpose = clean(raw?.purpose, 300)
+  if (!isFigureType(type) || purpose.split(/\s+/).filter(Boolean).length < 4) return null
+  return { type, purpose }
+}
+
 type PlanOutput = z.infer<typeof planSchema>
 type ConceptOutput = PlanOutput['concepts'][number]
 type AddedInV22 = 'approach' | 'lectureExample'
-/** What readPlan reads: the planner's output, where the fields lesson v2.2 added may be missing. */
+/** What readPlan reads: the planner's output, where the fields lesson v2.2 and v2.3 added may be missing. */
 export type PlanInput = Omit<PlanOutput, 'concepts' | 'orientation'> & {
-  concepts: (Omit<ConceptOutput, AddedInV22> & { approach?: string; lectureExample?: ConceptOutput['lectureExample'] | null })[]
+  concepts: (Omit<ConceptOutput, AddedInV22> & {
+    approach?: string
+    lectureExample?: ConceptOutput['lectureExample'] | null
+    figure?: { type?: unknown; purpose?: unknown } | null
+  })[]
   orientation: Omit<PlanOutput['orientation'], 'hookIsOwn'> & { hookIsOwn?: boolean }
 }
 
@@ -148,16 +200,22 @@ export type PlanInput = Omit<PlanOutput, 'concepts' | 'orientation'> & {
 export function readPlan(
   raw: PlanInput,
   outline: OutlineSection[],
+  /** figures: the plan was asked for with figures on. Otherwise a figure in the answer is not read at all. */
+  opts: { figures?: boolean } = {},
 ): { outline: OutlineSection[]; plan: LessonPlan } {
   const concepts = (raw.concepts ?? [])
-    .map((c) => ({
-      name: clean(c.name, 120),
-      dependsOn: (c.dependsOn ?? []).map((d) => clean(d, 120)).filter(Boolean).slice(0, 8),
-      keyResult: clean(c.keyResult, 600) || null,
-      mistakes: (c.mistakes ?? []).map((m) => clean(m, 300)).filter(Boolean).slice(0, 4),
-      approach: clean(c.approach, 400),
-      lectureExample: lectureExampleOf(c.lectureExample),
-    }))
+    .map((c) => {
+      const figure = opts.figures ? plannedFigureOf(c.figure) : null
+      return {
+        name: clean(c.name, 120),
+        dependsOn: (c.dependsOn ?? []).map((d) => clean(d, 120)).filter(Boolean).slice(0, 8),
+        keyResult: clean(c.keyResult, 600) || null,
+        mistakes: (c.mistakes ?? []).map((m) => clean(m, 300)).filter(Boolean).slice(0, 4),
+        approach: clean(c.approach, 400),
+        lectureExample: lectureExampleOf(c.lectureExample),
+        ...(figure ? { figure } : {}),
+      }
+    })
     .filter((c) => c.name)
     .slice(0, 30)
   const known = new Map(concepts.map((c) => [c.name.toLowerCase(), c.name]))
@@ -185,7 +243,7 @@ export function readPlan(
     hookIsOwn: !!o?.hookIsOwn,
     pages: [...new Set((o?.pages ?? []).map(Number).filter((n) => Number.isInteger(n)))].slice(0, 8),
   }
-  return { outline: sections, plan: { version: LESSON_V2_2, concepts, notation, orientation } }
+  return { outline: sections, plan: { version: opts.figures ? LESSON_V2_3 : LESSON_V2_2, concepts, notation, orientation } }
 }
 
 /**
@@ -269,6 +327,69 @@ export function assignOrphans(outline: OutlineSection[], plan: LessonPlan): Outl
     if (best >= 0) out[best].concepts.push(c.name)
   }
   return out
+}
+
+// ---------- the figures a plan gives its sections ----------
+
+/** A section that teaches concepts: the introduction, practice and the closing section never carry a figure. */
+const carriesFigures = (s: OutlineSection) => s.kind !== 'introduction' && s.kind !== 'summary' && s.kind !== 'practice'
+
+/**
+ * The figures each section is to write, by section id: the figures of the concepts it is responsible for, in the
+ * order it lists them. A concept's figure belongs to the first section that teaches it, and a section has at most
+ * FIGURES_PER_SECTION (the page draws no more). Only a lesson planned with figures (v2.3) has any.
+ */
+export function sectionFigures(outline: OutlineSection[], plan: LessonPlan | null): Map<string, { concept: string; figure: PlannedFigure }[]> {
+  const out = new Map<string, { concept: string; figure: PlannedFigure }[]>()
+  if (plan?.version !== LESSON_V2_3) return out
+  const byName = new Map(plan.concepts.map((c) => [c.name, c]))
+  const given = new Set<string>()
+  for (const s of outline) {
+    if (!carriesFigures(s)) continue
+    const mine: { concept: string; figure: PlannedFigure }[] = []
+    for (const name of s.concepts ?? []) {
+      const figure = byName.get(name)?.figure
+      if (!figure || given.has(name) || mine.length >= FIGURES_PER_SECTION) continue
+      given.add(name)
+      mine.push({ concept: name, figure })
+    }
+    if (mine.length) out.set(s.id, mine)
+  }
+  return out
+}
+
+/**
+ * Keeps the figures a lesson can use and drops the rest from the plan: one planned for a concept no teaching section
+ * is responsible for, or past a section's limit, would never be written. Returns the concepts that lost theirs.
+ */
+export function capFigures(outline: OutlineSection[], plan: LessonPlan): { plan: LessonPlan; dropped: string[] } {
+  const kept = new Set([...sectionFigures(outline, plan).values()].flatMap((list) => list.map((f) => f.concept)))
+  const dropped: string[] = []
+  const concepts = plan.concepts.map((c) => {
+    if (!c.figure || kept.has(c.name)) return c
+    dropped.push(c.name)
+    const rest = { ...c }
+    delete rest.figure
+    return rest
+  })
+  return dropped.length ? { plan: { ...plan, concepts }, dropped } : { plan, dropped }
+}
+
+/**
+ * The plan a lesson is kept with, from the planner's answer: read, made teachable in order, opened with its
+ * introduction, its orientation completed from its own content and, when figures are on, its figures kept where a
+ * section can write them. The app (ensureLesson) and the figures evaluation (bench/figures) both go through here,
+ * so the evaluation measures the plans students get.
+ */
+export function keepPlan(
+  raw: PlanInput,
+  o: { known: { skillIds: Set<number>; pages: Set<number> }; pageNumbers: number[]; lectureTitle: string; figures?: boolean },
+): { outline: OutlineSection[]; plan: LessonPlan; filled: string[]; droppedFigures: string[] } {
+  const read = readPlan(raw, cleanOutline(raw.sections, o.known), { figures: o.figures })
+  const introduced = withIntroduction(assignOrphans(read.outline, read.plan), read.plan, o.pageNumbers)
+  const completed = completeOrientation(introduced.plan, introduced.outline, o.lectureTitle)
+  const capped = o.figures ? capFigures(introduced.outline, completed.plan) : { plan: completed.plan, dropped: [] as string[] }
+  return { outline: introduced.outline, plan: capped.plan, filled: completed.filled, droppedFigures: capped.dropped }
 }
 
 // ---------- a section ----------

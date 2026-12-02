@@ -238,7 +238,7 @@ export const normalDistribution: FigureDef<NormalSpec, NormalState> = {
       ...(shadesInterval(spec) ? [{ name: 'probability of the shaded interval', value: intervalProbability(start.mean, start.sd, start.from, start.to) }] : []),
     ]
   },
-  when: 'a normal distribution whose mean, spread or an interval probability the student should see change',
+  when: 'a normal distribution: the student moves its mean, its standard deviation and the ends of a shaded interval, and sees the curve and the interval’s probability change',
   guide: `normal_distribution: the density curve of a normal distribution, with the probability of an interval shaded as an area.
 {"type":"normal_distribution","v":1,"title":"...","goal":"...","look":"...","mean":{"value":0,"min":-3,"max":3,"step":0.5},"sd":{"value":1,"min":0.5,"max":2.5,"step":0.25},"interval":{"from":-1,"to":1},"controls":["mean","sd","interval"]}
 - mean and sd: the value the figure opens with, and the range and step the student may move it in. Use the lesson's own numbers. min, max and value are whole steps apart; sd.min is above 0.

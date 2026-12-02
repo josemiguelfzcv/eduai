@@ -11,6 +11,7 @@ import { tracked, trackedStreamCall } from './ai'
 import { buildAskContext } from './ask-context'
 import { HttpError } from './auth'
 import { loadLearning, materialInfos, materialPages } from './learning-data'
+import { figuresEnabled } from './figures-flag'
 import { eventResponse, failureOf, withFallback } from './model-call'
 import { escalation, route, type Route } from './model-routing'
 import { languageModel, outputRoom, providerOptions } from './models'
@@ -18,16 +19,13 @@ import { outlineRequest, sectionPages, sectionRequest, studentNotesText, TEACHER
 import {
   ASK_DEPTH,
   askRequestV2,
-  assignOrphans,
-  completeOrientation,
   depthNote,
   INTUITIVE_ASK,
   intuitiveQuestion,
+  keepPlan,
   planRequest,
-  readPlan,
   rewriteRequest,
   sectionRequestV2,
-  withIntroduction,
   type LessonPlan,
 } from './prompts-v2'
 import { SECTION_FAILED, writeCheckedSection, type ModelRequest, type SectionOutcome } from './section-writer'
@@ -498,7 +496,9 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
   let plan: LessonPlan | null = null
   let model = rt.model
   if (rt.profile === 'v2') {
-    const req = planRequest(planInput)
+    // Read once, when the lesson is planned: the plan says for good whether this lesson has figures.
+    const figures = figuresEnabled()
+    const req = planRequest({ ...planInput, figures })
     const done = await withFallback(rt, (id, fallbackFrom) => {
       const maxOutputTokens = outputRoom(id, req.maxOutputTokens)
       return tracked(
@@ -518,14 +518,22 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
       )
     })
     model = done.model
-    const read = readPlan(done.value.output, cleanOutline(done.value.output.sections, known))
     const pageNumbers = pages.map((p) => p.n)
     // Every new lesson opens with its introduction, and the orientation it is written from is complete: what the
     // planner left thin is filled from its own plan, never by another model call.
-    const introduced = withIntroduction(assignOrphans(read.outline, read.plan), read.plan, pageNumbers)
-    const completed = completeOrientation(introduced.plan, introduced.outline, m.title)
+    const completed = keepPlan(done.value.output, { known, pageNumbers, lectureTitle: m.title, figures })
     plan = completed.plan
-    outline = introduced.outline
+    outline = completed.outline
+    if (figures)
+      console.log(
+        JSON.stringify({
+          event: 'lesson_plan_figures',
+          material: materialId,
+          concepts: plan.concepts.length,
+          figures: plan.concepts.flatMap((c) => (c.figure ? [c.figure.type] : [])),
+          dropped: completed.droppedFigures.length,
+        }),
+      )
     const checked = checkPlan({
       concepts: plan.concepts,
       sections: outline.map((s) => ({ ...s, concepts: s.concepts ?? [] })),

@@ -428,7 +428,7 @@ export const gradientField: FigureDef<GradientSpec, GradientState> = {
       { name: 'length of the gradient', value: length },
     ]
   },
-  when: 'the gradient of a function of two variables: which way it points, how long it is, and how it sits on the level curves',
+  when: 'the gradient of a function of two variables: the student moves a point over its level curves, or over its surface in three dimensions, and sees which way the gradient points there, how long it is, and how it crosses the level curve',
   guide: `gradient_field: the level curves of f(x, y), a point the student moves, and the gradient at that point as an arrow.
 {"type":"gradient_field","v":1,"title":"...","goal":"...","look":"...","function":{"kind":"quadratic","a":1,"b":1},"view":{"x":[-3,3],"y":[-3,3]},"point":{"x":1,"y":0.5},"show":{"curves":true,"field":false},"controls":["point","curves","field"]}
 - function: one of

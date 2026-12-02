@@ -273,7 +273,7 @@ export const bstSearch: FigureDef<BstSpec, BstState> = {
       ...(spec.compare ? [{ name: 'levels with the second insertion order', value: buildBst(spec.compare).levels }] : []),
     ]
   },
-  when: 'searching a binary search tree step by step, or seeing how the order of insertion (a balanced tree against a lopsided one) changes how many comparisons a search takes',
+  when: 'searching a binary search tree: the student steps through a search one comparison at a time beside its code, searches for other values, and switches between two orders of insertion (a balanced tree against a lopsided one) to see the number of comparisons change',
   guide: `bst_search: a binary search tree built from its keys, and a search run one comparison at a time beside the code.
 {"type":"bst_search","v":1,"title":"...","goal":"...","look":"...","keys":[50,30,70,20,40,60,80],"target":60,"compare":[20,30,40,50,60,70,80],"controls":["target","order"]}
 - keys: 1 to ${MAX_KEYS} different whole numbers, in the order they are inserted. That order decides the tree: never describe the tree's shape, the figure builds it.

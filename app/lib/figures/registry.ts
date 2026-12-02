@@ -22,6 +22,14 @@ export type FigureType = keyof typeof FIGURES
 export const FIGURE_TYPES = Object.keys(FIGURES) as FigureType[]
 export type FigureSpec = NormalSpec | BstSpec | GradientSpec
 
+/**
+ * A figure a lesson's plan gives a concept: which kind, and what it is for (what the student should do with it and
+ * what they should discover). The plan only chooses; the section that teaches the concept writes its specification.
+ */
+export type PlannedFigure = { type: FigureType; purpose: string }
+
+export const isFigureType = (type: unknown): type is FigureType => typeof type === 'string' && figureDef(type) !== null
+
 export function figureDef(type: string): AnyFigureDef | null {
   return Object.prototype.hasOwnProperty.call(FIGURES, type) ? (FIGURES as Record<string, AnyFigureDef>)[type] : null
 }

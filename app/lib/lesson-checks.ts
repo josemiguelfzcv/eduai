@@ -1,4 +1,5 @@
 import katex from 'katex'
+import { figureClaims, type SaidAboutFigure } from './figures/claims'
 import { readFigure, type FigureSpec, type PlannedFigure } from './figures/registry'
 import { INLINE_MATH } from './lesson-render'
 import { figureKind, FIGURES_PER_SECTION } from './figures/block'
@@ -126,6 +127,63 @@ export function drawnFigures(blocks: Block[]): { spec: FigureSpec; block: Extrac
       return read.ok ? [{ spec: read.spec, block }] : []
     })
 }
+
+/** A section's teaching text as a figure's claims are read from it: its prose, and each formula on its own. */
+export function saidIn(blocks: Block[]): SaidAboutFigure {
+  return {
+    prose: leaves(blocks)
+      .filter((l) => l.kind === 'prose' || l.kind === 'title')
+      .map((l) => l.text)
+      .join('\n'),
+    formulas: formulas(blocks).map((f) => f.tex),
+  }
+}
+
+/** A question, or a request to predict: what the text just before a figure does when it sets the student a task. */
+const ASKS = /\?|\b(?:predict|guess|estimate|what do you expect)\b/i
+
+/**
+ * Where a figure sits in its section: how many words of teaching come before it and after it, and whether the text
+ * just before it asks the student something (a question, or to predict: a rough sign, for the evaluation's count,
+ * never a check). A figure is set up by what precedes it and made sense of by what follows.
+ */
+export function figurePlace(blocks: Block[], figureId: string): { before: number; after: number; asksBefore: boolean } {
+  let before = 0
+  let after = 0
+  let passed = false
+  let last = ''
+  let asksBefore = false
+  const walk = (list: Block[]) => {
+    for (const b of list) {
+      if (b.type === 'figure') {
+        if (b.id === figureId) {
+          passed = true
+          asksBefore = ASKS.test(last)
+        }
+      } else if (b.type === 'box') {
+        walk(b.blocks)
+        if (b.aside) walk([b.aside])
+      } else if (b.type === 'paragraph' || b.type === 'list') {
+        const text = b.type === 'paragraph' ? b.text : b.items.join(' ')
+        const count = words(text).length
+        if (passed) after += count
+        else {
+          before += count
+          last = text
+        }
+      }
+    }
+  }
+  walk(blocks)
+  return { before, after, asksBefore }
+}
+
+/** Whether a figure gives the student something to do: a control to move, or a search to step through. */
+export const figureMoves = (spec: FigureSpec) => spec.type === 'bst_search' || spec.controls.length > 0
+
+/** The least teaching a figure needs before it (to know what it shows) and after it (to say what was found), in words. */
+export const FIGURE_SETUP_WORDS = 40
+export const FIGURE_FOLLOW_WORDS = 25
 
 /**
  * A section's figures in numbers, for the logs and the evaluation: how many blocks it has, the kinds of those the
@@ -319,6 +377,21 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
       code: 'figure-limit',
       message: `The section has ${drawn.length} figures; a section draws its first ${FIGURES_PER_SECTION}, so ${drawn.length - FIGURES_PER_SECTION} of them ${drawn.length - FIGURES_PER_SECTION === 1 ? "isn't" : "aren't"} shown.`,
     })
+
+  // A figure as an instrument: set up before, explained after, with something to move, and saying what the text
+  // says. All of it is worth knowing; none of it is a reason to rewrite.
+  const said = drawn.length ? saidIn(blocks) : null
+  for (const { spec, block } of drawnFigures(blocks)) {
+    const place = figurePlace(blocks, block.id)
+    if (place.before < FIGURE_SETUP_WORDS)
+      warnings.push({ code: 'figure-unprepared', message: `A figure comes after only ${place.before} words: the student doesn't yet know what it shows.` })
+    if (place.after < FIGURE_FOLLOW_WORDS)
+      warnings.push({ code: 'figure-unexplained', message: 'Nothing after a figure says what the student should have found in it.' })
+    if (!figureMoves(spec)) warnings.push({ code: 'figure-still', message: 'A figure gives the student nothing to move: it illustrates, and they cannot try anything.' })
+    for (const claim of figureClaims(spec, said!))
+      if (claim.verdict === 'contradicts')
+        warnings.push({ code: 'figure-text-mismatch', message: `The text says ${claim.what} is ${claim.said}; the figure computes ${claim.computed}.` })
+  }
 
   // What the plan gave the section against what it draws. The plan chooses and the section may still decide that a
   // figure doesn't help, so a planned figure that isn't there is worth knowing and nothing more.

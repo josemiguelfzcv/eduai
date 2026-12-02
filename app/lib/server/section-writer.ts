@@ -38,7 +38,7 @@ export const SECTION_FAILED = {
 const TIME_UP = 'time-up'
 
 /** Warnings about a figure that a rewrite, made for another reason, is told about. */
-const FIGURE_REPAIRS = new Set(['figure-invalid', 'figure-limit'])
+const FIGURE_REPAIRS = new Set(['figure-invalid', 'figure-limit', 'figure-text-mismatch'])
 
 export async function writeCheckedSection(d: {
   expect: SectionExpectation

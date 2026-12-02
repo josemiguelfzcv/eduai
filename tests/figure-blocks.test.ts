@@ -189,7 +189,9 @@ describe('the lesson’s checks', () => {
     const repaired = repairSection(cut, 'What the mean does')
     assert.ok(repaired.endsWith(`${SPEC}\n:::`))
     assert.deepEqual(shape(parseSection('s2', repaired)).slice(-1), ['figure:closed'])
-    assert.deepEqual(checkSection(repaired, expect), { ok: true, errors: [], warnings: [], words: checkSection(prose(18), expect).words })
+    // Kept, with every word of its text counted; all the checks say is that nothing follows the figure.
+    const closed = checkSection(repaired, expect)
+    assert.deepEqual({ ...closed, warnings: closed.warnings.map((w) => w.code) }, { ok: true, errors: [], warnings: ['figure-unexplained'], words: checkSection(prose(18), expect).words })
 
     const inBox = repairSection(`${prose(18)}\n\n:::example In a box\nSet-up.\n:::figure\n${SPEC}`, 'What the mean does')
     assert.deepEqual(shape(parseSection('s2', inBox)).slice(-1), [{ box: 'example', title: 'In a box', open: false, blocks: ['paragraph', 'figure:closed'] }])

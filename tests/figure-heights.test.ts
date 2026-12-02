@@ -153,9 +153,11 @@ describe('two figures to a section', () => {
   test('a figure that is not drawn is not checked for whether it could be', () => {
     const broken = figure('three').replace('"value":1,"min":0.5', '"value":0,"min":0')
     const result = checkSection([prose(12), figure('one'), figure('two'), broken].join('\n\n'), expect)
-    assert.deepEqual(result.warnings.map((w) => w.code), ['figure-limit'])
+    // (Where the figures sit in the text is another matter, with warnings of its own: tests/figures-claims.test.ts.)
+    const drawing = (codes: string[]) => codes.filter((code) => code === 'figure-limit' || code === 'figure-invalid')
+    assert.deepEqual(drawing(result.warnings.map((w) => w.code)), ['figure-limit'])
     // Among the first two it is reported as it always was.
     const early = checkSection([prose(12), broken, figure('two')].join('\n\n'), expect)
-    assert.deepEqual(early.warnings.map((w) => w.code), ['figure-invalid'])
+    assert.deepEqual(drawing(early.warnings.map((w) => w.code)), ['figure-invalid'])
   })
 })

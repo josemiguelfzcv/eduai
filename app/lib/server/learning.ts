@@ -204,24 +204,41 @@ const QUESTION_RULES = (graded: boolean) => `Question rules:
 - short_text: answerable in one to three sentences.
 - The prompt never contains or implies its answer. Hints nudge the next step and never state the answer.`
 
+/**
+ * What the Quick Check of one unit of a lesson (the learning loop) is told beyond the usual rules: its questions come
+ * right after the reading, and are best checked exactly, with no model to grade them.
+ */
+export const UNIT_CHECK_RULE =
+  '- These questions follow a part of a lesson the student has just read, and ask only about what it taught: use choice or number wherever the idea allows it, so that every answer can be checked exactly, and short_text only when the idea can only be shown in words.'
+
+/**
+ * What the model that writes a Quick Check is sent. `unit`: the Quick Check of one unit of a lesson (LYCEO_LOOP),
+ * which adds one rule; not set, the request is the one it always was.
+ */
+export function questionsRequest(opts: { plan: PlannedQuestion[]; skills: Map<number, SkillContext>; graded: boolean; unit?: boolean }) {
+  const system = `${TUTOR}
+
+You write a short Quick Check: a few questions the student answers one at a time, to see what they can do without help.
+${QUESTION_RULES(opts.graded)}
+- Write exactly one question per slot, in slot order, at the slot's difficulty and kind.${opts.unit ? `\n${UNIT_CHECK_RULE}` : ''}`
+  const used = [...new Set(opts.plan.map((p) => p.skillId))]
+  const prompt = `${used.map((id) => skillBlock(opts.skills.get(id)!)).join('\n\n')}
+
+Slots:
+${opts.plan.map((p, i) => `${i + 1}. Skill ${p.skillId}, ${DIFFICULTY[p.difficulty]}, ${FACET_TEXT[p.facet]}`).join('\n')}`
+  return { system, prompt, maxOutputTokens: 900 * opts.plan.length + 400 }
+}
+
 export async function writeQuestions(opts: {
   plan: PlannedQuestion[]
   skills: Map<number, SkillContext>
   graded: boolean
   userId: string
   studySessionId: number
+  /** The Quick Check of one unit of a lesson (LYCEO_LOOP). Not set, the request is the one it always was. */
+  unit?: boolean
 }): Promise<GeneratedQuestion[]> {
-  const system = `${TUTOR}
-
-You write a short Quick Check: a few questions the student answers one at a time, to see what they can do without help.
-${QUESTION_RULES(opts.graded)}
-- Write exactly one question per slot, in slot order, at the slot's difficulty and kind.`
-  const used = [...new Set(opts.plan.map((p) => p.skillId))]
-  const prompt = `${used.map((id) => skillBlock(opts.skills.get(id)!)).join('\n\n')}
-
-Slots:
-${opts.plan.map((p, i) => `${i + 1}. Skill ${p.skillId}, ${DIFFICULTY[p.difficulty]}, ${FACET_TEXT[p.facet]}`).join('\n')}`
-  const maxOutputTokens = 900 * opts.plan.length + 400
+  const { system, prompt, maxOutputTokens } = questionsRequest(opts)
   const { output } = await tracked(
     'write-questions',
     MODEL,

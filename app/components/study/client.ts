@@ -16,6 +16,20 @@ export async function startQuickCheck(opts: {
   return sessionId
 }
 
+/**
+ * Starts the Quick Check of one unit of a lesson (the learning loop), or opens the one that unit already has: a
+ * second click, a reload or a retry gets the same session back and nothing is written twice.
+ */
+export async function startUnitCheck(opts: { courseId: number; materialId: number; sectionId: string }) {
+  const { sessionId } = await postJSON<{ sessionId: number; resumed?: boolean; done?: boolean }>('/api/sessions', {
+    courseId: opts.courseId,
+    mode: 'quick_check',
+    unit: { materialId: opts.materialId, sectionId: opts.sectionId },
+    ...clockBody(),
+  })
+  return sessionId
+}
+
 let features: Promise<FeaturesAnswer> | null = null
 // Once known, pages opened later in the visit read it straight away.
 let known: Features | null = null

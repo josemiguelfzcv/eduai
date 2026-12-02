@@ -5,7 +5,9 @@ import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppShell, LoadingNote, useRequiredUser } from '../../components/AppShell'
 import { QuickCheckView, type Busy, type Result } from '../../components/study/QuickCheckView'
+import { trackAnswer } from '../../lib/answers-in-flight'
 import { clockBody, clockQuery } from '../../lib/clock'
+import { lessonReturnPath } from '../../lib/lesson-loop'
 import type { SessionView } from '../../lib/views'
 import type { SessionSummary } from '../../lib/study'
 import { getJSON, postJSON, supabase } from '../../lib/supabase'
@@ -77,6 +79,8 @@ export default function QuickCheck() {
   const [teachError, setTeachError] = useState<string | null>(null)
   const [skipped, setSkipped] = useState<string[]>([])
   const [closure, setClosure] = useState<{ summary: SessionSummary; paused: boolean } | null>(null)
+  // The lesson that sent the student here, when one did (the Quick Check of one of its units): the way back to it.
+  const [lesson, setLesson] = useState<string | null>(null)
   const shownAt = useRef<Record<string, number>>({})
   const teachingRef = useRef<string | null>(null)
   const skippedRef = useRef<string[]>([])
@@ -118,7 +122,14 @@ export default function QuickCheck() {
   )
 
   const load = useCallback(
-    () => getJSON<SessionView>(`/api/sessions/${id}?${clockQuery()}`).then(show, (e) => setError(e.message)),
+    () =>
+      getJSON<SessionView>(`/api/sessions/${id}?${clockQuery()}`).then(
+        (v) => {
+          setLesson(lessonReturnPath(window.location.search))
+          show(v)
+        },
+        (e) => setError(e.message),
+      ),
     [id, show],
   )
   useEffect(() => {
@@ -134,20 +145,23 @@ export default function QuickCheck() {
     setBusy('answer')
     setError(null)
     try {
-      const res = await postJSON<{
-        verdict: string
-        feedback: string | null
-        uncertain: boolean
-        clarify: string | null
-        view: SessionView
-      }>(`/api/sessions/${id}/answer`, {
-        itemId,
-        answer: dontKnow ? '' : answer,
-        dontKnow,
-        activeSeconds: activeSeconds(),
-        secondsOnQuestion: Math.round((Date.now() - (shownAt.current[itemId] ?? Date.now())) / 1000),
-        ...clockBody(),
-      })
+      // Noted while it is on its way: a lesson that asks for its next unit waits until this answer is kept.
+      const res = await trackAnswer(
+        postJSON<{
+          verdict: string
+          feedback: string | null
+          uncertain: boolean
+          clarify: string | null
+          view: SessionView
+        }>(`/api/sessions/${id}/answer`, {
+          itemId,
+          answer: dontKnow ? '' : answer,
+          dontKnow,
+          activeSeconds: activeSeconds(),
+          secondsOnQuestion: Math.round((Date.now() - (shownAt.current[itemId] ?? Date.now())) / 1000),
+          ...clockBody(),
+        }),
+      )
       if (res.clarify) {
         setClarify({ itemId, message: res.clarify })
         setView(res.view)
@@ -223,6 +237,7 @@ export default function QuickCheck() {
         teachError={teachError}
         busy={busy}
         closure={closure}
+        lesson={lesson}
         error={error}
         onSubmit={submit}
         onHint={hint}

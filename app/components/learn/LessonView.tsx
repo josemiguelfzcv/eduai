@@ -24,6 +24,7 @@ import {
 } from './LessonParts'
 import { HEADER } from '../shell/Shell'
 import type { StreamState } from '../../lib/stream-events'
+import { answersSettled } from '../../lib/answers-in-flight'
 import { sectionToRequest } from '../../lib/lesson-loop'
 import { postEvents, putKeepalive, WritingFailed } from './stream'
 import { useReadingPosition } from './useReadingPosition'
@@ -149,6 +150,9 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
       try {
         // A depth change still being saved goes first, so this section is written at the depth on screen.
         await depthSaved.current
+        // Under the learning loop, so does an answer of a Quick Check that is still being kept: the unit is asked for
+        // with it in the student's record.
+        if (looping) await answersSettled()
         const text = await postEvents(`/api/lectures/${lectureId}/sections/${id}`, clockBody(), {
           onDraft: (t) => setTexts((all) => ({ ...all, [id]: t })),
           onState: (state) => setStates((all) => ({ ...all, [id]: state })),
@@ -170,7 +174,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
         inFlight.current.delete(id)
       }
     },
-    [lectureId],
+    [lectureId, looping],
   )
 
   // The section being read is written if it isn't yet; once it is, the next one is prepared quietly. Under the

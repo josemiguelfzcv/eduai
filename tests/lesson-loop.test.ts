@@ -1,7 +1,9 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { answersInFlight, answersSettled, trackAnswer } from '../app/lib/answers-in-flight'
 import {
   CHECK_BEING_WRITTEN_MS,
   CHECK_RESUMABLE_MS,
@@ -24,7 +26,7 @@ import type { OutlineSection } from '../app/lib/written-lesson'
 
 // The Continuous Adaptive Learning Loop (behind LYCEO_LOOP), as far as it is decided without a server or a browser:
 // which section a lesson asks for, what a unit's Quick Check asks about, which of the student's sessions is a unit's
-// check, and what a request to start one does.
+// check, and what a request to start one does. tests/loop-acceptance.test.ts runs the loop end to end.
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const set = (...ids: string[]) => new Set(ids)
@@ -193,5 +195,76 @@ describe('the way back from a unit’s Quick Check', () => {
     assert.equal(lessonReturnPath('?lesson=/courses/3/assignments/12'), '/courses/3/assignments/12')
     for (const bad of ['', '?lesson=', '?lesson=https://evil.test/courses/3/lectures/7', '?lesson=//evil.test', '?lesson=/dashboard', '?lesson=/courses/3/lectures/7/../../x', '?lesson=javascript:alert(1)', '?lesson=/courses/3/lectures/7?x=1'])
       assert.equal(lessonReturnPath(bad), null, bad)
+  })
+})
+
+describe('answers on their way', () => {
+  test('nothing waits when none is', async () => {
+    assert.equal(answersInFlight(), 0)
+    await answersSettled()
+  })
+
+  test('the next unit waits until an answer still being kept is kept', async () => {
+    const order: string[] = []
+    let keep!: () => void
+    const answer = trackAnswer(new Promise<string>((resolve) => (keep = () => (order.push('answer kept'), resolve('correct')))))
+    assert.equal(answersInFlight(), 1)
+    const next = answersSettled().then(() => order.push('next unit asked for'))
+    await new Promise((r) => setTimeout(r, 5))
+    assert.deepEqual(order, [])
+    keep()
+    assert.equal(await answer, 'correct')
+    await next
+    assert.deepEqual(order, ['answer kept', 'next unit asked for'])
+    assert.equal(answersInFlight(), 0)
+  })
+
+  test('an answer that fails holds nothing back', async () => {
+    const failed = trackAnswer(Promise.reject(new Error('offline')))
+    await answersSettled()
+    await assert.rejects(failed, /offline/)
+    assert.equal(answersInFlight(), 0)
+  })
+})
+
+describe('the questions of a unit’s Quick Check', () => {
+  process.env.ANTHROPIC_API_KEY ??= 'test-key'
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+  const skills = new Map([
+    [1, { id: 1, name: 'State and check the ordering property of a binary search tree', objective: null, excerpts: [{ materialId: 7, page: 5, text: 'In a binary search tree every key in the left subtree is smaller than the node, and every key in the right subtree is larger.', quote: null }] }],
+    [2, { id: 2, name: 'Trace a search and count its comparisons', objective: 'Follow a search node by node', excerpts: [] }],
+  ])
+  const plan = [
+    { skillId: 1, difficulty: 1 as const, facet: 'conceptual' as const },
+    { skillId: 2, difficulty: 2 as const, facet: 'procedural' as const },
+  ]
+
+  test('any other Quick Check is asked for exactly as before this patch', async () => {
+    const { questionsRequest } = await import('../app/lib/server/learning')
+    // Hashes of what the code before LYCEO_LOOP sent for this input, taken from that code.
+    const plain = questionsRequest({ plan, skills, graded: false })
+    assert.deepEqual([sha(plain.system), sha(plain.prompt), plain.maxOutputTokens], ['8f16a7ce7cc1038ec3ac1011883b055d1f55f58dc9270a46f104f13cb0d72f67', 'f587a545faf2cd4435deea54ccafb2f39aac77c27d38846a0e947f1c2b1c9cbc', 2200])
+    const graded = questionsRequest({ plan, skills, graded: true })
+    assert.deepEqual([sha(graded.system), sha(graded.prompt)], ['d271446840ee1427ae387a9c9929d71f8135d9955daebaf67d944fe802e6bb2b', 'f587a545faf2cd4435deea54ccafb2f39aac77c27d38846a0e947f1c2b1c9cbc'])
+    assert.deepEqual(questionsRequest({ plan, skills, graded: false, unit: false }), plain)
+  })
+
+  test('a unit’s is asked to prefer questions whose answer can be checked exactly, and nothing else changes', async () => {
+    const { questionsRequest, UNIT_CHECK_RULE } = await import('../app/lib/server/learning')
+    const plain = questionsRequest({ plan, skills, graded: false })
+    const unit = questionsRequest({ plan, skills, graded: false, unit: true })
+    assert.equal(unit.system, `${plain.system}\n${UNIT_CHECK_RULE}`)
+    assert.deepEqual([unit.prompt, unit.maxOutputTokens], [plain.prompt, plain.maxOutputTokens])
+    assert.match(UNIT_CHECK_RULE, /use choice or number wherever the idea allows it, so that every answer can be checked exactly/)
+    assert.match(UNIT_CHECK_RULE, /ask only about what it taught/)
+  })
+
+  test('only a unit’s request names one, and the route asks for exactly the unit’s skills', () => {
+    const route = read('app/api/sessions/route.ts')
+    assert.match(route, /if \(unit\) chosen = unit\.skillIds\.map\(/)
+    assert.match(route, /unit \? \{ min: UNIT_CHECK_MIN, max: UNIT_CHECK_MAX \}/)
+    assert.match(route, /\.\.\.\(unit \? \{ unit: true \} : \{\}\)/)
+    // A request that names no unit takes the path it always took.
+    assert.match(route, /body\.unit === undefined \|\| body\.unit === null\s+\? null/)
   })
 })

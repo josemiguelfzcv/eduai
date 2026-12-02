@@ -11,6 +11,8 @@ import {
 } from '../../lib/server/learning-data'
 import { addItems, finishSession, startSession, type NewItem } from '../../lib/server/records'
 import { clientClock } from '../../lib/server/sessions'
+import { unitCheckRequest } from '../../lib/server/unit-check'
+import { UNIT_CHECK_MAX, UNIT_CHECK_MIN } from '../../lib/lesson-loop'
 import { POLICY_VERSION, type SkillStateName } from '../../lib/mastery'
 import { plainText, toItem } from '../../lib/questions'
 import { citation } from '../../lib/skill-map'
@@ -30,6 +32,7 @@ const GUIDED_SKILLS = 3
  *   course's other skills that need attention. It shows what the student can do on their own.
  *   Guided Review: up to 3 skills, each with an explanation from the material first and then practice. Everything
  *   after an explanation is practice, so it never confirms a skill on its own.
+ *   A unit's Quick Check (`unit`, under LYCEO_LOOP): 2 or 3 questions on exactly what one section of a lesson taught.
  * The questions are written now and stored with their keys apart; the browser only ever gets the questions.
  */
 export async function POST(req: NextRequest) {
@@ -40,7 +43,19 @@ export async function POST(req: NextRequest) {
     const clock = clientClock(body)
     const courseId = await assertOwnCourse(db, user.id, body.courseId)
     const learning = await loadLearning(db, { courseId, ...clock })
-    const guided = body.mode === 'guided_review'
+    // The Quick Check of one unit of a lesson (the learning loop): the one that unit already has, or its skills.
+    const unit =
+      body.unit === undefined || body.unit === null
+        ? null
+        : await unitCheckRequest(
+            db,
+            user.id,
+            courseId,
+            { materialIds: new Set(learning.materials.map((m) => m.id)), active: new Set(learning.active.map((s) => s.id)) },
+            body.unit,
+          )
+    if (unit && 'sessionId' in unit) return NextResponse.json({ sessionId: unit.sessionId, resumed: true, done: unit.done })
+    const guided = !unit && body.mode === 'guided_review'
 
     let focus: number[] = []
     if (body.materialId) focus = materialInfos(learning).find((m) => m.id === Number(body.materialId))?.skillIds ?? []
@@ -56,10 +71,12 @@ export async function POST(req: NextRequest) {
       ? [...focus.map((id) => learning.skills.get(id)!), ...others.slice(0, Math.max(0, MIN_QUESTIONS - focus.length))]
       : others
     if (guided) chosen = chosen.slice(0, GUIDED_SKILLS)
+    // A unit's check asks about what the unit taught and nothing else: no other skill of the course fills it.
+    if (unit) chosen = unit.skillIds.map((id) => learning.skills.get(id)!)
     if (!chosen.length) throw new HttpError(409, 'This course has no ideas to practice yet. Add material first.')
     const plan = planQuestions(
       chosen.map((s) => ({ facets: s.facets, state: state(s) })),
-      guided ? { max: GUIDED_SKILLS } : undefined,
+      unit ? { min: UNIT_CHECK_MIN, max: UNIT_CHECK_MAX } : guided ? { max: GUIDED_SKILLS } : undefined,
     )
     const skillIds = [...new Set(plan.map((p) => p.skillId))]
 
@@ -73,7 +90,7 @@ export async function POST(req: NextRequest) {
       )
       const graded = learning.materials.some((m) => materialIds.has(m.id) && m.policy === 'graded')
       const [written, explanations] = await Promise.all([
-        writeQuestions({ plan, skills: contexts, graded, userId: user.id, studySessionId: id }),
+        writeQuestions({ plan, skills: contexts, graded, userId: user.id, studySessionId: id, ...(unit ? { unit: true } : {}) }),
         guided
           ? writeGuidedExplanations({
               skills: skillIds.map((sid) => contexts.get(sid)!),
@@ -85,7 +102,7 @@ export async function POST(req: NextRequest) {
       const questions = plan
         .map((slot, i) => (written[i] ? toItem(`q${i + 1}`, slot, written[i]) : null))
         .filter((q): q is NewItem => q !== null)
-      if (questions.length < Math.min(3, plan.length))
+      if (questions.length < Math.min(unit ? UNIT_CHECK_MIN : 3, plan.length))
         throw new HttpError(502, 'Lyceo couldn’t write good questions this time. Try again.')
       let items: NewItem[] = questions
       if (guided) {

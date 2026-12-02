@@ -1,13 +1,17 @@
 import { before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { EARLIER } from '../../app/dev/reading/earlier'
-import type { LectureView } from '../../app/lib/views'
+import type { SessionSummary } from '../../app/lib/study'
+import type { LectureView, SessionView } from '../../app/lib/views'
 
 // The learning loop on the page (LYCEO_LOOP): the lesson is one unit at a time. Its header says where the unit sits
-// and how long the unit is, and the end of a unit offers its Quick Check, when the page can start one, and going on
-// without it. Without the loop, the page is the one it was.
+// and how long the unit is, the end of a unit offers its Quick Check and going on without it, and a Quick Check that
+// came from a lesson goes back to it. Without the loop, the page is the one it was.
 
+const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const count = (html: string, pattern: RegExp) => (html.match(pattern) ?? []).length
 const L = EARLIER.find((l) => l.id === 'earlier-first')!
 const [first, second, last] = L.sections
@@ -122,5 +126,58 @@ describe('a lesson taught one unit at a time', () => {
     const plain = renderToStaticMarkup(<LessonProgress done={2} total={5} minutesLeft={9} depth="medium" onDepth={() => {}} />)
     assert.equal(renderToStaticMarkup(<LessonProgress done={2} total={5} minutesLeft={9} depth="medium" onDepth={() => {}} unit={null} />), plain)
     assert.match(plain, /aria-valuetext="2 of 5 sections read"/)
+  })
+
+  test('the page starts a unit’s Quick Check once, and takes the student to it with the way back', () => {
+    const view = read('app/components/learn/LessonView.tsx')
+    assert.match(view, /if \(!section \|\| !onCheck \|\| startingCheck\.current\) return\s+startingCheck\.current = true/)
+    const workspace = read('app/components/learn/LectureWorkspace.tsx')
+    assert.match(workspace, /const sessionId = await startUnitCheck\(\{ courseId: owner, materialId: lectureId, sectionId \}\)\s+router\.push\(checkAddress\(sessionId, `\/courses\/\$\{owner\}\/\$\{section\}\/\$\{lectureId\}`\)\)/)
+    assert.match(workspace, /onCheck=\{check\}/)
+    assert.match(read('app/components/study/client.ts'), /unit: \{ materialId: opts\.materialId, sectionId: opts\.sectionId \}/)
+  })
+})
+
+describe('a Quick Check that came from a lesson', () => {
+  let QuickCheckView: typeof import('../../app/components/study/QuickCheckView').QuickCheckView
+  before(async () => {
+    ;({ QuickCheckView } = await import('../../app/components/study/QuickCheckView'))
+  })
+  const summary: SessionSummary = {
+    version: 1, courseName: 'Probability', minutes: 2, questions: 2, onYourOwn: ['A skill'], withHelp: [], corrected: [], partly: [], toPractice: [], uncertain: 0, overTime: [], tomorrow: null, remaining: 0, finished: true,
+  }
+  const view: SessionView = {
+    session: { id: 41, status: 'completed', mode: 'quick_check', courseId: 1, courseName: 'Probability', activeSeconds: 120, startedAt: '2026-12-02T14:10:00Z' },
+    steps: [], current: null, pendingTeach: null, questions: 2, answered: 2, remaining: 0, hints: [], hintsLeft: 0, skillNames: {}, materialTitles: {}, summary,
+  }
+  const closure = (lesson: string | null, paused = false) =>
+    renderToStaticMarkup(
+      <QuickCheckView
+        view={view} answer="" setAnswer={() => {}} clarify={null} result={null} pending={null} teachError={null} busy={null} closure={{ summary, paused }} lesson={lesson} error={null}
+        onSubmit={() => {}} onHint={() => {}} onContinue={() => {}} onRetryTeach={() => {}} onSkipTeach={() => {}} onFinish={() => {}} onResume={() => {}}
+      />,
+    )
+
+  test('goes back to that lesson when it closes, where the student decides to go on', () => {
+    const html = closure('/courses/1/lectures/7')
+    assert.match(html, /<a class="btn btn-primary no-underline" href="\/courses\/1\/lectures\/7">Back to the lesson<\/a>/)
+    assert.ok(!html.includes('Back to My Academy'))
+    // Stopped for now: keeping going comes first, the lesson is still one step away.
+    const paused = closure('/courses/1/lectures/7', true)
+    assert.ok(paused.includes('Keep going'))
+    assert.match(paused, /<a class="btn btn-quiet no-underline" href="\/courses\/1\/lectures\/7">Back to the lesson<\/a>/)
+  })
+
+  test('any other Quick Check closes as it always did', () => {
+    const html = closure(null)
+    assert.match(html, /<a class="btn btn-primary no-underline" href="\/dashboard">Back to My Academy<\/a>/)
+    assert.ok(!html.includes('Back to the lesson'))
+  })
+
+  test('the page reads the way back from its own address, and only a lesson’s path is one', () => {
+    const page = read('app/sessions/[id]/page.tsx')
+    assert.match(page, /setLesson\(lessonReturnPath\(window\.location\.search\)\)/)
+    assert.match(page, /lesson=\{lesson\}/)
+    assert.doesNotMatch(page, /useSearchParams/)
   })
 })

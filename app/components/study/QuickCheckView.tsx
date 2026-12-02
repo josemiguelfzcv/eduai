@@ -30,6 +30,8 @@ export type QuickCheckProps = {
   teachError: string | null
   busy: Busy
   closure: { summary: SessionSummary; paused: boolean } | null
+  /** The lesson this Quick Check belongs to, when it is the check of one of its units: where its closure goes back to. */
+  lesson?: string | null
   error: string | null
   onSubmit: (dontKnow?: boolean) => void
   onHint: () => void
@@ -52,7 +54,7 @@ export function QuickCheckView(p: QuickCheckProps) {
 
   let body: React.ReactNode
   if (summary) {
-    body = <SessionClosure summary={summary} paused={!!p.closure?.paused} onResume={p.onResume} />
+    body = <SessionClosure summary={summary} paused={!!p.closure?.paused} onResume={p.onResume} lesson={p.lesson ?? null} />
   } else if (p.result) {
     const step = steps.find((s) => s.item.id === p.result!.itemId)
     const teachingNext = view.pendingTeach === p.result.itemId || steps.some((s) => s.item.follows === p.result!.itemId)
@@ -509,7 +511,7 @@ function WritingExplanation(p: { error: string | null; onRetry: () => void; onSk
 }
 
 /** The closure: the day's headline in chalk, then what happened, how each skill moved and tomorrow's step. */
-function SessionClosure(p: { summary: SessionSummary; paused: boolean; onResume: () => void }) {
+function SessionClosure(p: { summary: SessionSummary; paused: boolean; onResume: () => void; lesson?: string | null }) {
   return (
     <div>
       <Closure summary={p.summary} />
@@ -519,9 +521,16 @@ function SessionClosure(p: { summary: SessionSummary; paused: boolean; onResume:
             Keep going
           </button>
         )}
-        <Link href="/dashboard" className={`btn ${p.paused ? 'btn-quiet' : 'btn-primary'} no-underline`}>
-          Back to My Academy
-        </Link>
+        {p.lesson ? (
+          // The check of one unit of a lesson: the way on is the lesson, where the student decides to continue.
+          <Link href={p.lesson} className={`btn ${p.paused ? 'btn-quiet' : 'btn-primary'} no-underline`}>
+            Back to the lesson
+          </Link>
+        ) : (
+          <Link href="/dashboard" className={`btn ${p.paused ? 'btn-quiet' : 'btn-primary'} no-underline`}>
+            Back to My Academy
+          </Link>
+        )}
       </div>
     </div>
   )

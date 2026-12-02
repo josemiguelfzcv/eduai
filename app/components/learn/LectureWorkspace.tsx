@@ -7,8 +7,9 @@ import { useRequiredUser } from '../AppShell'
 import { useCourseWorkspace } from '../shell/academy'
 import { HEADER, useShell, useWorkspaceTone } from '../shell/Shell'
 import { useSignInAgain } from '../shell/SignedOut'
-import { startQuickCheck } from '../study/client'
+import { startQuickCheck, startUnitCheck } from '../study/client'
 import { clockQuery } from '../../lib/clock'
+import { checkAddress } from '../../lib/lesson-loop'
 import { ApiError, getJSON } from '../../lib/supabase'
 import type { LectureView } from '../../lib/views'
 import { AskPanel, type AskContext } from './AskPanel'
@@ -117,6 +118,13 @@ export function LectureWorkspace({
     router.push(`/sessions/${sessionId}`)
   }
 
+  // The Quick Check of one unit (the learning loop). It knows its way back here, where the student goes on from.
+  const check = async (sectionId: string) => {
+    const owner = view?.lecture.courseId ?? courseId
+    const sessionId = await startUnitCheck({ courseId: owner, materialId: lectureId, sectionId })
+    router.push(checkAddress(sessionId, `/courses/${owner}/${section}/${lectureId}`))
+  }
+
   if (!shell || !scrollRef) {
     // Outside the learning environment (it's off here): the material's own page still works.
     return (
@@ -140,6 +148,7 @@ export function LectureWorkspace({
       scrollRef={scrollRef}
       onAsk={ask}
       onPractice={practice}
+      onCheck={check}
       onProgress={() => workspace?.reload()}
       onDeleted={() => {
         workspace?.reload()

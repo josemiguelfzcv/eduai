@@ -23,7 +23,8 @@
     "cleanup:deletions": "node --conditions=react-server --import tsx scripts/cleanup-deletions.ts",
     "bench:teach": "node --conditions=react-server --import tsx bench/teach/cli.ts",
     "bench:ask": "node --conditions=react-server --import tsx bench/ask/run.ts",
-    "bench:figures": "node --conditions=react-server --import tsx bench/figures/run.ts"
+    "bench:figures": "node --conditions=react-server --import tsx bench/figures/run.ts",
+    "bench:adaptive": "node --conditions=react-server --import tsx bench/adaptive/run.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.66",

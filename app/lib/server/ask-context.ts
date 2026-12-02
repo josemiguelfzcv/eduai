@@ -55,7 +55,7 @@ function blockText(b: Block): string {
       return title ? `[figure: ${title}]` : '[figure]'
     }
     case 'box':
-      return `[${b.kind}${b.own ? ' (Lyceo\'s own, not the lecture\'s)' : ''}${b.title ? `: ${b.title}` : ''}]\n${b.blocks.map(blockText).join('\n')}`
+      return `[${b.kind}${b.own ? ' (Lyceo\'s own, not the lecture\'s)' : b.theirs ? ' (the lecture\'s own)' : ''}${b.title ? `: ${b.title}` : ''}]\n${b.blocks.map(blockText).join('\n')}`
   }
 }
 

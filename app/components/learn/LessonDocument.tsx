@@ -24,6 +24,8 @@ export type AskAbout = (context: { sectionId: string; quote?: string; intent?: '
 
 const OWN_LABEL = 'Lyceo example'
 const OWN_NOTE = 'An example Lyceo made to explain this idea. It isn’t from your lecture.'
+const THEIRS_LABEL = 'From your lecture'
+const THEIRS_NOTE = 'An example your lecture itself uses.'
 
 const BOX_LABEL: Record<BoxKind, string> = {
   definition: 'Definition',
@@ -178,7 +180,7 @@ function LessonBox({
 }) {
   // An example of Lyceo's own carries a quiet label, so the student can tell it from the lecture's examples. A box
   // opened under another name (a proof, a warning, an intuition) is drawn as the nearest kind and called by its own.
-  const kind = box.own ? OWN_LABEL : (box.called ?? BOX_LABEL[box.kind])
+  const kind = box.own ? OWN_LABEL : box.theirs ? THEIRS_LABEL : (box.called ?? BOX_LABEL[box.kind])
   const title = box.title ?? kind
   // A title that only repeats the kind ("Key takeaways" titled "Key takeaways") is said once.
   const named = !!box.title && box.title.trim().toLowerCase() !== kind.toLowerCase()
@@ -188,11 +190,11 @@ function LessonBox({
       data-box={box.kind}
       data-box-titled={named ? '' : undefined}
       className="lw-box group/box"
-      aria-label={box.own && box.title ? `${OWN_LABEL}: ${title}` : title}
+      aria-label={box.own && box.title ? `${OWN_LABEL}: ${title}` : box.theirs && box.title ? `${THEIRS_LABEL}: ${title}` : title}
     >
       <header data-block={box.id} data-section={sectionId} className="lw-box-head">
         <h3 className="lw-box-title">
-          <span className="lw-box-kind" title={box.own ? OWN_NOTE : undefined}>
+          <span className="lw-box-kind" title={box.own ? OWN_NOTE : box.theirs ? THEIRS_NOTE : undefined}>
             {kind}
           </span>
           {named && <span className="lw-box-name" dangerouslySetInnerHTML={{ __html: renderInline(title) }} />}

@@ -45,6 +45,16 @@ describe('a lesson drawn in the Learning Workspace', () => {
     assert.ok(!/uppercase|tracking-\[/.test(html), 'no capitals: a title reads as a title')
   })
 
+  test('an example the lesson says is the lecture’s own carries that label, apart from its title', () => {
+    const html = renderToStaticMarkup(
+      <SectionBody sectionId="s1" text={[':::example From your lecture: the tree searched for 60', 'It compares with 50, 70 and 60 (p. 6).', ':::', '', ':::example The exam scores', 'Plain.', ':::'].join('\n')} />,
+    )
+    assert.match(html, /<span class="lw-box-kind" title="An example your lecture itself uses\.">From your lecture<\/span><span class="lw-box-name">the tree searched for 60<\/span>/)
+    assert.ok(html.includes('aria-label="From your lecture: the tree searched for 60"'))
+    // An example that says nothing either way is an example, as in every lesson written before.
+    assert.ok(html.includes('<span class="lw-box-kind">Example</span><span class="lw-box-name">The exam scores</span>'))
+  })
+
   test('every kind of box of the lessons is marked', () => {
     const html = LESSONS.map((l) => page(l.id)).join('')
     for (const kind of ['definition', 'theorem', 'example', 'note', 'takeaways', 'practice']) assert.ok(html.includes(`data-box="${kind}"`), kind)

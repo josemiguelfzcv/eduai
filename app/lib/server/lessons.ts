@@ -3,12 +3,13 @@ import { generateText, Output, streamText } from 'ai'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { DEFAULT_DEPTH, parseDepth, type TechnicalDepth } from '../depth'
 import { checkAnswer, checkPlan, checkSection, figureSummary, type CheckIssue } from '../lesson-checks'
+import { NOTHING_ESTABLISHED } from '../adaptive/brief'
 import { inCourseOrder } from '../adaptive/course-memory'
 import { STATE_LABEL } from '../mastery'
 import type { StreamEvent } from '../stream-events'
 import type { LectureSummary, LectureView, LessonMessage, MaterialRole } from '../views'
 import { cleanOutline, type OutlineSection, type ReadingAnchor } from '../written-lesson'
-import { adaptiveEnabled, loadMemories, planAdaptiveOf } from './adaptive'
+import { adaptiveEnabled, loadAsked, loadMemories, planAdaptiveOf, sectionBriefOf } from './adaptive'
 import { tracked, trackedStreamCall } from './ai'
 import { buildAskContext } from './ask-context'
 import { HttpError } from './auth'
@@ -27,6 +28,8 @@ import {
   INTUITIVE_ASK,
   intuitiveQuestion,
   keepPlan,
+  LESSON_V2_4,
+  openFigureKinds,
   plannedFigures,
   planRequest,
   rewriteRequest,
@@ -637,8 +640,27 @@ export async function writeSection(
   ])
   const skills = view.skills.filter((s) => section.skillIds.includes(s.id))
   const written = view.lesson?.sections ?? {}
-  const notes = await studentNotes(db, userId, skills)
   const rt = route('lesson-section')
+  // A lesson planned for this student (v2.4) is written for them while LYCEO_ADAPTIVE is on: the section is told what
+  // their own answers establish as of now, so answers given since the plan was made are in it. Any other lesson, and
+  // this one while the flag is off, is written exactly as it always was.
+  const adaptive = rt.profile === 'v2' && adaptiveEnabled() && lesson.plan?.version === LESSON_V2_4
+  let brief: string | null = null
+  if (adaptive) {
+    // As for the plan: if what is known about the student can't be read, the section is written for a capable
+    // newcomer rather than not at all.
+    try {
+      const [memories, messages] = await Promise.all([
+        loadMemories(db, userId, m, clock, { plans: false, courseName: view.lecture.courseName }),
+        loadAsked(db, userId, materialId),
+      ])
+      brief = sectionBriefOf(memories, { section, plan: lesson.plan, outline: lesson.outline, messages })
+    } catch (err) {
+      console.warn(JSON.stringify({ event: 'lesson_adaptive_unavailable', material: materialId, section: sectionId, step: 'section', error: err instanceof Error ? err.message.slice(0, 200) : 'unknown' }))
+      brief = NOTHING_ESTABLISHED
+    }
+  }
+  const notes = brief === null ? await studentNotes(db, userId, skills) : ''
   const graded = m.policy === 'graded'
   // The depth is read once, now, and this whole request (every attempt) uses it: a change made while it runs applies
   // to the next section, never halfway through this one.
@@ -647,6 +669,7 @@ export async function writeSection(
   // before, or while they were off, is written exactly as it always was.
   const figures = rt.profile === 'v2' && figuresEnabled()
   const planned = plannedFigures(lesson.outline, lesson.plan, sectionId, figures)
+  const open = adaptive ? openFigureKinds(lesson.outline, lesson.plan, sectionId, figures) : []
   const cache: LessonCache = rt.profile === 'v2' ? lessonCache() : 'implicit'
   const first: ModelRequest =
     rt.profile === 'v2'
@@ -663,6 +686,7 @@ export async function writeSection(
           depth,
           figures,
           ...(cache === 'instructions' ? { layout: 'stable' as const } : {}),
+          ...(brief !== null ? { adaptive: { brief } } : {}),
         })
       : withDepth(
           sectionRequest({
@@ -677,7 +701,7 @@ export async function writeSection(
           }),
           depth,
         )
-  const expect = expectationOf(section, lesson.plan, pages.map((p) => p.n), planned?.map((p) => p.figure))
+  const expect = expectationOf(section, lesson.plan, pages.map((p) => p.n), planned?.map((p) => p.figure), adaptive ? { openFigures: open } : null)
   let wroteWith = rt.model
   // A failed draft is rewritten from where it got to only at the depth it was written at; at another depth the
   // section is written afresh, so it doesn't mix two ways of teaching.
@@ -727,6 +751,8 @@ export async function writeSection(
               status: outcome.status,
               attempts: outcome.attempts,
               planned: (planned ?? []).map((p) => p.figure.type),
+              // The kinds this section could add on its own (lesson v2.4): what it drew beyond its plan came from these.
+              ...(open.length ? { open } : {}),
               drawn: drew.drawn,
               invalid: drew.invalid,
               warnings: outcome.warnings.filter((w) => w.code.startsWith('figure-')).map((w) => w.code),

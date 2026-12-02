@@ -108,13 +108,13 @@ export async function writeCheckedSection(d: {
       }
       longest = Math.max(longest, now() - began)
       d.emit({ type: 'state', state: 'validating', attempt: i })
-      let content = repairSection(out.text, d.expect.title)
+      let content = repairSection(out.text, d.expect.title, d.expect)
       let result = checkSection(content, d.expect)
       // A figure never costs the student the explanation, nor a wait for a rewrite. If a whole draft fails only
       // because of what a figure block did to the text around it (the same text passes with its figures set aside),
       // it is kept that way: the page says a figure belongs there, and the checks' warnings and the log say why.
       if (!result.ok && out.finishReason === 'stop') {
-        const aside = repairSection(setAsideFigures(out.text), d.expect.title)
+        const aside = repairSection(setAsideFigures(out.text), d.expect.title, d.expect)
         const again = aside === content ? null : checkSection(aside, d.expect)
         if (again?.ok) {
           console.warn(JSON.stringify({ event: 'section_figure_set_aside', section: d.expect.id, attempt: i, problems: result.errors.map((p) => p.code) }))

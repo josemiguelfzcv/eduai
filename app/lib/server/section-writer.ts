@@ -14,7 +14,8 @@ import { setAsideFigures } from '../written-lesson'
 // longest one so far still fits before the deadline, and a call still running at the deadline is stopped, so the
 // student always gets an answer before the platform would cut the request off.
 
-export type ModelRequest = { system: string; prompt: string; maxOutputTokens: number }
+/** stableSystem: the system message is the one every section shares (prompts-v2.ts: the stable layout), so it may be cached. */
+export type ModelRequest = { system: string; prompt: string; maxOutputTokens: number; stableSystem?: boolean }
 
 export type SectionOutcome = {
   status: 'complete' | 'failed'

@@ -527,17 +527,37 @@ ${graded ? '- This material is a graded assignment: orient them to the ideas it 
 ${brief}`
 }
 
-function sectionRules(section: OutlineSection, graded: boolean) {
+const WORKED_EXAMPLE_RULE =
+  '- Work an example with concrete numbers through to the end in a :::example box, then check the answer (units, a special case, or whether it is plausible). Make it your own, as simple as the idea allows, unless the lecture\'s example is already the clearest; where the course relies on the lecture\'s example (marked below), work yours first, then walk through the lecture\'s and cite its page. Where an earlier section set up numbers, continue with them.'
+const GRADED_SECTION_RULE = '- This material is a graded assignment: teach the ideas with your own examples, and never solve or restate its problems.'
+
+/**
+ * How a section is taught. `stable`: the rules as every section of every lesson shares them, with nothing in them
+ * that differs from one section to the next (its reading time, whether it works an example, its kind, graded work):
+ * those are said with the section itself instead (sectionParticulars), so that these instructions are the same
+ * message every time and the provider can cache them.
+ */
+function sectionRules(section: OutlineSection, graded: boolean, stable = false) {
   return `You are writing one section of a written lesson. The goal is understanding: after reading it, the student should be able to explain the idea in their own words and use it on a problem they have not seen. Teach it the way an excellent professor's notes would:
 - Open with the question the idea answers, and give the intuition in plain words before any notation.
 - Build on what earlier sections taught (listed below): refer back to it by name instead of teaching it again. Define every new term before using it. Keep every symbol, variable and number consistent with the notation table and with earlier sections.
 - Name each concept this section is responsible for exactly as the plan names it, in **bold**, where you first explain it, and write out the result at its core in displayed math.
 - Derive results step by step: show each algebraic step a student needs and say why it holds. Fill in the steps the lecture skips, and state the assumptions a result needs.
-${section.workedExample ? '- Work an example with concrete numbers through to the end in a :::example box, then check the answer (units, a special case, or whether it is plausible). Make it your own, as simple as the idea allows, unless the lecture\'s example is already the clearest; where the course relies on the lecture\'s example (marked below), work yours first, then walk through the lecture\'s and cite its page. Where an earlier section set up numbers, continue with them.\n' : ''}- Take on the mistakes students most often make with this idea, and those this student has made (in the notes): show why the wrong reasoning fails, in a :::note box.
+${!stable && section.workedExample ? `${WORKED_EXAMPLE_RULE}\n` : ''}- Take on the mistakes students most often make with this idea, and those this student has made (in the notes): show why the wrong reasoning fails, in a :::note box.
 - Be exact about which object a property belongs to: before saying that something is symmetric, normalized, positive, bounded, linear or independent, check that it holds for exactly that quantity (scores and the probabilities computed from them can differ). Where the lecture states it, follow the lecture.
 - Cite the lecture's pages for what you take from it (its definitions, results, claims and examples), like (p. 12); never for what is yours.
-- Depth follows difficulty: a light idea gets a short treatment, a hard derivation gets every step. The plan gives this section about ${section.minutes} minutes of reading; that is the size the idea warrants, not a limit. Every paragraph must teach something new: no repetition, no padding, no summary of what you are about to do, and no closing questions (practice comes separately).
-${KIND_RULE[section.kind] ? `${KIND_RULE[section.kind]}\n` : ''}${graded ? '- This material is a graded assignment: teach the ideas with your own examples, and never solve or restate its problems.\n' : ''}`
+- Depth follows difficulty: a light idea gets a short treatment, a hard derivation gets every step. The plan gives ${stable ? 'each section a reading time, stated with the section below' : `this section about ${section.minutes} minutes of reading`}; that is the size the idea warrants, not a limit. Every paragraph must teach something new: no repetition, no padding, no summary of what you are about to do, and no closing questions (practice comes separately).
+${!stable && KIND_RULE[section.kind] ? `${KIND_RULE[section.kind]}\n` : ''}${!stable && graded ? `${GRADED_SECTION_RULE}\n` : ''}`
+}
+
+/** What the stable layout says with the section itself: the rules that depend on it, in the words they always had. */
+function sectionParticulars(section: OutlineSection, graded: boolean): string[] {
+  return [
+    ...(section.workedExample ? [WORKED_EXAMPLE_RULE] : []),
+    `- The plan gives this section about ${section.minutes} minutes of reading.`,
+    ...(KIND_RULE[section.kind] ? [KIND_RULE[section.kind]!] : []),
+    ...(graded ? [GRADED_SECTION_RULE] : []),
+  ]
 }
 
 /** A sentence with its page reference before the full stop: "A network predicting X (p. 4)." */
@@ -598,6 +618,13 @@ export function sectionRequestV2(opts: {
    * without it, the request is exactly what it was before figures existed.
    */
   figures?: boolean
+  /**
+   * "stable" (LYCEO_LESSON_CACHE=instructions): the same request with its text arranged so that the system message
+   * is identical for every section of every lesson at a depth, and can be cached: what depends on the section (its
+   * reading time, a worked example, its kind, its figure, the student's notes) moves from the system message to the
+   * prompt, word for word. The introduction, whose instructions are its own, keeps the usual arrangement.
+   */
+  layout?: 'stable'
 }) {
   const index = opts.outline.findIndex((s) => s.id === opts.sectionId)
   const section = opts.outline[index]
@@ -614,12 +641,20 @@ export function sectionRequestV2(opts: {
   const planned = plannedFigures(opts.outline, opts.plan, section.id, opts.figures)
   const figureOf = new Map((planned ?? []).map((p) => [p.concept, p.figure]))
   const aboutFigures = planned?.length ? figureRules(planned) : planned && previous && figuresOf(parseSection('previous', previous)).length ? NO_FIGURE_HERE : ''
+  const stable = opts.layout === 'stable' && !intro
   const rules = intro
     ? introductionRules(opts.plan, opts.depth, opts.graded)
-    : `${sectionRules(section, opts.graded)}
+    : `${sectionRules(section, opts.graded, stable)}
 ${DEPTH_RULES[opts.depth]}
 ${SAME_AT_EVERY_DEPTH}`
-  const system = `${TEACHER_V2}
+  const system = stable
+    ? `${TEACHER_V2}
+
+${CURRICULUM_AND_TEACHING}
+
+${rules}
+${FORMAT}`
+    : `${TEACHER_V2}
 
 ${CURRICULUM_AND_TEACHING}
 
@@ -627,6 +662,9 @@ ${rules}
 ${FORMAT}${aboutFigures ? `\n\n${aboutFigures}` : ''}
 
 ${opts.notes}`
+  const particulars = stable
+    ? `For this section in particular:\n${sectionParticulars(section, opts.graded).join('\n')}\n${aboutFigures ? `\n${aboutFigures}\n` : ''}\n${opts.notes}\n`
+    : ''
   const prompt = `Lecture: ${opts.lectureTitle}
 The lesson's sections:
 ${opts.outline.map((s, i) => `${i + 1}. ${s.title}: ${s.goal}${s.id === opts.sectionId ? '   <- write this one' : ''}`).join('\n')}
@@ -636,7 +674,7 @@ ${(opts.plan?.notation ?? []).map((n) => `- ${n.symbol}: ${n.meaning}`).join('\n
 
 This section: ${section.title}
 Its goal: ${section.goal}
-${opts.skillNames.length ? `Skills it teaches: ${opts.skillNames.join('; ')}\n` : ''}${concepts.length ? `Concepts it is responsible for:\n${concepts.map((c) => conceptLine(c, figureOf.get(c.name))).join('\n')}\n` : ''}${intro && opts.plan?.concepts.length ? `The lecture's main concepts, in teaching order (name each): ${opts.plan.concepts.map((c) => c.name).join('; ')}\n` : ''}
+${opts.skillNames.length ? `Skills it teaches: ${opts.skillNames.join('; ')}\n` : ''}${concepts.length ? `Concepts it is responsible for:\n${concepts.map((c) => conceptLine(c, figureOf.get(c.name))).join('\n')}\n` : ''}${intro && opts.plan?.concepts.length ? `The lecture's main concepts, in teaching order (name each): ${opts.plan.concepts.map((c) => c.name).join('; ')}\n` : ''}${particulars}
 What earlier sections already taught (build on it; don't teach it again):
 ${earlier.join('\n') || '(this is the first section)'}
 ${previous ? `\nThe previous section in full, to continue from:\n${previous.slice(-12_000)}\n` : ''}${next ? `\nThe next section, "${next.title}", will teach: ${next.goal} Leave that to it.\n` : ''}
@@ -644,7 +682,7 @@ The lecture's pages for this section. They set what to teach, its terms and its 
 ${sectionPages(opts.pages, [...section.pages, ...concepts.flatMap((c) => (c.lectureExample?.courseReliesOnIt ? c.lectureExample.pages : []))], Math.min(MAX_SOURCE_CHARS, 40_000))}
 
 Write the section's content now (not its title, which is shown above it).`
-  return { system, prompt, maxOutputTokens: 8000 }
+  return { system, prompt, maxOutputTokens: 8000, ...(stable ? { stableSystem: true as const } : {}) }
 }
 
 /**
@@ -652,7 +690,7 @@ Write the section's content now (not its title, which is shown above it).`
  * with (its plan, neighbours, notation and pages), the draft, and exactly what has to change.
  */
 export function rewriteRequest(
-  first: { system: string; prompt: string; maxOutputTokens: number },
+  first: { system: string; prompt: string; maxOutputTokens: number; stableSystem?: boolean },
   draft: string,
   problems: CheckIssue[],
 ) {
@@ -667,7 +705,8 @@ What has to change:
 ${problems.map((p) => `- ${p.message}`).join('\n')}
 
 Write the section's content again, in full, so that every problem above is fixed. Keep what already works: its notation, its examples and their numbers, its order and its page citations. Don't mention the checks, the draft or that this is a rewrite.`
-  return { system: first.system, prompt, maxOutputTokens: first.maxOutputTokens }
+  // A rewrite is sent with the instructions its section was written with: under the stable layout, the cached ones.
+  return { system: first.system, prompt, maxOutputTokens: first.maxOutputTokens, ...(first.stableSystem ? { stableSystem: true as const } : {}) }
 }
 
 // ---------- the explanation after a wrong answer ----------

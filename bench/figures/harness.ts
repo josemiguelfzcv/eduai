@@ -59,7 +59,7 @@ export function keptFrom(raw: unknown, m: FigureMaterial, figures: boolean) {
   return keepPlan(raw as PlanInput, { known: known(m), pageNumbers: pageNumbers(m), lectureTitle: m.title, figures })
 }
 
-export function sectionRequestFor(m: FigureMaterial, lesson: Lesson, sectionId: string, written: Record<string, string>, figures: boolean) {
+export function sectionRequestFor(m: FigureMaterial, lesson: Lesson, sectionId: string, written: Record<string, string>, figures: boolean, cache: LessonCache = 'implicit') {
   const section = lesson.outline.find((s) => s.id === sectionId)!
   return sectionRequestV2({
     lectureTitle: m.title,
@@ -73,6 +73,7 @@ export function sectionRequestFor(m: FigureMaterial, lesson: Lesson, sectionId: 
     graded: false,
     depth: 'medium',
     figures,
+    ...(cache === 'instructions' ? { layout: 'stable' as const } : {}),
   })
 }
 
@@ -214,7 +215,7 @@ export function measureFigures(sectionId: string, content: string): FigureMeasur
 }
 
 async function writeOne(m: FigureMaterial, lesson: Lesson, section: OutlineSection, written: Record<string, string>, figures: boolean, ctx: Ctx): Promise<SectionResult> {
-  const first = sectionRequestFor(m, lesson, section.id, written, figures)
+  const first = sectionRequestFor(m, lesson, section.id, written, figures, ctx.cache)
   const expect = expectationFor(m, lesson, section.id, figures)
   const prefix = `${ctx.runId}:${m.id}:${section.id}:${figures ? 'on' : 'off'}:`
   // The section writer takes a failed call for the provider's failure and ends the section. A call the ledger
@@ -226,7 +227,7 @@ async function writeOne(m: FigureMaterial, lesson: Lesson, section: OutlineSecti
     first,
     rewrite: (draft, problems) => rewriteRequest(first, draft, problems),
     call: async (req, attempt) => {
-      const out = await callModel({ callId: `${prefix}${attempt}`, step: 'section', model: ctx.model, system: req.system, prompt: req.prompt, maxOutputTokens: req.maxOutputTokens, promptCache: uncached(ctx.cache) }, ctx).catch((err) => {
+      const out = await callModel({ callId: `${prefix}${attempt}`, step: 'section', model: ctx.model, system: req.system, prompt: req.prompt, maxOutputTokens: req.maxOutputTokens, promptCache: ctx.cache === 'instructions' && req.stableSystem ? 'system' : uncached(ctx.cache) }, ctx).catch((err) => {
         if (err instanceof BudgetExceededError || err instanceof StopRunError) stop = err
         throw err
       })

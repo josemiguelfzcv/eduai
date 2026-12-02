@@ -14,8 +14,8 @@ import { loadLearning, materialInfos, materialPages } from './learning-data'
 import { figuresEnabled } from './figures-flag'
 import { eventResponse, failureOf, withFallback } from './model-call'
 import { escalation, route, type Route } from './model-routing'
-import { languageModel, outputRoom, providerOptions } from './models'
-import { lessonCache, withLessonCache, type LessonCache } from './prompt-cache'
+import { languageModel, outputRoom, providerOf, providerOptions } from './models'
+import { CACHE_BREAKPOINT, lessonCache, withLessonCache, type LessonCache } from './prompt-cache'
 import { outlineRequest, sectionPages, sectionRequest, studentNotesText, TEACHER } from './prompts'
 import {
   ASK_DEPTH,
@@ -633,6 +633,7 @@ export async function writeSection(
           graded,
           depth,
           figures,
+          ...(cache === 'instructions' ? { layout: 'stable' as const } : {}),
         })
       : withDepth(
           sectionRequest({
@@ -731,6 +732,8 @@ async function streamRouted(
   return withFallback(rt, (model, fallbackFrom) => {
     if (fallbackFrom && streamed) o.emit({ type: 'reset' })
     const maxOutputTokens = outputRoom(model, o.req.maxOutputTokens)
+    // The instructions every section shares are the one thing cached: marked as where the cached prefix ends.
+    const marked = o.cache === 'instructions' && 'stableSystem' in o.req && o.req.stableSystem === true && providerOf(model) === 'openai'
     return trackedStreamCall({
       depth: o.depth,
       task: o.task,
@@ -747,7 +750,7 @@ async function streamRouted(
       start: (abortSignal, onError) =>
         streamText({
           model: languageModel(model),
-          system: o.req.system,
+          system: marked ? { role: 'system' as const, content: o.req.system, providerOptions: CACHE_BREAKPOINT } : o.req.system,
           ...('prompt' in o.req ? { prompt: o.req.prompt } : { messages: o.req.messages }),
           maxOutputTokens,
           providerOptions: withLessonCache(providerOptions(model), o.cache ?? 'implicit'),

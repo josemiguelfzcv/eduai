@@ -146,6 +146,22 @@ const JSON_LINE = /^(?:["{}\[\],]|-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\s*(?:[,\]}]|$
 
 const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/
 
+/**
+ * Whether the block a ":::figure" fence opens holds a specification: its first line, once it has arrived, starts a
+ * JSON object (perhaps inside a code fence a model wrapped it in). Anything else is prose, and the block is the box
+ * it would always have been: a lesson written before figures existed can have a box it called "figure". `rest` is
+ * what follows the fence on its own line; `from` is the line after it.
+ */
+function specFollows(lines: string[], from: number, rest: string) {
+  if (rest.trim()) return rest.trim().startsWith('{')
+  for (let j = from; j < lines.length; j++) {
+    const next = lines[j].trim()
+    if (next && !/^(```|~~~)/.test(next)) return next.startsWith('{')
+  }
+  // Nothing of it has arrived yet (the section is still being written): it will show what it is when it does.
+  return true
+}
+
 /** Parses a section's text into blocks. Ids are `${sectionId}-b${n}` in reading order, stable as text is appended. */
 export function parseSection(sectionId: string, source: string): Block[] {
   const root: Container = { blocks: [], box: null }
@@ -216,20 +232,6 @@ export function parseSection(sectionId: string, source: string): Block[] {
   }
 
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
-  /**
-   * Whether the block a ":::figure" fence opens holds a specification: its first line, once it has arrived, starts a
-   * JSON object (perhaps inside a code fence a model wrapped it in). Anything else is prose, and the block is the box
-   * it would always have been: a lesson written before figures existed can have a box it called "figure".
-   */
-  const specFollows = (from: number, rest: string) => {
-    if (rest.trim()) return rest.trim().startsWith('{')
-    for (let j = from; j < lines.length; j++) {
-      const next = lines[j].trim()
-      if (next && !/^(```|~~~)/.test(next)) return next.startsWith('{')
-    }
-    // Nothing of it has arrived yet (the section is still being written): it will show what it is when it does.
-    return true
-  }
   for (let at = 0; at < lines.length; at++) {
     const raw = lines[at]
     const line = raw.trimEnd()
@@ -299,7 +301,7 @@ export function parseSection(sectionId: string, source: string): Block[] {
       }
       const named = fence[1]?.toLowerCase()
       const opensFigure = /^:{3,}\s*figure\b\s*(.*)$/i.exec(trimmed)
-      if (opensFigure && specFollows(at + 1, opensFigure[1])) {
+      if (opensFigure && specFollows(lines, at + 1, opensFigure[1])) {
         figure = figureBody()
         if (opensFigure[1].trim()) figure.add(opensFigure[1])
         continue
@@ -402,6 +404,189 @@ export function parseSection(sectionId: string, source: string): Block[] {
   // A figure whose closing fence hasn't arrived is still being written: it stays open, and nothing of it is drawn.
   if (figure) closeFigure(true)
   return root.blocks
+}
+
+/** The kind a figure block is given when its specification couldn't be read at all (containFigures). */
+export const UNREADABLE_FIGURE_TYPE = 'unreadable'
+const UNREADABLE_FIGURE = [':::figure', `{"type":"${UNREADABLE_FIGURE_TYPE}"}`, ':::']
+
+const BARE_FENCE = /^:{3,}$/
+const blankOrCodeFence = (t: string) => !t || /^(```|~~~)/.test(t)
+/** A line that could be left of a specification: a line of JSON, or a scrap of one (a brace with a stray character). */
+const jsonish = (t: string) => !/^:{3,}/.test(t) && (JSON_LINE.test(t) || t.length <= 3)
+/** A line that names a field ("title": ...), or closes an object or a list: what prose doesn't look like. */
+const ofAnObject = (t: string) => /"\s*:/.test(t) || /^[}\]],?$/.test(t)
+
+/**
+ * Where the remains of a broken figure block end: the index of the closing fence its writer put, when what lies
+ * between `from` and that fence is the rest of a specification (lines of JSON, ending with one, among which a few
+ * that aren't: a string broken over lines, a comment). -1 when there is no such fence: another block or a heading
+ * comes first, or what follows is prose, which must stay in the lesson.
+ */
+function ownFence(lines: string[], from: number): number {
+  let json = 0
+  let other = 0
+  let lastIsJson = false
+  for (let k = from; k < lines.length && k - from < 80; k++) {
+    const t = lines[k].trim()
+    if (BARE_FENCE.test(t)) return json > 0 && lastIsJson && other <= Math.max(2, json / 3) ? k : -1
+    if (blankOrCodeFence(t)) continue
+    if (/^:{3,}/.test(t) || /^#{1,6}\s/.test(t)) return -1
+    lastIsJson = jsonish(t)
+    if (lastIsJson) json++
+    else other++
+  }
+  return -1
+}
+
+/**
+ * Where a run of lines that could belong to a specification ends, from `from`: the first line that is neither blank
+ * nor like JSON. Blank lines at its end are left to the text that follows. If the run names no field and closes
+ * nothing, it isn't taken for a specification, and the run is empty (`from` comes back).
+ */
+function jsonRun(lines: string[], from: number): number {
+  let end = from
+  while (end < lines.length && (blankOrCodeFence(lines[end].trim()) || jsonish(lines[end].trim()))) end++
+  while (end > from && !lines[end - 1].trim()) end--
+  return lines.slice(from, end).some((l) => ofAnObject(l.trim())) ? end : from
+}
+
+/** The ":::figure" fence lines of a text that aren't inside a code block, with what follows the fence on its line. */
+function figureFences(lines: string[]): Map<number, string> {
+  const out = new Map<number, string>()
+  let code = false
+  lines.forEach((line, i) => {
+    const trimmed = line.trim()
+    if (/^(```|~~~)/.test(trimmed)) code = !code
+    const opens = code ? null : /^:{3,}\s*figure\b\s*(.*)$/i.exec(trimmed)
+    if (opens) out.set(i, opens[1])
+  })
+  return out
+}
+
+/**
+ * A section's text in which no figure block spills into the lesson. The parser gives a figure up at the first line
+ * that can't belong to a JSON object, so that a figure never swallows the explanation after it. What is left of a
+ * broken specification, up to the closing fence its writer did put, would then be read as lesson text and shown to
+ * the student as it stands. Here such a block is replaced whole, from its opening fence through its own closing
+ * fence, by a block that says only that it couldn't be read: the page says a figure belongs there, the checks report
+ * it, and the explanation around it reads as it was written. Prose is never taken for part of a figure: where no
+ * closing fence of its own follows the remains (ownFence), only lines that still look like the object go with it.
+ *
+ * A block the parser reads to its closing fence is left exactly as it is, whether or not its specification is valid;
+ * so is one still being written, and one whose object is whole and followed by prose (its closing fence forgotten).
+ * Text without a broken figure comes back as the same string.
+ */
+export function containFigures(source: string): string {
+  if (!/^[ \t]*:{3,}\s*figure\b/im.test(source)) return source
+  const lines = source.split('\n')
+  const fences = figureFences(lines)
+  const out: string[] = []
+  let changed = false
+  const setAside = (through: number) => {
+    out.push(...UNREADABLE_FIGURE)
+    changed = true
+    return through - 1
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const rest = fences.get(i)
+    if (rest === undefined) {
+      out.push(lines[i])
+      continue
+    }
+    if (!specFollows(lines, i + 1, rest)) {
+      // Not a specification by its first line. With a title after the fence it is a box of prose a lesson called
+      // "figure", as lessons had before figures existed. A fence alone on its line is a figure that went wrong: a
+      // block with nothing in it, one made of lines of JSON (its opening brace lost), or one never written, whose
+      // fence would otherwise open a box around the explanation that follows. Only what is the figure's goes.
+      if (rest.trim()) {
+        out.push(lines[i])
+        continue
+      }
+      let first = i + 1
+      while (first < lines.length && blankOrCodeFence(lines[first].trim())) first++
+      const fence = first >= lines.length ? -1 : BARE_FENCE.test(lines[first].trim()) ? first : ownFence(lines, i + 1)
+      const end = fence >= 0 ? fence + 1 : jsonRun(lines, i + 1)
+      const body = lines.slice(i + 1, fence >= 0 ? fence : end).map((l) => l.trim()).filter((t) => !blankOrCodeFence(t))
+      i = setAside(fence === first || (body.filter(jsonish).length >= 2 && body.some(ofAnObject)) ? end : i + 1)
+      continue
+    }
+    // The block as the parser reads it: up to its closing fence, or to the first line that can't belong to it.
+    const body = figureBody()
+    if (rest.trim()) body.add(rest)
+    let j = i + 1
+    let closed = false
+    for (; j < lines.length; j++) {
+      const t = lines[j].trim()
+      if (BARE_FENCE.test(t)) {
+        closed = true
+        break
+      }
+      if (blankOrCodeFence(t)) continue
+      if (body.complete() || body.tooLong() || !JSON_LINE.test(t)) break
+      body.add(lines[j])
+    }
+    if (closed || j >= lines.length) {
+      const end = closed ? j + 1 : j
+      out.push(...lines.slice(i, end))
+      i = end - 1
+      continue
+    }
+    // The parser gives the figure up at line j. What is left of the object goes with it: everything up to the
+    // block's own closing fence, or failing one, the lines that still look like the object (after one that doesn't,
+    // such as the end of a string broken over two lines). Prose stays.
+    const fence = ownFence(lines, j)
+    const from = jsonish(lines[j].trim()) ? j : j + 1
+    const run = fence >= 0 ? fence + 1 : jsonRun(lines, from)
+    const end = fence >= 0 || run > from ? run : j
+    if (end === j && body.complete() && !body.tooLong()) {
+      // A whole object followed by prose: only its closing fence was forgotten, and the parser reads it as it is.
+      out.push(...lines.slice(i, j))
+      i = j - 1
+    } else i = setAside(end)
+  }
+  return changed ? out.join('\n') : source
+}
+
+/**
+ * A section's text with every figure block set aside: each one, readable or not, replaced by the block that says
+ * only that a figure belongs there and couldn't be drawn. A block runs from its opening fence to the next closing
+ * fence (unless another block or a heading comes first: then to the end of the lines that could be its object).
+ * Where containFigures is careful never to take prose for part of a figure, this takes everything up to that fence.
+ * It is the last resort for a draft, as its writer sent it, that fails its checks because of what a figure block did
+ * to the text around it, and it is used only if what it leaves passes those checks (section-writer.ts): the
+ * explanation is kept, the figure is given up.
+ */
+export function setAsideFigures(draft: string): string {
+  const source = draft.replace(/\r\n?/g, '\n')
+  if (!/^[ \t]*:{3,}\s*figure\b/im.test(source)) return source
+  const lines = source.split('\n')
+  const fences = figureFences(lines)
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if (!fences.has(i)) {
+      out.push(lines[i])
+      continue
+    }
+    let end = -1
+    for (let k = i + 1; k < lines.length && k - i <= 80; k++) {
+      const t = lines[k].trim()
+      if (BARE_FENCE.test(t)) {
+        end = k + 1
+        break
+      }
+      if (/^:{3,}/.test(t) || /^#{1,6}\s/.test(t)) break
+    }
+    if (end < 0) {
+      end = i + 1
+      while (end < lines.length && (blankOrCodeFence(lines[end].trim()) || JSON_LINE.test(lines[end].trim()))) end++
+      // Blank lines after what was read stay with the text that follows.
+      while (end > i + 1 && !lines[end - 1].trim()) end--
+    }
+    out.push(...UNREADABLE_FIGURE)
+    i = end - 1
+  }
+  return out.join('\n')
 }
 
 /** Every figure block in reading order, at any depth (a figure can sit inside a box). */

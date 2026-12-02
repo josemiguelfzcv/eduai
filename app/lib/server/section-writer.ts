@@ -1,6 +1,7 @@
 import 'server-only'
 import { checkSection, repairSection, type CheckIssue, type SectionExpectation } from '../lesson-checks'
 import type { StreamEvent } from '../stream-events'
+import { setAsideFigures } from '../written-lesson'
 
 // Writes one lesson section until it passes Lyceo's checks, or says honestly that it couldn't.
 //
@@ -35,6 +36,9 @@ export const SECTION_FAILED = {
 } as const
 
 const TIME_UP = 'time-up'
+
+/** Warnings about a figure that a rewrite, made for another reason, is told about. */
+const FIGURE_REPAIRS = new Set(['figure-invalid', 'figure-limit'])
 
 export async function writeCheckedSection(d: {
   expect: SectionExpectation
@@ -79,7 +83,9 @@ export async function writeCheckedSection(d: {
         ending = 'time'
         break
       }
-      const req = best ? d.rewrite(best.content, best.problems) : d.first
+      // A figure that can't be drawn never causes a rewrite. When something else does, what is wrong with the figure
+      // is on the list too, so the rewrite can put it right at no cost of its own.
+      const req = best ? d.rewrite(best.content, [...best.problems, ...best.warnings.filter((w) => FIGURE_REPAIRS.has(w.code))]) : d.first
       d.emit({ type: 'state', state: best ? 'retrying' : 'generating', attempt: i })
       if (shown) d.emit({ type: 'reset' })
       shown = false
@@ -101,8 +107,20 @@ export async function writeCheckedSection(d: {
       }
       longest = Math.max(longest, now() - began)
       d.emit({ type: 'state', state: 'validating', attempt: i })
-      const content = repairSection(out.text, d.expect.title)
-      const result = checkSection(content, d.expect)
+      let content = repairSection(out.text, d.expect.title)
+      let result = checkSection(content, d.expect)
+      // A figure never costs the student the explanation, nor a wait for a rewrite. If a whole draft fails only
+      // because of what a figure block did to the text around it (the same text passes with its figures set aside),
+      // it is kept that way: the page says a figure belongs there, and the checks' warnings and the log say why.
+      if (!result.ok && out.finishReason === 'stop') {
+        const aside = repairSection(setAsideFigures(out.text), d.expect.title)
+        const again = aside === content ? null : checkSection(aside, d.expect)
+        if (again?.ok) {
+          console.warn(JSON.stringify({ event: 'section_figure_set_aside', section: d.expect.id, attempt: i, problems: result.errors.map((p) => p.code) }))
+          content = aside
+          result = again
+        }
+      }
       const problems =
         out.finishReason === 'stop'
           ? result.errors

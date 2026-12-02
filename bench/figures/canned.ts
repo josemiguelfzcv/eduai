@@ -359,6 +359,8 @@ Take exam scores with mean $70$ and standard deviation $10$, so $X \\sim N(70, 1
 
 The shaded area from $60$ to $80$ is $0.6827$. Reaching out to $50$ and $90$ makes it $0.9545$, and to $40$ and $100$ makes it $0.9973$: the second standard deviation adds about $0.27$, the third only about $0.04$. Nearly all of the probability lies within three standard deviations of the mean, which is why a score above $100$ or below $40$ would be remarkable in this class.
 
+Notice what did not matter: the mean of $70$ and the standard deviation of $10$ only decided where the ends of each interval fell. Counted in standard deviations from the mean, the picture is the same for every normal distribution, which is why three numbers are enough to remember.
+
 :::note The rule belongs to the normal distribution
 The three numbers come from the normal density and from nothing else. For a distribution with another shape (one with a long tail, say) the share within one standard deviation can be quite different, so check that a normal model is reasonable before you use the 68-95-99.7 rule.
 :::`
@@ -451,6 +453,8 @@ The figure shows this function as a surface. The point $(1.5, 1)$ is marked twic
 :::
 
 The arrow grows as the point leaves the origin, because both components, $2x$ and $2y$, grow with the distance: the bowl gets steeper the further out you stand. At the origin itself the gradient is $(0, 0)$ and there is no arrow at all.
+
+Seen from straight above, the surface flattens into the map of level curves from the previous section, and the arrow is a direction on that map: it tells you which way to move the inputs to climb fastest, not how high you are standing.
 
 :::note The gradient is not drawn on the surface
 The arrow lies in the $(x, y)$ plane. It is a direction to move the *inputs* in, so it has two components and no height. What the surface does above the arrow (it climbs, as steeply as it can) is a consequence of the gradient, not the gradient itself.

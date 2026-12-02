@@ -2,10 +2,10 @@ import 'server-only'
 import { z } from 'zod'
 import type { PageText } from '../skill-map'
 import type { TechnicalDepth } from '../depth'
-import { FIGURES_PER_SECTION } from '../figures/block'
+import { FIGURES_PER_SECTION, figureTitle } from '../figures/block'
 import { FIGURE_TYPES, figureDef, isFigureType, type PlannedFigure } from '../figures/registry'
-import type { CheckIssue, Orientation, PlanConcept, PlannedConcept } from '../lesson-checks'
-import { cleanOutline, parseSection, type Block, type OutlineSection, type SectionKind } from '../written-lesson'
+import type { CheckIssue, Orientation, PlanConcept, PlannedConcept, SectionExpectation } from '../lesson-checks'
+import { cleanOutline, figuresOf, parseSection, type Block, type OutlineSection, type SectionKind } from '../written-lesson'
 import { FORMAT, MAX_SOURCE_CHARS, outlineSchema, pagesForPrompt, sectionPages, skillBlock, TUTOR, type OutlineSkill, type SkillContext } from './prompts'
 
 // Lesson v2: the teaching the benchmark found best (its architecture C: a plan of concepts, prerequisites, notation
@@ -359,6 +359,16 @@ export function sectionFigures(outline: OutlineSection[], plan: LessonPlan | nul
 }
 
 /**
+ * The figures a section is to write when its request is made with figures on, or null when figures don't apply to
+ * it at all: LYCEO_FIGURES is off, or the lesson was planned without them. An empty list is a section of a lesson
+ * with figures that has none of its own.
+ */
+export function plannedFigures(outline: OutlineSection[], plan: LessonPlan | null, sectionId: string, figures: boolean | undefined) {
+  if (!figures || plan?.version !== LESSON_V2_3) return null
+  return sectionFigures(outline, plan).get(sectionId) ?? []
+}
+
+/**
  * Keeps the figures a lesson can use and drops the rest from the plan: one planned for a concept no teaching section
  * is responsible for, or past a section's limit, would never be written. Returns the concepts that lost theirs.
  */
@@ -394,6 +404,29 @@ export function keepPlan(
 
 // ---------- a section ----------
 
+/**
+ * What the plan holds a section responsible for: its concepts (with their core results) and a worked example.
+ * `figures`: the figures the plan gives it, for a section written with figures on (see plannedFigures).
+ */
+export function expectationOf(section: OutlineSection, plan: LessonPlan | null, validPages?: number[], figures?: PlannedFigure[] | null): SectionExpectation {
+  const planned = new Map((plan?.concepts ?? []).map((c) => [c.name, c]))
+  return {
+    id: section.id,
+    title: section.title,
+    kind: section.kind,
+    minutes: section.minutes,
+    concepts: (section.concepts ?? []).map((name) => {
+      const c = planned.get(name)
+      const theirs = c?.lectureExample?.courseReliesOnIt ? c.lectureExample.pages : []
+      return { name, keyResult: c?.keyResult ?? null, ...(theirs.length ? { lectureExamplePages: theirs } : {}) }
+    }),
+    workedExample: !!section.workedExample,
+    validPages,
+    roadmap: section.kind === 'introduction' ? (plan?.concepts ?? []).map((c) => c.name) : undefined,
+    ...(figures ? { figures } : {}),
+  }
+}
+
 /** What an earlier section taught, read from its own text: its boxes and its first displayed equations. */
 export function digestOf(sectionId: string, title: string, text: string) {
   const blocks = parseSection(sectionId, text)
@@ -411,11 +444,14 @@ export function digestOf(sectionId: string, title: string, text: string) {
   }
   walk(blocks)
   const bold = [...text.matchAll(/\*\*([^*\n]{2,60})\*\*/g)].map((m) => m[1]).slice(0, 8)
+  // A figure an earlier section gave the student to work with, by its title: later sections can refer back to it.
+  const shown = figuresOf(blocks).map((f) => `"${figureTitle(f.raw) ?? 'untitled'}"`)
   const parts = [
     bold.length ? `introduced ${bold.join('; ')}` : '',
     named('definition').length ? `defined ${named('definition').join('; ')}` : '',
     named('theorem').length ? `stated ${named('theorem').join('; ')}` : '',
     named('example').length ? `worked ${named('example').join('; ')}` : '',
+    shown.length ? `gave the student the interactive figure${shown.length > 1 ? 's' : ''} ${shown.join('; ')}` : '',
     named('note').length ? `warned about ${named('note').join('; ')}` : '',
     equations.length ? `key equations ${equations.map((e) => `$${e}$`).join(', ')}` : '',
   ].filter(Boolean)
@@ -507,8 +543,30 @@ ${KIND_RULE[section.kind] ? `${KIND_RULE[section.kind]}\n` : ''}${graded ? '- Th
 /** A sentence with its page reference before the full stop: "A network predicting X (p. 4)." */
 const sentence = (text: string, where: string) => `${text.replace(/[.\s]+$/, '')}${where}.`
 
+/**
+ * How a section writes the figures its plan gives it: where a figure goes, what surrounds it, that its numbers are
+ * the figure's own, and the block's format, with the specification of the planned kinds only (from the registry).
+ */
+function figureRules(planned: { concept: string; figure: PlannedFigure }[]) {
+  const one = planned.length === 1
+  const kinds = [...new Set(planned.map((p) => p.figure.type))]
+  return `Interactive figure${one ? '' : 's'}. The plan gives this section ${one ? 'a figure' : `${planned.length} figures`} for the student to work with their own hands (named below, with the concept ${one ? 'it is' : 'each is'} for). A figure is an instrument for the explanation, not an illustration of it:
+- Place it right after the paragraph that sets up what it shows (the definition, the formula, the numbers of the example), never before the student knows what they are looking at.
+- Just before it, ask the student to predict one specific thing the figure will let them test. Just after it, say what they should have found and why, in terms of the concept.
+- Open it on the numbers of the example the section is working, and let the student change what the concept is about: a figure in which nothing can be moved rarely earns its place. Its "goal" says what the student should come to understand, and its "look" what to change and what to watch for.
+- State a number about the figure (an area, a count, a component, a height) only if it is exactly what the figure computes from the values it opens with; when unsure, leave the number out and let the student read it off the figure. Never write into the text a value the figure would contradict.
+- The explanation must stand without the figure: someone who cannot use it still learns everything the section teaches.
+- If the figure turns out not to help what you are writing (it would only decorate, or repeat a sentence), leave it out: no figure is better than a decorative one. Write no figure the plan doesn't give, and never more than ${FIGURES_PER_SECTION} in a section.
+Format: a line ":::figure", then one JSON object exactly as specified below, then a line ":::". Nothing else goes inside the block: no code fence, no comment, no prose.
+${kinds.map((type) => figureDef(type)!.guide).join('\n')}`
+}
+
+/** For a section without a figure that follows one with: the block it sees above is not something to imitate. */
+const NO_FIGURE_HERE =
+  'The previous section holds an interactive figure (its ":::figure" block), which the plan gave it. This section has none: don’t write a figure block.'
+
 /** A concept as a section is given it: what it builds on, its core, its mistakes, and how to teach it (lesson v2.2). */
-function conceptLine(c: LessonPlan['concepts'][number]) {
+function conceptLine(c: LessonPlan['concepts'][number], figure?: PlannedFigure) {
   const route = c.approach ? ` A way to make it click: ${c.approach}` : ''
   const e = c.lectureExample
   const where = e?.pages.length ? ` (${e.pages.length > 1 ? 'pp.' : 'p.'} ${e.pages.join(', ')})` : ''
@@ -517,7 +575,8 @@ function conceptLine(c: LessonPlan['concepts'][number]) {
       ? ` The lecture's own example, which the course relies on: ${sentence(e.example, where)} Teach with a simpler example of yours first, then walk through the lecture's and cite its page.`
       : ` The lecture's own example: ${sentence(e.example, where)} Use it only if it is the clearest way in.`
     : ''
-  return `- ${c.name}. Builds on: ${c.dependsOn.join('; ') || 'nothing earlier'}. Core: ${c.keyResult ?? '(see the lecture)'}. Common mistakes: ${c.mistakes.join(' ') || 'none listed'}${route}${theirs}`
+  const drawn = figure ? ` Its interactive figure (${figure.type}): ${sentence(figure.purpose, '')}` : ''
+  return `- ${c.name}. Builds on: ${c.dependsOn.join('; ') || 'nothing earlier'}. Core: ${c.keyResult ?? '(see the lecture)'}. Common mistakes: ${c.mistakes.join(' ') || 'none listed'}${route}${theirs}${drawn}`
 }
 
 /** The request that writes one section of a v2 lesson. `written` holds the sections already kept, by id. */
@@ -533,6 +592,12 @@ export function sectionRequestV2(opts: {
   graded: boolean
   /** The depth this request was made at: read once, when it started, and used for every attempt. */
   depth: TechnicalDepth
+  /**
+   * LYCEO_FIGURES is on. It changes the request only for a lesson planned with figures (v2.3): a section the plan
+   * gives a figure is told how to write it, and the section after one is told it has none. For any other lesson, and
+   * without it, the request is exactly what it was before figures existed.
+   */
+  figures?: boolean
 }) {
   const index = opts.outline.findIndex((s) => s.id === opts.sectionId)
   const section = opts.outline[index]
@@ -546,6 +611,9 @@ export function sectionRequestV2(opts: {
   const previous = index > 0 ? opts.written[opts.outline[index - 1].id] : undefined
   const next = opts.outline[index + 1]
   const intro = section.kind === 'introduction'
+  const planned = plannedFigures(opts.outline, opts.plan, section.id, opts.figures)
+  const figureOf = new Map((planned ?? []).map((p) => [p.concept, p.figure]))
+  const aboutFigures = planned?.length ? figureRules(planned) : planned && previous && figuresOf(parseSection('previous', previous)).length ? NO_FIGURE_HERE : ''
   const rules = intro
     ? introductionRules(opts.plan, opts.depth, opts.graded)
     : `${sectionRules(section, opts.graded)}
@@ -556,7 +624,7 @@ ${SAME_AT_EVERY_DEPTH}`
 ${CURRICULUM_AND_TEACHING}
 
 ${rules}
-${FORMAT}
+${FORMAT}${aboutFigures ? `\n\n${aboutFigures}` : ''}
 
 ${opts.notes}`
   const prompt = `Lecture: ${opts.lectureTitle}
@@ -568,7 +636,7 @@ ${(opts.plan?.notation ?? []).map((n) => `- ${n.symbol}: ${n.meaning}`).join('\n
 
 This section: ${section.title}
 Its goal: ${section.goal}
-${opts.skillNames.length ? `Skills it teaches: ${opts.skillNames.join('; ')}\n` : ''}${concepts.length ? `Concepts it is responsible for:\n${concepts.map(conceptLine).join('\n')}\n` : ''}${intro && opts.plan?.concepts.length ? `The lecture's main concepts, in teaching order (name each): ${opts.plan.concepts.map((c) => c.name).join('; ')}\n` : ''}
+${opts.skillNames.length ? `Skills it teaches: ${opts.skillNames.join('; ')}\n` : ''}${concepts.length ? `Concepts it is responsible for:\n${concepts.map((c) => conceptLine(c, figureOf.get(c.name))).join('\n')}\n` : ''}${intro && opts.plan?.concepts.length ? `The lecture's main concepts, in teaching order (name each): ${opts.plan.concepts.map((c) => c.name).join('; ')}\n` : ''}
 What earlier sections already taught (build on it; don't teach it again):
 ${earlier.join('\n') || '(this is the first section)'}
 ${previous ? `\nThe previous section in full, to continue from:\n${previous.slice(-12_000)}\n` : ''}${next ? `\nThe next section, "${next.title}", will teach: ${next.goal} Leave that to it.\n` : ''}

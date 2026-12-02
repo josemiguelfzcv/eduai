@@ -2,7 +2,7 @@ import 'server-only'
 import { generateText, Output, streamText } from 'ai'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { DEFAULT_DEPTH, parseDepth, type TechnicalDepth } from '../depth'
-import { checkAnswer, checkPlan, checkSection, type CheckIssue, type SectionExpectation } from '../lesson-checks'
+import { checkAnswer, checkPlan, checkSection, figureSummary, type CheckIssue } from '../lesson-checks'
 import { STATE_LABEL } from '../mastery'
 import type { StreamEvent } from '../stream-events'
 import type { LectureSummary, LectureView, LessonMessage, MaterialRole } from '../views'
@@ -20,9 +20,11 @@ import {
   ASK_DEPTH,
   askRequestV2,
   depthNote,
+  expectationOf,
   INTUITIVE_ASK,
   intuitiveQuestion,
   keepPlan,
+  plannedFigures,
   planRequest,
   rewriteRequest,
   sectionRequestV2,
@@ -237,25 +239,6 @@ async function sectionRows(
     rows: legacy.map((r) => ({ ...r, status: null, attempts: 1, problems: [], depth: null })),
     migrated: false,
     withDepth: false,
-  }
-}
-
-/** What the plan holds a section responsible for: its concepts (with their core results) and a worked example. */
-function expectationOf(section: OutlineSection, plan: LessonPlan | null, validPages?: number[]): SectionExpectation {
-  const planned = new Map((plan?.concepts ?? []).map((c) => [c.name, c]))
-  return {
-    id: section.id,
-    title: section.title,
-    kind: section.kind,
-    minutes: section.minutes,
-    concepts: (section.concepts ?? []).map((name) => {
-      const c = planned.get(name)
-      const theirs = c?.lectureExample?.courseReliesOnIt ? c.lectureExample.pages : []
-      return { name, keyResult: c?.keyResult ?? null, ...(theirs.length ? { lectureExamplePages: theirs } : {}) }
-    }),
-    workedExample: !!section.workedExample,
-    validPages,
-    roadmap: section.kind === 'introduction' ? (plan?.concepts ?? []).map((c) => c.name) : undefined,
   }
 }
 
@@ -628,6 +611,10 @@ export async function writeSection(
   // The depth is read once, now, and this whole request (every attempt) uses it: a change made while it runs applies
   // to the next section, never halfway through this one.
   const depth = lesson.depth ?? (await preferredDepth(db, userId))
+  // Figures apply to this section only if they are on now and the lesson was planned with them: a lesson planned
+  // before, or while they were off, is written exactly as it always was.
+  const figures = rt.profile === 'v2' && figuresEnabled()
+  const planned = plannedFigures(lesson.outline, lesson.plan, sectionId, figures)
   const first: ModelRequest =
     rt.profile === 'v2'
       ? sectionRequestV2({
@@ -641,6 +628,7 @@ export async function writeSection(
           notes,
           graded,
           depth,
+          figures,
         })
       : withDepth(
           sectionRequest({
@@ -655,7 +643,7 @@ export async function writeSection(
           }),
           depth,
         )
-  const expect = expectationOf(section, lesson.plan, pages.map((p) => p.n))
+  const expect = expectationOf(section, lesson.plan, pages.map((p) => p.n), planned?.map((p) => p.figure))
   let wroteWith = rt.model
   // A failed draft is rewritten from where it got to only at the depth it was written at; at another depth the
   // section is written afresh, so it doesn't mix two ways of teaching.
@@ -691,7 +679,25 @@ export async function writeSection(
       messageOf: (err) => (err instanceof HttpError ? err.message : undefined),
       emit,
       signal,
-      save: (outcome) => saveSection(db, lesson, sectionId, outcome, wroteWith, kept.migrated, depth),
+      save: async (outcome) => {
+        await saveSection(db, lesson, sectionId, outcome, wroteWith, kept.migrated, depth)
+        // How the section's figures came out, in kinds and counts only (never what the lesson or a figure says).
+        const drew = figureSummary(outcome.content)
+        if (planned || drew.blocks)
+          console.log(
+            JSON.stringify({
+              event: 'lesson_section_figures',
+              material: materialId,
+              section: sectionId,
+              status: outcome.status,
+              attempts: outcome.attempts,
+              planned: (planned ?? []).map((p) => p.figure.type),
+              drawn: drew.drawn,
+              invalid: drew.invalid,
+              warnings: outcome.warnings.filter((w) => w.code.startsWith('figure-')).map((w) => w.code),
+            }),
+          )
+      },
     })
   }, SECTION_FAILED.unknown)
 }

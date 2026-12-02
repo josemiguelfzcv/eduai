@@ -1,8 +1,17 @@
 import katex from 'katex'
-import { readFigure } from './figures/registry'
+import { readFigure, type FigureSpec, type PlannedFigure } from './figures/registry'
 import { INLINE_MATH } from './lesson-render'
-import { FIGURES_PER_SECTION } from './figures/block'
-import { figuresOf, OWN_EXAMPLE, parseSection, type Block, type OutlineSection, type SectionKind } from './written-lesson'
+import { figureKind, FIGURES_PER_SECTION } from './figures/block'
+import {
+  containFigures,
+  figuresOf,
+  OWN_EXAMPLE,
+  parseSection,
+  UNREADABLE_FIGURE_TYPE,
+  type Block,
+  type OutlineSection,
+  type SectionKind,
+} from './written-lesson'
 
 // Deterministic checks of what a model wrote, before it is kept and shown as finished. A model call that "succeeded"
 // can still return an empty section, a box that never closes, a formula KaTeX can't draw, a table without its header
@@ -34,6 +43,12 @@ export type SectionExpectation = Pick<OutlineSection, 'id' | 'title' | 'kind' | 
   validPages?: number[]
   /** For the introduction: the lesson's main concepts, which its map of the lecture names. */
   roadmap?: string[]
+  /**
+   * The figures the plan gives this section, when the lesson was planned with figures and they are on (none: an
+   * empty list). Absent for every other lesson: what it draws is then not compared with any plan. Whatever is here,
+   * a figure is never a reason to rewrite a section: everything said about one is a warning.
+   */
+  figures?: PlannedFigure[]
 }
 
 const STOP = new Set(
@@ -101,6 +116,27 @@ function openBoxes(blocks: Block[]): string[] {
 
 /** Every figure block, at any depth. */
 export const figures = figuresOf
+
+/** The figures a section's page draws: the specifications of its first FIGURES_PER_SECTION blocks that can be read. */
+export function drawnFigures(blocks: Block[]): { spec: FigureSpec; block: Extract<Block, { type: 'figure' }> }[] {
+  return figures(blocks)
+    .slice(0, FIGURES_PER_SECTION)
+    .flatMap((block) => {
+      const read = readFigure(block.raw, block.open)
+      return read.ok ? [{ spec: read.spec, block }] : []
+    })
+}
+
+/**
+ * A section's figures in numbers, for the logs and the evaluation: how many blocks it has, the kinds of those the
+ * page draws, and how many can't be drawn. Nothing of what the section or a figure says.
+ */
+export function figureSummary(text: string): { blocks: number; drawn: string[]; invalid: number } {
+  const blocks = parseSection('summary', text)
+  const all = figures(blocks)
+  const drawn = drawnFigures(blocks).map((f) => f.spec.type)
+  return { blocks: all.length, drawn, invalid: Math.min(all.length, FIGURES_PER_SECTION) - drawn.length }
+}
 
 /** Every formula in the text, inline and displayed, as KaTeX would be given it. */
 export function formulas(blocks: Block[]): { tex: string; display: boolean }[] {
@@ -268,7 +304,13 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
   const drawn = figures(blocks)
   for (const f of drawn.slice(0, FIGURES_PER_SECTION)) {
     const read = readFigure(f.raw, f.open)
-    if (!read.ok) warnings.push({ code: 'figure-invalid', message: `A figure can't be drawn: ${read.message}` })
+    if (read.ok) continue
+    // A block set aside by repairSection says only that: its own text never was a specification.
+    const message =
+      figureKind(f.raw) === UNREADABLE_FIGURE_TYPE
+        ? 'its specification was not one JSON object (a string broken over lines, or an object left unfinished), so it was set aside.'
+        : read.message
+    warnings.push({ code: 'figure-invalid', message: `A figure can't be drawn: ${message}` })
   }
   // The page draws a section's first figures and no more. The text of the others stays as it was written: the page
   // says a figure belongs there, and this says why it isn't drawn.
@@ -277,6 +319,22 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
       code: 'figure-limit',
       message: `The section has ${drawn.length} figures; a section draws its first ${FIGURES_PER_SECTION}, so ${drawn.length - FIGURES_PER_SECTION} of them ${drawn.length - FIGURES_PER_SECTION === 1 ? "isn't" : "aren't"} shown.`,
     })
+
+  // What the plan gave the section against what it draws. The plan chooses and the section may still decide that a
+  // figure doesn't help, so a planned figure that isn't there is worth knowing and nothing more.
+  if (expect.figures) {
+    const unplanned = drawnFigures(blocks).map((f) => f.spec.type as string)
+    for (const planned of expect.figures) {
+      const at = unplanned.indexOf(planned.type)
+      if (at >= 0) unplanned.splice(at, 1)
+      else warnings.push({ code: 'figure-missing', message: `The plan gives this section a ${planned.type} figure, and it has none that can be drawn.` })
+    }
+    if (unplanned.length)
+      warnings.push({
+        code: 'figure-unplanned',
+        message: `The section draws ${unplanned.length === 1 ? 'a figure' : `${unplanned.length} figures`} the plan didn't give it (${unplanned.join(', ')}).`,
+      })
+  }
 
   for (const concept of expect.concepts) {
     const c = conceptCoverage(blocks, concept)
@@ -332,12 +390,14 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
 
 /**
  * Fixes, without another model call, what can be fixed safely: a section that restates its own title as a heading,
- * headings at the wrong level, a box, a figure or a formula left open at the very end. Anything else is for a retry.
+ * headings at the wrong level, a box, a figure or a formula left open at the very end, and a figure block that isn't
+ * a JSON object, whose remains would otherwise be shown as lesson text (containFigures). Anything else is for a retry.
  */
 export function repairSection(text: string, title: string): string {
   let out = text.replace(/\r\n?/g, '\n').trim()
   const firstLine = out.split('\n')[0]?.replace(/^#+\s*/, '').replace(/\*\*/g, '').trim().toLowerCase()
   if (firstLine && firstLine === title.trim().toLowerCase()) out = out.split('\n').slice(1).join('\n').trim()
+  out = containFigures(out)
   out = out.replace(/^#{1,2}(\s+)/gm, '###$1')
   if (((out.match(/^\s*\$\$\s*$/gm) ?? []).length + (out.match(/^\s*\$\$[^$\n]+$|^[^$\n]+\$\$\s*$/gm) ?? []).length) % 2 === 1) out += '\n$$'
   const blocks = parseSection('repair', out)

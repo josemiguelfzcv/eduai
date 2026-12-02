@@ -3,6 +3,7 @@ import { generateText, Output, streamText } from 'ai'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { DEFAULT_DEPTH, parseDepth, type TechnicalDepth } from '../depth'
 import { checkAnswer, checkPlan, checkSection, figureSummary, type CheckIssue } from '../lesson-checks'
+import { inCourseOrder } from '../adaptive/course-memory'
 import { STATE_LABEL } from '../mastery'
 import type { StreamEvent } from '../stream-events'
 import type { LectureSummary, LectureView, LessonMessage, MaterialRole } from '../views'
@@ -72,17 +73,7 @@ type MaterialRow = {
 const MATERIAL =
   'id, title, kind, academy_course_id, status, policy, failure, role, sequence, lecture_date, created_at, pages'
 
-/** Lectures in the order the course gave them: the student's order, then the lecture date, then upload order. */
-export function inCourseOrder<T extends { sequence: number | null; lecture_date: string | null; created_at: string }>(
-  rows: T[],
-) {
-  return [...rows].sort(
-    (a, b) =>
-      (a.sequence ?? 1e9) - (b.sequence ?? 1e9) ||
-      (a.lecture_date ?? '9999').localeCompare(b.lecture_date ?? '9999') ||
-      a.created_at.localeCompare(b.created_at),
-  )
-}
+export { inCourseOrder }
 
 export async function getLectureMaterial(db: SupabaseClient, userId: string, id: number) {
   const row = must(

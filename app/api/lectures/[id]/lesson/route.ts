@@ -18,8 +18,9 @@ export async function POST(req: NextRequest, context: Context) {
     requireLearningLoop(user)
     const id = lectureId((await context.params).id)
     const body = await req.json().catch(() => ({}))
-    await ensureLesson(db, user.id, id, body?.depth)
-    return NextResponse.json(await lectureView(db, user.id, id, clientClock(body)))
+    const clock = clientClock(body)
+    await ensureLesson(db, user.id, id, body?.depth, clock)
+    return NextResponse.json(await lectureView(db, user.id, id, clock))
   } catch (err) {
     return errorResponse(err, 'Could not plan this lesson. Try again.')
   }

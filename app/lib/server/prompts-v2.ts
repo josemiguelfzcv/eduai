@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { PageText } from '../skill-map'
 import type { TechnicalDepth } from '../depth'
 import { FIGURES_PER_SECTION, figureTitle } from '../figures/block'
-import { FIGURE_TYPES, figureDef, isFigureType, type PlannedFigure } from '../figures/registry'
+import { FIGURE_TYPES, figureDef, isFigureType, type FigureType, type PlannedFigure } from '../figures/registry'
 import type { CheckIssue, Orientation, PlanConcept, PlannedConcept, SectionExpectation } from '../lesson-checks'
 import { cleanOutline, figuresOf, parseSection, type Block, type OutlineSection, type SectionKind } from '../written-lesson'
 import { FORMAT, MAX_SOURCE_CHARS, outlineSchema, pagesForPrompt, sectionPages, skillBlock, TUTOR, type OutlineSkill, type SkillContext } from './prompts'
@@ -24,6 +24,14 @@ export const LESSON_V2_2 = 'lesson-v2.2'
  * the interactive figures Lyceo can draw, and the section that teaches the concept writes its specification.
  */
 export const LESSON_V2_3 = 'lesson-v2.3'
+/**
+ * A lesson planned for one student (Adaptive Teaching Engine, behind LYCEO_ADAPTIVE): the planner is told what the
+ * course has already taught and what the student's own answers establish, and decides with them where the lesson
+ * slows down, what it recalls, which of the student's mistakes it takes on and what it builds on. It has figures
+ * when LYCEO_FIGURES was on too (its plan says so), and its sections may then add one of the kinds the plan found
+ * fitting. What it covers is still the lecture's, held by the same checks.
+ */
+export const LESSON_V2_4 = 'lesson-v2.4'
 
 // The lecture determines the curriculum; Lyceo determines the best way to teach it. What a lesson covers (concepts,
 // definitions, formulas, assumptions, notation, terminology, methods, objectives) comes from the lecture and is held
@@ -37,6 +45,20 @@ export const CURRICULUM_AND_TEACHING = `The lecture decides what is taught; you 
 - What: every concept, definition, formula, assumption, method and learning objective the lecture covers, in its notation and terminology. Nothing examinable is dropped or quietly changed; you may reorder ideas when one builds on another.
 - How: whatever explains it best, not the lecture's explanation by default. Use your own examples (simpler numbers, familiar settings), analogies, an alternative approach, first principles, the background a step needs, smaller steps, links to familiar applications, and established knowledge of the field. Make your examples concrete, easy to follow and mathematically consistent: every number must work out. Use the lecture's own example when it is the clearest; when the course relies on it, give a simpler one of yours first and then come back to it.
 - Keep the two apart: cite a page only for what is on it, like (p. 12). Your own examples, numbers and analogies are never cited to a page or credited to the professor. Title a worked example of your own ":::example Lyceo example: <what it shows>" and cite no page inside it: name the lecture's result it uses, which you cite where you state it. The lecture's own example keeps a plain title and cites its page.
+- Where the field's usual convention differs from the course's, keep the course's and point out the difference once.
+- Don't force an analogy or example where it would add complexity rather than clarity.`
+
+/**
+ * The same division for a lesson planned for one student (lesson v2.4): the course's materials set the scope, the
+ * requirements, the conventions and the objectives, and are not a script to follow. Lyceo teaches from its own
+ * knowledge, the course so far and the student; a page is cited once where something of the lecture is first stated,
+ * not after every sentence; and each worked example says whose it is.
+ */
+export const AUTONOMY_AND_ATTRIBUTION = `The course's materials set what must be learned; you decide how to teach it.
+- What: the lecture's scope, requirements, conventions and objectives: every concept, definition, formula, assumption, method and learning objective it covers, in its notation and terminology. Nothing examinable is dropped or quietly changed.
+- How: the lecture is not a script. Don't follow its order, its wording, its explanations or its examples unless they are the best way in for this student. Build your own sequence (what builds on what), your own examples (simpler numbers, familiar settings, the student's field), analogies, first principles and the background a step needs, from established knowledge of the field, from what the course has already taught and from what is established about the student. Make your examples concrete, easy to follow and mathematically consistent: every number must work out. Where the course relies on the lecture's own example, teach with yours first and then come back to it.
+- Attribution, kept light: cite a page, like (p. 12), once, where you first state something taken from the lecture (a definition, a result, a claim, its example). Don't repeat that citation in the sentences that follow, and don't interrupt your own reasoning with one. Every definition and result of the lecture is cited where it is first stated; your own examples, numbers and analogies never are.
+- Say whose example it is: title a worked example of your own ":::example Lyceo example: <what it shows>" and cite no page inside it; title the lecture's own ":::example From your lecture: <what it shows>" and cite its page inside it.
 - Where the field's usual convention differs from the course's, keep the course's and point out the difference once.
 - Don't force an analogy or example where it would add complexity rather than clarity.`
 
@@ -101,20 +123,86 @@ export const planSchemaWithFigures = planSchema.extend({
   ),
 })
 
+/** What each concept also says in a plan made for one student (lesson v2.4). */
+const adaptiveConceptShape = {
+  buildsOn: z.array(z.number()).describe('The ids of the earlier lectures’ skills (listed in square brackets) this concept builds on; [] when none'),
+  attention: z.enum(['brief', 'standard', 'extra']).describe('How much of the lesson it gets for this student, from what their answers establish only; "standard" when nothing is established'),
+  attentionWhy: z.string().describe('The evidence for that choice, in a few words; empty for "standard"'),
+  confront: z.array(z.string()).describe('The mistakes of this student it must take on, copied word for word from those quoted; [] when none applies'),
+}
+
+const figureChoiceWithWantedSchema = figureChoiceSchema.extend({
+  wanted: z
+    .string()
+    .describe('Only when a figure would help this concept and none of the kinds fits: the figure you would want, in one sentence (what it shows and what the student does with it). Empty otherwise'),
+})
+
+/** The plan's schema when it is made for one student (lesson v2.4), with or without figures. */
+export const planSchemaAdaptive = planSchema.extend({ concepts: z.array(conceptSchema.extend(adaptiveConceptShape)) })
+export const planSchemaAdaptiveWithFigures = planSchema.extend({
+  concepts: z.array(
+    conceptSchema.extend({
+      ...adaptiveConceptShape,
+      figure: figureChoiceWithWantedSchema.describe('An interactive figure for this concept, when one of the kinds listed lets the student see or try what it is about'),
+    }),
+  ),
+  figureKinds: z
+    .array(z.enum(FIGURE_TYPES as [string, ...string[]]))
+    .describe('The kinds of figure, among those listed, that show something this lecture teaches, whether or not you gave a concept one; [] when none does'),
+})
+
 /** The example the lecture itself uses for a concept, and whether the course relies on it (lesson v2.2). */
 export type LectureExample = { example: string; pages: number[]; courseReliesOnIt: boolean }
 
+/**
+ * What a plan made for one student is given and held to (lesson v2.4): the text the planner is told about the course
+ * and the student (lib/adaptive/brief.ts), and what that text names, which is all the plan may refer to: the earlier
+ * skills a concept may build on and the established mistakes it may take on. `basis`: what it was made from, in
+ * counts, kept with the plan.
+ */
+export type PlanAdaptive = {
+  brief: string
+  priorSkills: { id: number; name: string }[]
+  errors: { skillId: number; tag: string }[]
+  basis?: LessonPlan['basis']
+}
+
+/** How much of the lesson a concept gets for this student (lesson v2.4). brief shortens the path, never the content. */
+export type Attention = 'brief' | 'standard' | 'extra'
+
+/** What the plan decided about a concept from the evidence about the student (lesson v2.4). */
+export type AdaptiveConcept = {
+  attention?: Attention
+  /** The evidence for that choice, in a few words. */
+  attentionWhy?: string
+  /** The student's own established mistakes this concept must take on: only ones the planner was shown. */
+  confront?: string[]
+  /** The earlier lectures' skills it builds on, by id: only ones the planner was shown. */
+  buildsOn?: number[]
+  /** A figure the planner would have wanted here that Lyceo has no kind for: recorded, never drawn. */
+  figureWanted?: string
+}
+
 export type LessonPlan = {
-  version: typeof LESSON_V2 | typeof LESSON_V2_1 | typeof LESSON_V2_2 | typeof LESSON_V2_3
+  version: typeof LESSON_V2 | typeof LESSON_V2_1 | typeof LESSON_V2_2 | typeof LESSON_V2_3 | typeof LESSON_V2_4
   /**
    * approach and lectureExample come with lesson v2.2; plans made before don't have them. figure comes with lesson
-   * v2.3, on the concepts the plan gives one (most have none).
+   * v2.3, on the concepts the plan gives one (most have none). The rest comes with lesson v2.4.
    */
-  concepts: (PlanConcept & PlannedConcept & { mistakes: string[]; approach?: string; lectureExample?: LectureExample | null; figure?: PlannedFigure })[]
+  concepts: (PlanConcept & PlannedConcept & { mistakes: string[]; approach?: string; lectureExample?: LectureExample | null; figure?: PlannedFigure } & AdaptiveConcept)[]
   notation: { symbol: string; meaning: string }[]
   /** Lesson v2.1: what the introduction establishes. Absent from lessons planned before. */
   orientation?: Orientation
+  /** Lesson v2.4: it was planned with figures on (a v2.3 lesson always was; v2.4 says so here). */
+  figures?: boolean
+  /** Lesson v2.4 with figures: the kinds that show something the lecture teaches, which a section may add on its own. */
+  figureKinds?: FigureType[]
+  /** Lesson v2.4: what the plan was made from, in counts only (never what the student answered). */
+  basis?: { at: string; earlierLectures: number; answers: number; difficulties: number; confirmed: number }
 }
+
+/** Whether a lesson was planned with figures: every v2.3 lesson, and a v2.4 lesson whose plan says so. */
+export const hasFigures = (plan: LessonPlan | null | undefined) => plan?.version === LESSON_V2_3 || (plan?.version === LESSON_V2_4 && plan.figures === true)
 
 /**
  * What the planner is told about figures, when they are on: when one earns its place, and the kinds there are (one
@@ -126,8 +214,37 @@ ${FIGURE_TYPES.map((type) => `  - ${type}: ${figureDef(type)!.when}.`).join('\n'
 }
 
 /**
+ * What a planner planning for one student is told about figures (lesson v2.4). A figure is given wherever it lets the
+ * student see or try what a concept is about, and above all where it puts an established mistake to the test; the
+ * plan also says which kinds fit the lecture at all (a section may then add one where its explanation calls for it)
+ * and which figures it would have wanted that Lyceo cannot draw yet.
+ */
+function figuresBulletAdaptive() {
+  return `- figures: Lyceo can draw a few kinds of interactive figure, which the student works with their own hands (the kinds are listed below). For each concept, give a figure when one of them lets the student see or try what the concept is about: how a result changes as a parameter moves, how a procedure advances one step at a time, which way a quantity grows, how two cases compare. A figure the student can test a prediction on teaches what a paragraph can only describe, so don't hold one back because the text could say it too; and where this student has an established mistake a figure could put to the test, that is where one matters most. Give its type and its purpose: in one sentence, what the student should do with it and what they should discover. Leave a concept without one (type "none", empty purpose) when no kind shows what it teaches, or when a figure would only decorate. At most one for a concept and at most ${FIGURES_PER_SECTION} in one section, and never for the introduction or the closing section. When a figure would help a concept and none of the kinds fits, say in "wanted" the figure you would want: nothing is drawn, and it is recorded to decide which kinds to build next. In figureKinds, list the kinds that show something this lecture teaches: a section may use one of them where its explanation calls for it, even for a concept you gave none. The kinds:
+${FIGURE_TYPES.map((type) => `  - ${type}: ${figureDef(type)!.when}.`).join('\n')}`
+}
+
+/** The planner's instructions when the plan is made for one student (lesson v2.4). */
+function adaptivePlanSystem(opts: { graded: boolean; figures?: boolean }) {
+  return `${TEACHER_V2}
+
+Plan a written lesson that teaches this lecture to this student, so they understand it, not only read it. The course's materials set what the lesson covers: its scope, its requirements, its conventions and its objectives. Plan every idea the lecture teaches, in its notation, so nothing examinable is left out or changed. They are not a script: how the lesson teaches (its order, its examples and analogies, the background it gives, where it slows down) is yours to decide, from your own knowledge of the field, from what the course has already taught and from what is established about this student, both given below. Study the lecture, the course so far and the student first, then plan:
+- concepts: the ideas the student must understand, in teaching order: what builds on what, which need not be the lecture's order. For each: its name as a syllabus would name it, what it depends on (earlier concepts by their exact names, or prior knowledge the lecture assumes), the definition or result at its core in the lecture's notation, the mistakes students most often make with it, how you will make it click for this student (the simplest example, analogy or route in: your own when it beats the lecture's, from their field where that fits, or one an earlier lecture already worked), and the example the lecture itself uses for it, if any, with whether the course relies on that example. Then, from the evidence about this student:
+  - buildsOn: the ids of the earlier lectures' skills (given below in square brackets) this concept builds on. Only ids given below.
+  - attention: "extra" when the student has an established difficulty with it or with something it builds on; "brief" when their answers confirm they can already do it; "standard" otherwise, and always when nothing is established about it (what was only read, or answered once, establishes nothing). Brief shortens the path, never the content: the concept is still stated with its result, and taught.
+  - attentionWhy: the evidence for that choice, in a few words; empty for "standard".
+  - confront: the mistakes of this student, among those quoted below, that teaching this concept must take on, copied word for word. Only mistakes quoted below, never one you suppose.${opts.figures ? `\n${figuresBulletAdaptive()}` : ''}
+- notation: every symbol the lecture uses and what it means there, exactly as the lecture writes it. Where an earlier lecture wrote the same thing differently, keep this lecture's symbol and say so in its meaning.
+- orientation: what a professor would establish before teaching anything: the problem the lecture solves, in plain words; why it matters; what the student needs to know already, naming what earlier lectures of this course taught of it; how the main concepts connect (by their exact names, in teaching order); what the student will be able to explain or do by the end; the clearest concrete example, motivating problem, analogy or application to open with (the lecture's own if it is clear, or a simpler one of yours: say which); and the pages all this draws on. What you say about the lecture must be in it.
+- sections: between 4 and 9, in teaching order. The first is the introduction (kind "introduction"): it orients the student using the orientation, teaches no concept formally (no concepts of its own), and takes 3 to 5 minutes. After it, each section is responsible for one or two concepts (their exact names) and comes after every concept they depend on. Give the lecture pages it draws on, whether it must work an example with concrete numbers, and its reading time by the attention its concepts get: about 3 minutes for a light idea or one taught briefly, up to 12 for a hard derivation or one that needs extra attention. After the introduction come the foundations (kind "foundations"): the background this lecture relies on that this student is not established to have, taught from standard knowledge of the field and from what earlier lectures taught. What they have an established difficulty with, and what was taught but never checked, is taught there properly; what their answers confirm is recalled in a sentence where it is used, with no section of its own. Plan a foundations section only when something needs one. End with a short section that ties the ideas together.
+Every concept is taught by exactly one section, and every skill below by at least one. Reading an earlier lecture is not knowing it: rely only on what the student's answers establish, and when nothing is established, plan for a capable newcomer.${opts.graded ? '\nThis material is a graded assignment: plan lessons on the ideas it practices; never on solving its problems.' : ''}`
+}
+
+/**
  * The request that plans a lecture's lesson (v2). Its output is read by readPlan. `figures`: LYCEO_FIGURES is on, so
  * the plan may give a concept a figure; without it the request is exactly what it was before figures existed.
+ * `adaptive`: LYCEO_ADAPTIVE is on, so the plan is made for one student (lesson v2.4); without it the request is
+ * exactly what it was before.
  */
 export function planRequest(opts: {
   courseName: string | null | undefined
@@ -136,10 +253,24 @@ export function planRequest(opts: {
   pages: PageText[]
   graded: boolean
   figures?: boolean
+  adaptive?: PlanAdaptive
 }) {
   const skillList = opts.skills
     .map((s) => `- id ${s.id}: ${s.name}${s.objective ? `. Goal: ${s.objective}` : ''}${s.pages.length ? ` (pages ${s.pages.join(', ')})` : ''}`)
     .join('\n')
+  if (opts.adaptive) {
+    const prompt = `Course: ${opts.courseName ?? 'Course'}
+Lecture: ${opts.lectureTitle}
+
+Skills mapped in this lecture:
+${skillList || '(none)'}
+
+${opts.adaptive.brief}
+
+The lecture:
+${pagesForPrompt(opts.pages)}`
+    return { system: adaptivePlanSystem(opts), prompt, maxOutputTokens: 6000, schema: opts.figures ? planSchemaAdaptiveWithFigures : planSchemaAdaptive }
+  }
   const system = `${TEACHER_V2}
 
 Plan a written lesson that teaches this lecture so the student understands it, not only reads it. The lecture decides what the lesson covers: plan every idea it teaches, so nothing examinable is left out. You decide how to teach it. Study the lecture first, then plan:
@@ -183,14 +314,52 @@ function plannedFigureOf(raw: { type?: unknown; purpose?: unknown } | null | und
 type PlanOutput = z.infer<typeof planSchema>
 type ConceptOutput = PlanOutput['concepts'][number]
 type AddedInV22 = 'approach' | 'lectureExample'
-/** What readPlan reads: the planner's output, where the fields lesson v2.2 and v2.3 added may be missing. */
+/** What readPlan reads: the planner's output, where the fields lesson v2.2, v2.3 and v2.4 added may be missing. */
 export type PlanInput = Omit<PlanOutput, 'concepts' | 'orientation'> & {
   concepts: (Omit<ConceptOutput, AddedInV22> & {
     approach?: string
     lectureExample?: ConceptOutput['lectureExample'] | null
-    figure?: { type?: unknown; purpose?: unknown } | null
+    figure?: { type?: unknown; purpose?: unknown; wanted?: unknown } | null
+    buildsOn?: unknown[]
+    attention?: unknown
+    attentionWhy?: unknown
+    confront?: unknown[]
   })[]
   orientation: Omit<PlanOutput['orientation'], 'hookIsOwn'> & { hookIsOwn?: boolean }
+  figureKinds?: unknown[]
+}
+
+/** A mistake as it is compared: its letters and digits, lower case. The planner copies one; a quote mark or a full stop more is still the same. */
+const mistakeKey = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/**
+ * What a plan made for one student decided about a concept, held to what the planner was shown: an earlier skill it
+ * wasn't given, or a mistake it wasn't quoted, is dropped (a plan can't suppose a difficulty), and without evidence
+ * there is no decision to make: with nothing confirmed nothing is taught briefly, and with no established difficulty
+ * nothing gets extra attention. Reading a lecture, or one missed answer, establishes neither.
+ */
+function adaptiveConceptOf(c: PlanInput['concepts'][number], adaptive: PlanAdaptive, figures: boolean | undefined): AdaptiveConcept {
+  const prior = new Set(adaptive.priorSkills.map((s) => s.id))
+  const shown = new Map(adaptive.errors.map((e) => [mistakeKey(e.tag), e.tag]))
+  const buildsOn = [...new Set((c.buildsOn ?? []).map(Number).filter((id) => prior.has(id)))].slice(0, 6)
+  const confront = [...new Set((c.confront ?? []).map((m) => shown.get(mistakeKey(m))).filter((m): m is string => !!m))].slice(0, 3)
+  const asked: Attention = c.attention === 'brief' || c.attention === 'extra' ? c.attention : 'standard'
+  const basis = adaptive.basis
+  const attention: Attention =
+    asked === 'brief' && basis && basis.confirmed === 0
+      ? 'standard'
+      : asked === 'extra' && basis && basis.difficulties === 0
+        ? 'standard'
+        : asked
+  const why = attention === 'standard' ? '' : clean(c.attentionWhy, 200)
+  const wanted = figures && !plannedFigureOf(c.figure) ? clean(c.figure?.wanted, 300) : ''
+  return {
+    attention,
+    ...(why ? { attentionWhy: why } : {}),
+    ...(confront.length ? { confront } : {}),
+    ...(buildsOn.length ? { buildsOn } : {}),
+    ...(wanted.split(/\s+/).filter(Boolean).length >= 4 ? { figureWanted: wanted } : {}),
+  }
 }
 
 /**
@@ -200,8 +369,11 @@ export type PlanInput = Omit<PlanOutput, 'concepts' | 'orientation'> & {
 export function readPlan(
   raw: PlanInput,
   outline: OutlineSection[],
-  /** figures: the plan was asked for with figures on. Otherwise a figure in the answer is not read at all. */
-  opts: { figures?: boolean } = {},
+  /**
+   * figures: the plan was asked for with figures on. Otherwise a figure in the answer is not read at all.
+   * adaptive: it was asked for one student (lesson v2.4). Otherwise what it says about a student is not read at all.
+   */
+  opts: { figures?: boolean; adaptive?: PlanAdaptive } = {},
 ): { outline: OutlineSection[]; plan: LessonPlan } {
   const concepts = (raw.concepts ?? [])
     .map((c) => {
@@ -214,6 +386,7 @@ export function readPlan(
         approach: clean(c.approach, 400),
         lectureExample: lectureExampleOf(c.lectureExample),
         ...(figure ? { figure } : {}),
+        ...(opts.adaptive ? adaptiveConceptOf(c, opts.adaptive, opts.figures) : {}),
       }
     })
     .filter((c) => c.name)
@@ -242,6 +415,23 @@ export function readPlan(
     hook: clean(o?.hook, 600),
     hookIsOwn: !!o?.hookIsOwn,
     pages: [...new Set((o?.pages ?? []).map(Number).filter((n) => Number.isInteger(n)))].slice(0, 8),
+  }
+  if (opts.adaptive) {
+    // The kinds that fit the lecture: those the planner listed, and any it gave a concept.
+    const kinds = opts.figures
+      ? [...new Set([...(raw.figureKinds ?? []).map(String), ...concepts.flatMap((c) => (c.figure ? [c.figure.type] : []))])].filter(isFigureType)
+      : []
+    return {
+      outline: sections,
+      plan: {
+        version: LESSON_V2_4,
+        concepts,
+        notation,
+        orientation,
+        ...(opts.figures ? { figures: true, figureKinds: kinds } : {}),
+        ...(opts.adaptive.basis ? { basis: opts.adaptive.basis } : {}),
+      },
+    }
   }
   return { outline: sections, plan: { version: opts.figures ? LESSON_V2_3 : LESSON_V2_2, concepts, notation, orientation } }
 }
@@ -341,7 +531,7 @@ const carriesFigures = (s: OutlineSection) => s.kind !== 'introduction' && s.kin
  */
 export function sectionFigures(outline: OutlineSection[], plan: LessonPlan | null): Map<string, { concept: string; figure: PlannedFigure }[]> {
   const out = new Map<string, { concept: string; figure: PlannedFigure }[]>()
-  if (plan?.version !== LESSON_V2_3) return out
+  if (!plan || !hasFigures(plan)) return out
   const byName = new Map(plan.concepts.map((c) => [c.name, c]))
   const given = new Set<string>()
   for (const s of outline) {
@@ -364,8 +554,22 @@ export function sectionFigures(outline: OutlineSection[], plan: LessonPlan | nul
  * with figures that has none of its own.
  */
 export function plannedFigures(outline: OutlineSection[], plan: LessonPlan | null, sectionId: string, figures: boolean | undefined) {
-  if (!figures || plan?.version !== LESSON_V2_3) return null
+  if (!figures || !hasFigures(plan)) return null
   return sectionFigures(outline, plan).get(sectionId) ?? []
+}
+
+/**
+ * The kinds of figure a section may add on its own, beyond what the plan gives it (lesson v2.4 with figures on): the
+ * kinds the plan found fitting for the lecture, for a section that teaches concepts and still has room for a figure.
+ * Empty for every other section and every other lesson: there, a section writes the figures its plan gives it and no
+ * others.
+ */
+export function openFigureKinds(outline: OutlineSection[], plan: LessonPlan | null, sectionId: string, figures: boolean | undefined): FigureType[] {
+  if (!figures || plan?.version !== LESSON_V2_4 || !hasFigures(plan)) return []
+  const section = outline.find((s) => s.id === sectionId)
+  if (!section || !carriesFigures(section) || !(section.concepts ?? []).length) return []
+  const planned = sectionFigures(outline, plan).get(sectionId) ?? []
+  return planned.length >= FIGURES_PER_SECTION ? [] : (plan.figureKinds ?? [])
 }
 
 /**
@@ -393,9 +597,9 @@ export function capFigures(outline: OutlineSection[], plan: LessonPlan): { plan:
  */
 export function keepPlan(
   raw: PlanInput,
-  o: { known: { skillIds: Set<number>; pages: Set<number> }; pageNumbers: number[]; lectureTitle: string; figures?: boolean },
+  o: { known: { skillIds: Set<number>; pages: Set<number> }; pageNumbers: number[]; lectureTitle: string; figures?: boolean; adaptive?: PlanAdaptive },
 ): { outline: OutlineSection[]; plan: LessonPlan; filled: string[]; droppedFigures: string[] } {
-  const read = readPlan(raw, cleanOutline(raw.sections, o.known), { figures: o.figures })
+  const read = readPlan(raw, cleanOutline(raw.sections, o.known), { figures: o.figures, ...(o.adaptive ? { adaptive: o.adaptive } : {}) })
   const introduced = withIntroduction(assignOrphans(read.outline, read.plan), read.plan, o.pageNumbers)
   const completed = completeOrientation(introduced.plan, introduced.outline, o.lectureTitle)
   const capped = o.figures ? capFigures(introduced.outline, completed.plan) : { plan: completed.plan, dropped: [] as string[] }
@@ -408,7 +612,14 @@ export function keepPlan(
  * What the plan holds a section responsible for: its concepts (with their core results) and a worked example.
  * `figures`: the figures the plan gives it, for a section written with figures on (see plannedFigures).
  */
-export function expectationOf(section: OutlineSection, plan: LessonPlan | null, validPages?: number[], figures?: PlannedFigure[] | null): SectionExpectation {
+export function expectationOf(
+  section: OutlineSection,
+  plan: LessonPlan | null,
+  validPages?: number[],
+  figures?: PlannedFigure[] | null,
+  /** Lesson v2.4, written with LYCEO_ADAPTIVE on: the kinds of figure the section may add on its own. */
+  adaptive?: { openFigures: FigureType[] } | null,
+): SectionExpectation {
   const planned = new Map((plan?.concepts ?? []).map((c) => [c.name, c]))
   return {
     id: section.id,
@@ -424,6 +635,7 @@ export function expectationOf(section: OutlineSection, plan: LessonPlan | null, 
     validPages,
     roadmap: section.kind === 'introduction' ? (plan?.concepts ?? []).map((c) => c.name) : undefined,
     ...(figures ? { figures } : {}),
+    ...(adaptive ? { lightCitations: true, ...(adaptive.openFigures.length ? { openFigures: adaptive.openFigures } : {}) } : {}),
   }
 }
 
@@ -433,7 +645,9 @@ export function digestOf(sectionId: string, title: string, text: string) {
   // Lyceo's own examples are marked, so later sections can continue with them without citing them to the lecture.
   const named = (kind: string) =>
     blocks.flatMap((b: Block) =>
-      b.type === 'box' && b.kind === kind && (b.title || b.own) ? [b.own ? `${b.title ?? 'an example'} (Lyceo's own example)` : b.title!] : [],
+      b.type === 'box' && b.kind === kind && (b.title || b.own || b.theirs)
+        ? [b.own ? `${b.title ?? 'an example'} (Lyceo's own example)` : b.theirs ? `${b.title ?? 'an example'} (the lecture's own example)` : b.title!]
+        : [],
     )
   const equations: string[] = []
   const walk = (list: Block[]) => {
@@ -527,6 +741,14 @@ ${graded ? '- This material is a graded assignment: orient them to the ideas it 
 ${brief}`
 }
 
+/** The introduction of a lesson planned for one student (v2.4): it connects to the course so far, and assumes nothing. */
+const INTRO_FOR_THIS_STUDENT =
+  '- Where the orientation names what earlier lectures of this course taught, connect to it by name, in a sentence. Reading a lecture is not knowing it: recall what this one needs rather than assume it, and follow the notes about this student.'
+
+/** FORMAT's last line for a lesson planned for one student (v2.4): a page is cited once, where it is first drawn on. */
+const CITE_EVERYWHERE = "- Cite the lecture's pages in parentheses where you draw on them, like (p. 12)."
+export const FORMAT_LIGHT = FORMAT.replace(CITE_EVERYWHERE, '- Cite a page of the lecture in parentheses, like (p. 12), once, where you first draw on it.')
+
 const WORKED_EXAMPLE_RULE =
   '- Work an example with concrete numbers through to the end in a :::example box, then check the answer (units, a special case, or whether it is plausible). Make it your own, as simple as the idea allows, unless the lecture\'s example is already the clearest; where the course relies on the lecture\'s example (marked below), work yours first, then walk through the lecture\'s and cite its page. Where an earlier section set up numbers, continue with them.'
 const GRADED_SECTION_RULE = '- This material is a graded assignment: teach the ideas with your own examples, and never solve or restate its problems.'
@@ -537,15 +759,26 @@ const GRADED_SECTION_RULE = '- This material is a graded assignment: teach the i
  * those are said with the section itself instead (sectionParticulars), so that these instructions are the same
  * message every time and the provider can cache them.
  */
-function sectionRules(section: OutlineSection, graded: boolean, stable = false) {
+function sectionRules(section: OutlineSection, graded: boolean, stable = false, adaptive = false) {
+  // A lesson planned for one student (v2.4): the student's own mistakes are named in the notes when there are any,
+  // the plan's decisions about each concept are followed, and a page is cited once, not after every sentence.
+  const mistakes = adaptive
+    ? '- Take on the mistakes students most often make with this idea and, first of all, the mistakes of this student that the plan and the notes name, when they name any: show why the wrong reasoning fails, in a :::note box. Present each as a mistake people make, never as theirs.'
+    : '- Take on the mistakes students most often make with this idea, and those this student has made (in the notes): show why the wrong reasoning fails, in a :::note box.'
+  const citing = adaptive
+    ? "- Cite a page, like (p. 12), once, where you first state something taken from the lecture (a definition, a result, a claim, its example); don't repeat it in the sentences that follow, and never cite what is yours."
+    : "- Cite the lecture's pages for what you take from it (its definitions, results, claims and examples), like (p. 12); never for what is yours."
+  const forThisStudent = adaptive
+    ? "- Teach this student: follow what the plan decided for each concept (the attention it gets, the mistakes to take on, listed with it) and what the notes establish. A concept marked brief is still stated with its result and taught, in fewer words; one marked extra gets smaller steps and a check of what it relies on. Where a concept builds on an earlier lecture, connect to it by name, and recall or teach again what the notes say isn't established. Where nothing is established, assume nothing.\n"
+    : ''
   return `You are writing one section of a written lesson. The goal is understanding: after reading it, the student should be able to explain the idea in their own words and use it on a problem they have not seen. Teach it the way an excellent professor's notes would:
 - Open with the question the idea answers, and give the intuition in plain words before any notation.
 - Build on what earlier sections taught (listed below): refer back to it by name instead of teaching it again. Define every new term before using it. Keep every symbol, variable and number consistent with the notation table and with earlier sections.
 - Name each concept this section is responsible for exactly as the plan names it, in **bold**, where you first explain it, and write out the result at its core in displayed math.
 - Derive results step by step: show each algebraic step a student needs and say why it holds. Fill in the steps the lecture skips, and state the assumptions a result needs.
-${!stable && section.workedExample ? `${WORKED_EXAMPLE_RULE}\n` : ''}- Take on the mistakes students most often make with this idea, and those this student has made (in the notes): show why the wrong reasoning fails, in a :::note box.
-- Be exact about which object a property belongs to: before saying that something is symmetric, normalized, positive, bounded, linear or independent, check that it holds for exactly that quantity (scores and the probabilities computed from them can differ). Where the lecture states it, follow the lecture.
-- Cite the lecture's pages for what you take from it (its definitions, results, claims and examples), like (p. 12); never for what is yours.
+${!stable && section.workedExample ? `${WORKED_EXAMPLE_RULE}\n` : ''}${mistakes}
+${forThisStudent}- Be exact about which object a property belongs to: before saying that something is symmetric, normalized, positive, bounded, linear or independent, check that it holds for exactly that quantity (scores and the probabilities computed from them can differ). Where the lecture states it, follow the lecture.
+${citing}
 - Depth follows difficulty: a light idea gets a short treatment, a hard derivation gets every step. The plan gives ${stable ? 'each section a reading time, stated with the section below' : `this section about ${section.minutes} minutes of reading`}; that is the size the idea warrants, not a limit. Every paragraph must teach something new: no repetition, no padding, no summary of what you are about to do, and no closing questions (practice comes separately).
 ${!stable && KIND_RULE[section.kind] ? `${KIND_RULE[section.kind]}\n` : ''}${!stable && graded ? `${GRADED_SECTION_RULE}\n` : ''}`
 }
@@ -567,9 +800,27 @@ const sentence = (text: string, where: string) => `${text.replace(/[.\s]+$/, '')
  * How a section writes the figures its plan gives it: where a figure goes, what surrounds it, that its numbers are
  * the figure's own, and the block's format, with the specification of the planned kinds only (from the registry).
  */
-function figureRules(planned: { concept: string; figure: PlannedFigure }[]) {
+function figureRules(planned: { concept: string; figure: PlannedFigure }[], open: FigureType[] = []) {
   const one = planned.length === 1
-  const kinds = [...new Set(planned.map((p) => p.figure.type))]
+  const kinds = [...new Set([...planned.map((p) => p.figure.type), ...open])]
+  // Lesson v2.4: beyond the figures the plan gives it, a section may add one of the kinds the plan found fitting for
+  // the lecture, where its own explanation reaches what that kind shows.
+  const more = open.length
+    ? ` ${planned.length ? 'Beyond that' : 'The plan gives this section no figure of its own. Still'}, if your explanation reaches something that ${open.length === 1 ? `a ${open[0]} figure` : `one of these kinds of figure (${open.join(', ')})`} shows better than words can (two cases set side by side, a procedure advancing step by step, a result changing as a value moves), you may add one, under the same rules. Add none that would only decorate.`
+    : ''
+  const given = planned.length
+    ? `The plan gives this section ${one ? 'a figure' : `${planned.length} figures`} for the student to work with their own hands (named below, with the concept ${one ? 'it is' : 'each is'} for).`
+    : ''
+  if (open.length)
+    return `Interactive figures. ${given}${more} A figure is an instrument for the explanation, not an illustration of it:
+- Place it right after the paragraph that sets up what it shows (the definition, the formula, the numbers of the example), never before the student knows what they are looking at.
+- Just before it, ask the student to predict one specific thing the figure will let them test. Just after it, say what they should have found and why, in terms of the concept.
+- Open it on the numbers of the example the section is working, and let the student change what the concept is about: a figure in which nothing can be moved rarely earns its place. Its "goal" says what the student should come to understand, and its "look" what to change and what to watch for.
+- State a number about the figure (an area, a count, a component, a height) only if it is exactly what the figure computes from the values it opens with; when unsure, leave the number out and let the student read it off the figure. Never write into the text a value the figure would contradict.
+- The explanation must stand without the figure: someone who cannot use it still learns everything the section teaches.
+- If a figure the plan gives turns out not to help what you are writing, leave it out: no figure is better than a decorative one. Only the kinds specified below, and never more than ${FIGURES_PER_SECTION} in a section.
+Format: a line ":::figure", then one JSON object exactly as specified below, then a line ":::". Nothing else goes inside the block: no code fence, no comment, no prose.
+${kinds.map((type) => figureDef(type)!.guide).join('\n')}`
   return `Interactive figure${one ? '' : 's'}. The plan gives this section ${one ? 'a figure' : `${planned.length} figures`} for the student to work with their own hands (named below, with the concept ${one ? 'it is' : 'each is'} for). A figure is an instrument for the explanation, not an illustration of it:
 - Place it right after the paragraph that sets up what it shows (the definition, the formula, the numbers of the example), never before the student knows what they are looking at.
 - Just before it, ask the student to predict one specific thing the figure will let them test. Just after it, say what they should have found and why, in terms of the concept.
@@ -585,8 +836,22 @@ ${kinds.map((type) => figureDef(type)!.guide).join('\n')}`
 const NO_FIGURE_HERE =
   'The previous section holds an interactive figure (its ":::figure" block), which the plan gave it. This section has none: don’t write a figure block.'
 
+/** What the plan decided about a concept from the evidence about the student (lesson v2.4), as its section is told. */
+function forThisStudent(c: LessonPlan['concepts'][number]) {
+  const why = c.attentionWhy ? ` (${c.attentionWhy.replace(/[.\s]+$/, '')})` : ''
+  const attention =
+    c.attention === 'extra'
+      ? ` For this student it needs extra attention${why}: smaller steps, and a check of what it relies on.`
+      : c.attention === 'brief'
+        ? ` For this student it can be brief${why}: state it with its result and teach it in fewer words, dropping nothing.`
+        : ''
+  const confront = c.confront?.length ? ` Mistakes of this student to take on here: ${c.confront.map((m) => `"${m}"`).join('; ')}.` : ''
+  return `${attention}${confront}`
+}
+
 /** A concept as a section is given it: what it builds on, its core, its mistakes, and how to teach it (lesson v2.2). */
-function conceptLine(c: LessonPlan['concepts'][number], figure?: PlannedFigure) {
+function conceptLine(c: LessonPlan['concepts'][number], figure?: PlannedFigure, adaptive = false): string {
+  if (adaptive) return `${conceptLine(c, figure)}${forThisStudent(c)}`
   const route = c.approach ? ` A way to make it click: ${c.approach}` : ''
   const e = c.lectureExample
   const where = e?.pages.length ? ` (${e.pages.length > 1 ? 'pp.' : 'p.'} ${e.pages.join(', ')})` : ''
@@ -625,10 +890,21 @@ export function sectionRequestV2(opts: {
    * prompt, word for word. The introduction, whose instructions are its own, keeps the usual arrangement.
    */
   layout?: 'stable'
+  /**
+   * LYCEO_ADAPTIVE is on. It changes the request only for a lesson planned for one student (v2.4): the section is
+   * told what is established about the student for exactly what it teaches (`brief`, lib/adaptive/brief.ts, in place
+   * of `notes`), follows what the plan decided for each concept, cites a page once, and may add a figure of a kind
+   * the plan found fitting. For any other lesson, and without it, the request is exactly what it was before.
+   */
+  adaptive?: { brief: string }
 }) {
   const index = opts.outline.findIndex((s) => s.id === opts.sectionId)
   const section = opts.outline[index]
   if (!section) throw new Error(`Section ${opts.sectionId} is not in the outline`)
+  const adaptive = !!opts.adaptive && opts.plan?.version === LESSON_V2_4
+  const notes = adaptive ? opts.adaptive!.brief : opts.notes
+  const teaching = adaptive ? AUTONOMY_AND_ATTRIBUTION : CURRICULUM_AND_TEACHING
+  const format = adaptive ? FORMAT_LIGHT : FORMAT
   const mine = new Set(section.concepts ?? [])
   const concepts = (opts.plan?.concepts ?? []).filter((c) => mine.has(c.name))
   const earlier = opts.outline
@@ -640,30 +916,37 @@ export function sectionRequestV2(opts: {
   const intro = section.kind === 'introduction'
   const planned = plannedFigures(opts.outline, opts.plan, section.id, opts.figures)
   const figureOf = new Map((planned ?? []).map((p) => [p.concept, p.figure]))
-  const aboutFigures = planned?.length ? figureRules(planned) : planned && previous && figuresOf(parseSection('previous', previous)).length ? NO_FIGURE_HERE : ''
+  // Lesson v2.4: the kinds of figure this section may add on its own, where its explanation calls for one.
+  const open = adaptive ? openFigureKinds(opts.outline, opts.plan, section.id, opts.figures) : []
+  const aboutFigures =
+    planned?.length || open.length
+      ? figureRules(planned ?? [], open)
+      : planned && previous && figuresOf(parseSection('previous', previous)).length
+        ? NO_FIGURE_HERE
+        : ''
   const stable = opts.layout === 'stable' && !intro
   const rules = intro
-    ? introductionRules(opts.plan, opts.depth, opts.graded)
-    : `${sectionRules(section, opts.graded, stable)}
+    ? `${introductionRules(opts.plan, opts.depth, opts.graded)}${adaptive ? `\n${INTRO_FOR_THIS_STUDENT}` : ''}`
+    : `${sectionRules(section, opts.graded, stable, adaptive)}
 ${DEPTH_RULES[opts.depth]}
 ${SAME_AT_EVERY_DEPTH}`
   const system = stable
     ? `${TEACHER_V2}
 
-${CURRICULUM_AND_TEACHING}
+${teaching}
 
 ${rules}
-${FORMAT}`
+${format}`
     : `${TEACHER_V2}
 
-${CURRICULUM_AND_TEACHING}
+${teaching}
 
 ${rules}
-${FORMAT}${aboutFigures ? `\n\n${aboutFigures}` : ''}
+${format}${aboutFigures ? `\n\n${aboutFigures}` : ''}
 
-${opts.notes}`
+${notes}`
   const particulars = stable
-    ? `For this section in particular:\n${sectionParticulars(section, opts.graded).join('\n')}\n${aboutFigures ? `\n${aboutFigures}\n` : ''}\n${opts.notes}\n`
+    ? `For this section in particular:\n${sectionParticulars(section, opts.graded).join('\n')}\n${aboutFigures ? `\n${aboutFigures}\n` : ''}\n${notes}\n`
     : ''
   const prompt = `Lecture: ${opts.lectureTitle}
 The lesson's sections:
@@ -674,7 +957,7 @@ ${(opts.plan?.notation ?? []).map((n) => `- ${n.symbol}: ${n.meaning}`).join('\n
 
 This section: ${section.title}
 Its goal: ${section.goal}
-${opts.skillNames.length ? `Skills it teaches: ${opts.skillNames.join('; ')}\n` : ''}${concepts.length ? `Concepts it is responsible for:\n${concepts.map((c) => conceptLine(c, figureOf.get(c.name))).join('\n')}\n` : ''}${intro && opts.plan?.concepts.length ? `The lecture's main concepts, in teaching order (name each): ${opts.plan.concepts.map((c) => c.name).join('; ')}\n` : ''}${particulars}
+${opts.skillNames.length ? `Skills it teaches: ${opts.skillNames.join('; ')}\n` : ''}${concepts.length ? `Concepts it is responsible for:\n${concepts.map((c) => conceptLine(c, figureOf.get(c.name), adaptive)).join('\n')}\n` : ''}${intro && opts.plan?.concepts.length ? `The lecture's main concepts, in teaching order (name each): ${opts.plan.concepts.map((c) => c.name).join('; ')}\n` : ''}${particulars}
 What earlier sections already taught (build on it; don't teach it again):
 ${earlier.join('\n') || '(this is the first section)'}
 ${previous ? `\nThe previous section in full, to continue from:\n${previous.slice(-12_000)}\n` : ''}${next ? `\nThe next section, "${next.title}", will teach: ${next.goal} Leave that to it.\n` : ''}

@@ -8,6 +8,7 @@ import { STATE_LABEL } from '../mastery'
 import type { StreamEvent } from '../stream-events'
 import type { LectureSummary, LectureView, LessonMessage, MaterialRole } from '../views'
 import { cleanOutline, type OutlineSection, type ReadingAnchor } from '../written-lesson'
+import { adaptiveEnabled, loadMemories, planAdaptiveOf } from './adaptive'
 import { tracked, trackedStreamCall } from './ai'
 import { buildAskContext } from './ask-context'
 import { HttpError } from './auth'
@@ -31,6 +32,7 @@ import {
   rewriteRequest,
   sectionRequestV2,
   type LessonPlan,
+  type PlanAdaptive,
 } from './prompts-v2'
 import { SECTION_FAILED, writeCheckedSection, type ModelRequest, type SectionOutcome } from './section-writer'
 
@@ -421,8 +423,16 @@ async function studentNotes(db: SupabaseClient, userId: string, skills: LectureV
  * Plans the written lesson of a mapped lecture once; later calls return the same lesson. `depth` is the technical
  * depth the student chose before it was planned (else their default): it is kept with the lesson, and becomes their
  * default for the next lecture. The plan itself is the same at every depth, so every depth covers the same ideas.
+ * `clock`: the student's local date, which the evidence about them is read by when the lesson is planned for them
+ * (LYCEO_ADAPTIVE); without it, today in UTC.
  */
-export async function ensureLesson(db: SupabaseClient, userId: string, materialId: number, depthIn?: unknown) {
+export async function ensureLesson(
+  db: SupabaseClient,
+  userId: string,
+  materialId: number,
+  depthIn?: unknown,
+  clock: { tz: string | null; today: string } = { tz: null, today: new Date().toISOString().slice(0, 10) },
+) {
   const existing = await lessonOf(db, materialId)
   if (existing) return existing
   const chosen = depthIn === undefined || depthIn === null ? null : parseDepth(depthIn)
@@ -473,7 +483,20 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
   if (rt.profile === 'v2') {
     // Read once, when the lesson is planned: the plan says for good whether this lesson has figures.
     const figures = figuresEnabled()
-    const req = planRequest({ ...planInput, figures })
+    // Planned for this student (lesson v2.4) when LYCEO_ADAPTIVE is on: the planner is told what the course has
+    // already taught and what their own answers establish, both read from their rows now.
+    let adaptive: PlanAdaptive | null = null
+    if (adaptiveEnabled()) {
+      // What is known about the student never stands between them and their lesson: if it can't be read, the lesson
+      // is planned as it would be without it, and the log says so.
+      try {
+        const memories = await loadMemories(db, userId, m, clock, { plans: true, courseName: course.data?.name ?? null })
+        adaptive = planAdaptiveOf(memories, depth)
+      } catch (err) {
+        console.warn(JSON.stringify({ event: 'lesson_adaptive_unavailable', material: materialId, step: 'plan', error: err instanceof Error ? err.message.slice(0, 200) : 'unknown' }))
+      }
+    }
+    const req = planRequest({ ...planInput, figures, ...(adaptive ? { adaptive } : {}) })
     const done = await withFallback(rt, (id, fallbackFrom) => {
       const maxOutputTokens = outputRoom(id, req.maxOutputTokens)
       return tracked(
@@ -498,9 +521,24 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
     const pageNumbers = pages.map((p) => p.n)
     // Every new lesson opens with its introduction, and the orientation it is written from is complete: what the
     // planner left thin is filled from its own plan, never by another model call.
-    const completed = keepPlan(done.value.output, { known, pageNumbers, lectureTitle: m.title, figures })
+    const completed = keepPlan(done.value.output, { known, pageNumbers, lectureTitle: m.title, figures, ...(adaptive ? { adaptive } : {}) })
     plan = completed.plan
     outline = completed.outline
+    // What the plan was made from and what it decided, in counts only (never what the student answered or was told).
+    if (adaptive)
+      console.log(
+        JSON.stringify({
+          event: 'lesson_plan_adaptive',
+          material: materialId,
+          briefChars: adaptive.brief.length,
+          ...adaptive.basis,
+          brief: plan.concepts.filter((c) => c.attention === 'brief').length,
+          extra: plan.concepts.filter((c) => c.attention === 'extra').length,
+          confront: plan.concepts.reduce((n, c) => n + (c.confront?.length ?? 0), 0),
+          buildsOn: plan.concepts.reduce((n, c) => n + (c.buildsOn?.length ?? 0), 0),
+          figuresWanted: plan.concepts.filter((c) => c.figureWanted).length,
+        }),
+      )
     if (figures)
       console.log(
         JSON.stringify({

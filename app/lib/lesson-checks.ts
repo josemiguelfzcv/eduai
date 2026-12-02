@@ -50,6 +50,16 @@ export type SectionExpectation = Pick<OutlineSection, 'id' | 'title' | 'kind' | 
    * a figure is never a reason to rewrite a section: everything said about one is a warning.
    */
   figures?: PlannedFigure[]
+  /**
+   * Lesson v2.4: the kinds of figure the section may add on its own, where its explanation calls for one (the kinds
+   * its plan found fitting for the lecture). A figure of one of these kinds is not one the plan didn't give.
+   */
+  openFigures?: string[]
+  /**
+   * Lesson v2.4: a page is cited once, where it is first drawn on. A citation that only repeats the one before it in
+   * the same paragraph is taken out when the section is repaired (lightenCitations).
+   */
+  lightCitations?: boolean
 }
 
 const STOP = new Set(
@@ -402,10 +412,13 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
       if (at >= 0) unplanned.splice(at, 1)
       else warnings.push({ code: 'figure-missing', message: `The plan gives this section a ${planned.type} figure, and it has none that can be drawn.` })
     }
-    if (unplanned.length)
+    // A figure of a kind the section may add on its own is its own choice, not a stray one.
+    const open = new Set(expect.openFigures ?? [])
+    const stray = unplanned.filter((type) => !open.has(type))
+    if (stray.length)
       warnings.push({
         code: 'figure-unplanned',
-        message: `The section draws ${unplanned.length === 1 ? 'a figure' : `${unplanned.length} figures`} the plan didn't give it (${unplanned.join(', ')}).`,
+        message: `The section draws ${stray.length === 1 ? 'a figure' : `${stray.length} figures`} the plan didn't give it (${stray.join(', ')}).`,
       })
   }
 
@@ -466,7 +479,7 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
  * headings at the wrong level, a box, a figure or a formula left open at the very end, and a figure block that isn't
  * a JSON object, whose remains would otherwise be shown as lesson text (containFigures). Anything else is for a retry.
  */
-export function repairSection(text: string, title: string): string {
+export function repairSection(text: string, title: string, opts: { lightCitations?: boolean } = {}): string {
   let out = text.replace(/\r\n?/g, '\n').trim()
   const firstLine = out.split('\n')[0]?.replace(/^#+\s*/, '').replace(/\*\*/g, '').trim().toLowerCase()
   if (firstLine && firstLine === title.trim().toLowerCase()) out = out.split('\n').slice(1).join('\n').trim()
@@ -478,7 +491,8 @@ export function repairSection(text: string, title: string): string {
   if (figures(blocks).some((f) => f.open)) out += '\n:::'
   const open = openBoxes(blocks).length
   if (open) out += '\n' + Array(open).fill(':::').join('\n')
-  return uncitedOwnExamples(out)
+  out = uncitedOwnExamples(out)
+  return opts.lightCitations ? lightenCitations(out) : out
 }
 
 /** Lyceo's own example boxes, at any depth. */
@@ -516,6 +530,50 @@ export function uncitedOwnExamples(text: string): string {
     if (ownAt > 0) lines[i] = lines[i].replace(PAREN_CITATION, '')
   }
   return lines.join('\n')
+}
+
+/**
+ * Takes out a page citation that only repeats the one before it in the same paragraph (lesson v2.4): "(p. 5)" after
+ * every sentence credits nothing the first one didn't, and gets in the way of reading. The first citation of a page
+ * in each paragraph stays, so everything taken from the lecture can still be traced to its page. Only citations in
+ * parentheses go; code, displayed formulas and figure specifications are left as they are.
+ */
+export function lightenCitations(text: string): string {
+  const out: string[] = []
+  let code = false
+  let math = false
+  let figure = false
+  let last = ''
+  for (const line of text.split('\n')) {
+    const t = line.trim()
+    if (/^(```|~~~)/.test(t)) {
+      code = !code
+      last = ''
+    } else if (code) {
+      // Kept as written.
+    } else if (figure) {
+      if (/^:{3,}\s*$/.test(t)) figure = false
+    } else if (/^:{3,}\s*figure\b/.test(t)) {
+      figure = true
+      last = ''
+    } else if (/^\$\$\s*$/.test(t)) math = !math
+    else if (math) {
+      // A displayed formula: nothing in it is a citation.
+    } else if (!t || /^:{3,}/.test(t) || /^#{1,6}\s/.test(t)) last = ''
+    else {
+      out.push(
+        line.replace(PAREN_CITATION, (cited) => {
+          const pages = (cited.match(/\d{1,4}/g) ?? []).join(',')
+          if (pages === last) return ''
+          last = pages
+          return cited
+        }),
+      )
+      continue
+    }
+    out.push(line)
+  }
+  return out.join('\n')
 }
 
 // ---------- a lesson plan ----------

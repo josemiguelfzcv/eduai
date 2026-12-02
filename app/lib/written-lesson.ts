@@ -45,6 +45,11 @@ export type OutlineSection = {
 export const BOX_KINDS = ['definition', 'theorem', 'example', 'note', 'takeaways', 'practice'] as const
 /** The title of an example Lyceo made up itself, rather than one from the lecture: "Lyceo example: Two scores". */
 export const OWN_EXAMPLE = /^lyceo(?:['\u2019]s)?(?:\s+own)?\s+example\b\s*(?:[:\-\u2013\u2014]\s*)?/i
+/**
+ * The title of an example that is the lecture's own, said so by its title (lesson v2.4): "From your lecture: The exam
+ * scores". A plain title says nothing either way: lessons written before didn't mark the lecture's examples.
+ */
+export const LECTURE_EXAMPLE = /^from\s+(?:your|the)\s+lectures?\b\s*(?:[:\-\u2013\u2014]\s*)?/i
 export type BoxKind = (typeof BOX_KINDS)[number]
 
 export type TableAlign = 'left' | 'center' | 'right' | null
@@ -72,6 +77,8 @@ export type Block =
       open: boolean
       /** An example of Lyceo's own, not the lecture's: written ":::example Lyceo example: <title>", shown with its own label. */
       own?: boolean
+      /** An example the lesson says is the lecture's own: written ":::example From your lecture: <title>", shown with its own label. */
+      theirs?: boolean
       /**
        * What the box was called when it was opened under a name that isn't one of the kinds ("Warning", "Proof",
        * "Intuition", "Figure"). It is drawn as the nearest kind, and called by its own name: a proof is not headed
@@ -313,13 +320,14 @@ export function parseSection(sectionId: string, source: string): Block[] {
         : undefined
       if (kind) {
         const own = kind === 'example' && OWN_EXAMPLE.test(fence[2].trim())
+        const theirs = kind === 'example' && !own && LECTURE_EXAMPLE.test(fence[2].trim())
         const box: Extract<Block, { type: 'box' }> = {
           type: 'box',
           id: id(),
           kind,
           // An unknown kind keeps its own name as the title when it has none ("Proof", "Intuition").
           title:
-            (own ? fence[2].trim().replace(OWN_EXAMPLE, '').trim() : fence[2].trim()) ||
+            (own ? fence[2].trim().replace(OWN_EXAMPLE, '').trim() : theirs ? fence[2].trim().replace(LECTURE_EXAMPLE, '').trim() : fence[2].trim()) ||
             (named && named !== kind && !(BOX_KINDS as readonly string[]).includes(named)
               ? named[0].toUpperCase() + named.slice(1)
               : null),
@@ -327,6 +335,7 @@ export function parseSection(sectionId: string, source: string): Block[] {
           aside: null,
           open: true,
           ...(own ? { own: true } : {}),
+          ...(theirs ? { theirs: true } : {}),
           ...(named && named !== kind ? { called: named[0].toUpperCase() + named.slice(1) } : {}),
         }
         const parent = top()

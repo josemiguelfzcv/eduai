@@ -154,26 +154,39 @@ function targetOf(skills: Map<number, SkillRow>, id: number): number | null {
 
 export type Learning = Awaited<ReturnType<typeof loadLearning>>
 
-/** Everything the next steps and closures need. `courseId` limits it to one course. */
+/**
+ * Everything the next steps and closures need. `courseId` limits it to one course. `userId`: every row is also asked
+ * for by its owner, on top of row-level security, which already limits a student's session to their own rows: what
+ * is read to teach one student (the memories of the Adaptive Teaching Engine) is then theirs by the query itself.
+ */
 export async function loadLearning(
   db: SupabaseClient,
-  opts: { courseId?: number | null; tz: string | null; today: string; now?: Date },
+  opts: { courseId?: number | null; tz: string | null; today: string; now?: Date; userId?: string },
 ) {
   const course = opts.courseId ?? null
   let skillsQ = db.from('skills').select(SKILL_COLUMNS)
   let materialsQ = db.from('materials').select(MATERIAL_COLUMNS)
   let sessionsQ = db.from('study_sessions').select(SESSION_COLUMNS)
+  let sourcesQ = db.from('skill_sources').select('id, skill_id, material_id, lesson_id, locator, quote, origin')
+  let eventsQ = db.from('session_events').select(EVENT_COLUMNS)
   if (course !== null) {
     skillsQ = skillsQ.eq('academy_course_id', course)
     materialsQ = materialsQ.eq('academy_course_id', course)
     sessionsQ = sessionsQ.eq('academy_course_id', course)
   }
+  if (opts.userId) {
+    skillsQ = skillsQ.eq('user_id', opts.userId)
+    materialsQ = materialsQ.eq('user_id', opts.userId)
+    sessionsQ = sessionsQ.eq('user_id', opts.userId)
+    sourcesQ = sourcesQ.eq('user_id', opts.userId)
+    eventsQ = eventsQ.eq('user_id', opts.userId)
+  }
   const [skillsRes, sourcesRes, materialsRes, sessionsRes, eventsRes] = await Promise.all([
     skillsQ.order('created_at'),
-    db.from('skill_sources').select('id, skill_id, material_id, lesson_id, locator, quote, origin').order('id'),
+    sourcesQ.order('id'),
     materialsQ.order('created_at', { ascending: false }),
     sessionsQ.order('last_active_at', { ascending: false }).limit(30),
-    db.from('session_events').select(EVENT_COLUMNS).not('skill_id', 'is', null).order('created_at').limit(5000),
+    eventsQ.not('skill_id', 'is', null).order('created_at').limit(5000),
   ])
   const skillRows = must(skillsRes as DbResult<SkillRow[]>)
   const skills = new Map(skillRows.map((s) => [s.id, s]))

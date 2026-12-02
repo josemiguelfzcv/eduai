@@ -36,6 +36,7 @@ export const VARIABLES: Record<string, Variable> = {
   LYCEO_AI_ROUTING: { origin: 'settings' },
   LYCEO_AI_FALLBACK: { origin: 'settings' },
   LYCEO_FIGURES: { origin: 'settings' },
+  LYCEO_ADAPTIVE: { origin: 'settings' },
   LYCEO_LESSON_CACHE: { origin: 'settings' },
   LYCEO_MODEL: { origin: 'settings' },
   LYCEO_MODEL_LESSON: { origin: 'settings' },

@@ -57,8 +57,17 @@ export function summary(e: Evaluation) {
     addedPlanUsd: mean(planPairs.map((p) => p.with.costUsd - p.without.costUsd)),
     addedPlanMs: mean(planPairs.map((p) => p.with.latencyMs - p.without.latencyMs)),
     spentUsd: [...e.plans, ...e.sections].reduce((n, x) => n + x.costUsd, 0),
+    // Every input token is billed one way: plain, written to the cache, or read from it. Reasoning is part of output.
+    inputTokens: [...e.plans, ...e.sections].reduce((n, x) => n + x.inputTokens, 0),
+    cacheWriteTokens: [...e.plans, ...e.sections].reduce((n, x) => n + x.cacheWriteTokens, 0),
+    cacheReadTokens: [...e.plans, ...e.sections].reduce((n, x) => n + x.cacheReadTokens, 0),
+    outputTokens: [...e.plans, ...e.sections].reduce((n, x) => n + x.outputTokens, 0),
+    reasoningTokens: [...e.plans, ...e.sections].reduce((n, x) => n + x.reasoningTokens, 0),
   }
 }
+
+const tokens = (rows: { inputTokens: number; cacheWriteTokens: number; cacheReadTokens: number; outputTokens: number; reasoningTokens: number }[]) =>
+  (['inputTokens', 'cacheWriteTokens', 'cacheReadTokens', 'outputTokens', 'reasoningTokens'] as const).map((k) => rows.reduce((n, r) => n + r[k], 0))
 
 const figureLine = (f: FigureMeasure) =>
   `${f.type}: ${f.claims.length ? f.claims.map((c) => `${c.what} said ${c.said}, computed ${c.computed} (${c.verdict})`).join('; ') : 'no claim the checks can read'}`
@@ -122,6 +131,21 @@ export function report(e: Evaluation, spent: { ledgerUsd: number | null } = { le
     s.planPairs ? `- A plan with figures on, against the same lecture planned with them off, on average over ${s.planPairs} lecture(s): ${usd(s.addedPlanUsd)} and ${secs(s.addedPlanMs)} more.` : '- No lecture was planned both ways in this run.',
     '- Each pair is two separate answers of a model: with so few, the differences say how large the effect is, not more.',
     '- Time is that of one whole call; in the app a section streams, so the student starts reading at once and a figure reaches them where it stands in the text.',
+    '',
+    '## Tokens and the prompt cache',
+    '',
+    `Prompt cache: ${e.cache === 'implicit' ? 'the provider’s own (every request cached up to its end)' : e.cache === 'none' ? 'off (LYCEO_LESSON_CACHE=none)' : 'the shared instructions only (LYCEO_LESSON_CACHE=instructions)'}.`,
+    '',
+    table(
+      ['Calls', 'Input, plain', 'Input, written to cache', 'Input, read from cache', 'Output', 'of which reasoning'],
+      [
+        ['Plans', ...tokens(e.plans)],
+        ['Sections', ...tokens(e.sections)],
+      ],
+    ),
+    '',
+    `- Each input token is billed one way: plain, written to the cache (1.25 times the plain price) or read from it (a twentieth of it on this model). Written and never read is the dearest way to send a prompt: ${s.cacheWriteTokens} written, ${s.cacheReadTokens} read in this run.`,
+    `- Reasoning is part of the output count: ${s.reasoningTokens} of ${s.outputTokens} output tokens.`,
     '',
     '## For a person to judge',
     '',

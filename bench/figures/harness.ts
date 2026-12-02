@@ -1,6 +1,7 @@
 import { figureClaims, statedFacts, type FigureClaim } from '../../app/lib/figures/claims'
 import type { FigureType } from '../../app/lib/figures/registry'
 import { checkPlan, checkSection, drawnFigures, figureMoves, figurePlace, figures as figureBlocks, saidIn } from '../../app/lib/lesson-checks'
+import type { LessonCache } from '../../app/lib/server/prompt-cache'
 import { studentNotesText } from '../../app/lib/server/prompts'
 import { expectationOf, keepPlan, plannedFigures, planRequest, rewriteRequest, sectionFigures, sectionRequestV2, type LessonPlan, type PlanInput } from '../../app/lib/server/prompts-v2'
 import { writeCheckedSection } from '../../app/lib/server/section-writer'
@@ -93,10 +94,18 @@ export type PlanResult = {
   concepts: number
   sections: number
   problems: string[]
+  promptChars: number
+} & Usage
+
+/** What a result's calls cost and used, summed: input tokens by how each was billed, and output with its reasoning. */
+export type Usage = {
   costUsd: number
   latencyMs: number
+  inputTokens: number
+  cacheWriteTokens: number
+  cacheReadTokens: number
   outputTokens: number
-  promptChars: number
+  reasoningTokens: number
 }
 
 export type FigureMeasure = {
@@ -129,16 +138,15 @@ export type SectionResult = {
   blocks: number
   drawn: FigureMeasure[]
   words: number
-  costUsd: number
-  latencyMs: number
-  outputTokens: number
   promptChars: number
   content: string
-}
+} & Usage
 
 export type Evaluation = {
   runId: string
   model: string
+  /** How the calls used the provider's prompt cache (app/lib/server/prompt-cache.ts). */
+  cache: LessonCache
   dryRun: boolean
   plans: PlanResult[]
   sections: SectionResult[]
@@ -147,20 +155,27 @@ export type Evaluation = {
   stopped: string | null
 }
 
-type Ctx = CallContext & { runId: string; model: string; records: CallRecord[] }
-const sumOf = (records: CallRecord[], prefix: string) => {
+type Ctx = CallContext & { runId: string; model: string; records: CallRecord[]; cache: LessonCache }
+const sumOf = (records: CallRecord[], prefix: string): Usage => {
   const mine = records.filter((r) => r.callId.startsWith(prefix))
+  const total = (pick: (r: CallRecord) => number) => mine.reduce((n, r) => n + pick(r), 0)
   return {
-    costUsd: mine.reduce((n, r) => n + (r.costUsd ?? r.worstUsd), 0),
-    latencyMs: mine.reduce((n, r) => n + r.latencyMs, 0),
-    outputTokens: mine.reduce((n, r) => n + (r.tokens?.output ?? 0), 0),
+    costUsd: total((r) => r.costUsd ?? r.worstUsd),
+    latencyMs: total((r) => r.latencyMs),
+    inputTokens: total((r) => r.tokens?.input ?? 0),
+    cacheWriteTokens: total((r) => r.tokens?.cacheWrite ?? 0),
+    cacheReadTokens: total((r) => r.tokens?.cacheRead ?? 0),
+    outputTokens: total((r) => r.tokens?.output ?? 0),
+    reasoningTokens: total((r) => r.tokens?.reasoning ?? 0),
   }
 }
+/** A plan is one call nothing later begins with: under any setting but the provider's own, it is not cached. */
+const uncached = (cache: LessonCache) => (cache === 'implicit' ? undefined : ('none' as const))
 
 async function planLecture(m: FigureMaterial, figures: boolean, ctx: Ctx): Promise<{ result: PlanResult; lesson: Lesson | null }> {
   const req = planRequest({ ...planInputOf(m), figures })
   const callId = `${ctx.runId}:${m.id}:plan:${figures ? 'on' : 'off'}`
-  const out = await callModel({ callId, step: 'outline', model: ctx.model, system: req.system, prompt: req.prompt, maxOutputTokens: req.maxOutputTokens, schema: req.schema }, ctx)
+  const out = await callModel({ callId, step: 'outline', model: ctx.model, system: req.system, prompt: req.prompt, maxOutputTokens: req.maxOutputTokens, schema: req.schema, promptCache: uncached(ctx.cache) }, ctx)
   const base = { lecture: m.id, figures, status: out.status, promptChars: req.system.length + req.prompt.length, ...sumOf(ctx.records, callId) }
   if (out.status !== 'ok' || !out.object) return { result: { ...base, planned: [], dropped: 0, concepts: 0, sections: 0, problems: [out.error ?? out.status] }, lesson: null }
   const kept = keptFrom(out.object, m, figures)
@@ -211,7 +226,7 @@ async function writeOne(m: FigureMaterial, lesson: Lesson, section: OutlineSecti
     first,
     rewrite: (draft, problems) => rewriteRequest(first, draft, problems),
     call: async (req, attempt) => {
-      const out = await callModel({ callId: `${prefix}${attempt}`, step: 'section', model: ctx.model, system: req.system, prompt: req.prompt, maxOutputTokens: req.maxOutputTokens }, ctx).catch((err) => {
+      const out = await callModel({ callId: `${prefix}${attempt}`, step: 'section', model: ctx.model, system: req.system, prompt: req.prompt, maxOutputTokens: req.maxOutputTokens, promptCache: uncached(ctx.cache) }, ctx).catch((err) => {
         if (err instanceof BudgetExceededError || err instanceof StopRunError) stop = err
         throw err
       })
@@ -256,7 +271,7 @@ export async function evaluate(o: { ctx: Ctx; lectures?: string[]; parts?: Parts
   const parts = o.parts ?? ALL_PARTS
   const log = o.log ?? (() => {})
   const wanted = (m: FigureMaterial) => !o.lectures || o.lectures.includes(m.id)
-  const out: Evaluation = { runId: ctx.runId, model: ctx.model, dryRun: o.dryRun, plans: [], sections: [], lessons: {}, stopped: null }
+  const out: Evaluation = { runId: ctx.runId, model: ctx.model, cache: ctx.cache, dryRun: o.dryRun, plans: [], sections: [], lessons: {}, stopped: null }
   const usd = (n: number) => `USD ${n.toFixed(4)}`
   try {
     for (const m of TAUGHT.filter(wanted)) {

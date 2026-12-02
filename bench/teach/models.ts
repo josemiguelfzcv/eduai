@@ -25,6 +25,12 @@ export type ModelRequest = {
   images?: number
   maxOutputTokens: number
   schema?: z.ZodType
+  /**
+   * OpenAI's prompt cache for this call (GPT-5.6 and later). Unset: the provider's own caching, as every benchmark
+   * so far was run. "none": nothing is cached. "system": only the system message is, as one prefix marked with a
+   * breakpoint. As in the app (app/lib/server/prompt-cache.ts).
+   */
+  promptCache?: 'none' | 'system'
 }
 
 export type CallStatus = 'ok' | 'truncated' | 'invalid-output' | 'failed'
@@ -100,6 +106,12 @@ function providerOptions(model: string) {
   if (priceOf(model).provider === 'openai')
     return { openai: { serviceTier: 'default', store: false, ...(EFFORT[model] ? { reasoningEffort: EFFORT[model] } : {}) } }
   return EFFORT[model] ? { anthropic: { effort: EFFORT[model] } } : undefined
+}
+
+/** The provider options with its own caching turned off, for a call that asks for it (OpenAI only). */
+function withPromptCache(options: ReturnType<typeof providerOptions>, promptCache: ModelRequest['promptCache']) {
+  if (!promptCache || !options || !('openai' in options)) return options
+  return { ...options, openai: { ...options.openai, promptCacheOptions: { mode: 'explicit' } } }
 }
 
 const ATTEMPTS = 3
@@ -194,12 +206,15 @@ export async function callModel(req: ModelRequest, ctx: CallContext): Promise<Ca
     try {
       result = (await generateText({
         model: ctx.modelFor(req.model),
-        system: req.system,
+        system:
+          req.promptCache === 'system' && priceOf(req.model).provider === 'openai'
+            ? { role: 'system' as const, content: req.system, providerOptions: { openai: { promptCacheBreakpoint: { mode: 'explicit' } } } }
+            : req.system,
         ...(req.messages ? { messages: req.messages } : { prompt: req.prompt ?? '' }),
         maxOutputTokens: room,
         maxRetries: 0,
         abortSignal: AbortSignal.timeout(ctx.timeoutMs ?? 10 * 60_000),
-        providerOptions: providerOptions(req.model) as never,
+        providerOptions: withPromptCache(providerOptions(req.model), req.promptCache) as never,
         ...(req.schema ? { output: Output.object({ schema: req.schema }) } : {}),
       })) as unknown as SdkResult & { output?: unknown }
     } catch (err) {

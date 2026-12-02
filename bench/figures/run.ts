@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checkSection } from '../../app/lib/lesson-checks'
+import type { LessonCache } from '../../app/lib/server/prompt-cache'
 import { fakeProviders } from '../teach/fake'
 import { assertLedgerCoversRuns, Ledger } from '../teach/ledger'
 import { checkModels, modelClients, type CallRecord } from '../teach/models'
@@ -21,6 +22,7 @@ import { lessonFiles, report, summary } from './report'
 //   npm run bench:figures -- run --run-budget 2 --confirm-paid
 //       options: --only normal-distribution,the-gradient   some lectures only
 //                --skip controls,pairs,plans-off           leave parts out
+//                --cache none | instructions               the prompt cache, as LYCEO_LESSON_CACHE sets it in the app
 //
 // A paid run spends against this evaluation's own ledger (bench/private/figures/ledger.jsonl), whose ceiling of
 // USD 2 no flag can raise; it refuses to run in CI and writes only under bench/private/figures. Never run it without
@@ -56,6 +58,12 @@ function partsFrom(a: Args): Parts {
   return { controls: !skip.includes('controls'), pairs: !skip.includes('pairs'), plansOff: !skip.includes('plans-off') }
 }
 
+function cacheFrom(a: Args): LessonCache {
+  if (a.cache === undefined) return 'implicit'
+  if (a.cache === 'implicit' || a.cache === 'none' || a.cache === 'instructions') return a.cache
+  throw new Error('--cache is implicit (the provider’s own caching, the default), none or instructions')
+}
+
 export function writeRun(outDir: string, e: Evaluation, ledgerUsd: number | null) {
   mkdirSync(join(outDir, 'lessons'), { recursive: true })
   writeFileSync(join(outDir, 'results.json'), `${JSON.stringify({ ...e, summary: summary(e) }, null, 2)}\n`)
@@ -63,7 +71,7 @@ export function writeRun(outDir: string, e: Evaluation, ledgerUsd: number | null
   for (const file of lessonFiles(e)) writeFileSync(join(outDir, 'lessons', file.name), file.content)
 }
 
-export async function runAll(o: { ledger: Ledger; fetch?: typeof fetch; keys: { anthropicKey?: string; openaiKey?: string }; outDir: string; runId: string; dryRun: boolean; model: string; lectures?: string[]; parts?: Parts; log?: (line: string) => void }) {
+export async function runAll(o: { ledger: Ledger; fetch?: typeof fetch; keys: { anthropicKey?: string; openaiKey?: string }; outDir: string; runId: string; dryRun: boolean; model: string; lectures?: string[]; parts?: Parts; cache?: LessonCache; log?: (line: string) => void }) {
   const records: CallRecord[] = []
   mkdirSync(o.outDir, { recursive: true })
   const ctx = {
@@ -81,6 +89,7 @@ export async function runAll(o: { ledger: Ledger; fetch?: typeof fetch; keys: { 
     runId: o.runId,
     model: o.model,
     records,
+    cache: o.cache ?? 'implicit',
   }
   const result = await evaluate({ ctx, lectures: o.lectures, parts: o.parts, dryRun: o.dryRun, log: o.log })
   writeRun(o.outDir, result, o.dryRun ? null : o.ledger.spentUsd)
@@ -116,7 +125,7 @@ export async function main(argv: string[]) {
     const outDir = mkdtempSync(join(tmpdir(), 'lyceo-figures-dry-'))
     const fake = fakeProviders(cannedAnswers())
     const ledger = new Ledger(join(outDir, 'ledger.jsonl'), FIGURES_LIMITS, runId)
-    await runAll({ ledger, fetch: fake.fetch, keys: { anthropicKey: 'dry-run', openaiKey: 'dry-run' }, outDir, runId, dryRun: true, model, lectures: lecturesFrom(a), parts: partsFrom(a), log: console.log })
+    await runAll({ ledger, fetch: fake.fetch, keys: { anthropicKey: 'dry-run', openaiKey: 'dry-run' }, outDir, runId, dryRun: true, model, lectures: lecturesFrom(a), parts: partsFrom(a), cache: cacheFrom(a), log: console.log })
     console.log(`\nA dry run: hand-written answers, no model. Report and lessons: ${outDir}`)
     return
   }
@@ -151,7 +160,7 @@ export async function main(argv: string[]) {
     try {
       // A ledger that counts less than earlier paid runs recorded was deleted or cut short: spending isn't reset that way.
       assertLedgerCoversRuns(ledger, join(PRIVATE, 'runs'))
-      const result = await runAll({ ledger, keys, outDir, runId, dryRun: false, model, lectures: lecturesFrom(a), parts: partsFrom(a), log: console.log })
+      const result = await runAll({ ledger, keys, outDir, runId, dryRun: false, model, lectures: lecturesFrom(a), parts: partsFrom(a), cache: cacheFrom(a), log: console.log })
       console.log(`\nSpent in this run: USD ${summary(result).spentUsd.toFixed(4)}. The ledger stands at USD ${ledger.spentUsd.toFixed(4)} of USD ${FIGURES_CEILING_USD}.`)
       console.log(`Report and lessons (private, never committed): ${outDir}`)
     } finally {

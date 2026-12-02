@@ -15,6 +15,7 @@ import { figuresEnabled } from './figures-flag'
 import { eventResponse, failureOf, withFallback } from './model-call'
 import { escalation, route, type Route } from './model-routing'
 import { languageModel, outputRoom, providerOptions } from './models'
+import { lessonCache, withLessonCache, type LessonCache } from './prompt-cache'
 import { outlineRequest, sectionPages, sectionRequest, studentNotesText, TEACHER } from './prompts'
 import {
   ASK_DEPTH,
@@ -495,7 +496,9 @@ export async function ensureLesson(db: SupabaseClient, userId: string, materialI
             system: req.system,
             prompt: req.prompt,
             maxOutputTokens,
-            providerOptions: providerOptions(id),
+            // A plan is one call that no later call begins with: under any setting but the provider's own, it is
+            // not cached.
+            providerOptions: withLessonCache(providerOptions(id), lessonCache()),
             output: Output.object({ schema: req.schema }),
           }),
       )
@@ -615,6 +618,7 @@ export async function writeSection(
   // before, or while they were off, is written exactly as it always was.
   const figures = rt.profile === 'v2' && figuresEnabled()
   const planned = plannedFigures(lesson.outline, lesson.plan, sectionId, figures)
+  const cache: LessonCache = rt.profile === 'v2' ? lessonCache() : 'implicit'
   const first: ModelRequest =
     rt.profile === 'v2'
       ? sectionRequestV2({
@@ -670,6 +674,7 @@ export async function writeSection(
           onText,
           emit,
           depth,
+          cache,
         })
         wroteWith = done.model
         return done.value
@@ -717,6 +722,8 @@ async function streamRouted(
     emit: (e: StreamEvent) => void
     /** For the usage record: the depth the call was made at. */
     depth?: TechnicalDepth
+    /** How a lesson's call uses the prompt cache (prompt-cache.ts). Ask Lyceo gives none: it is called as always. */
+    cache?: LessonCache
   },
 ) {
   let streamed = false
@@ -743,7 +750,7 @@ async function streamRouted(
           system: o.req.system,
           ...('prompt' in o.req ? { prompt: o.req.prompt } : { messages: o.req.messages }),
           maxOutputTokens,
-          providerOptions: providerOptions(model),
+          providerOptions: withLessonCache(providerOptions(model), o.cache ?? 'implicit'),
           abortSignal,
           onError: ({ error }) => onError(error),
         }),

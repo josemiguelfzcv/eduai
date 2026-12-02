@@ -1,6 +1,6 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { plannerBrief, sectionBrief, type AskedWhileReading } from '../adaptive/brief'
+import { plannerBrief, sectionBrief, type AskedWhileReading, type EarlierInLesson } from '../adaptive/brief'
 import { courseMemory, taughtBefore, type CourseMemory, type LessonLike } from '../adaptive/course-memory'
 import { studentMemory, type StudentMemory } from '../adaptive/student-memory'
 import { parseDepth, type TechnicalDepth } from '../depth'
@@ -171,10 +171,40 @@ export function askedBefore(messages: LessonMessage[], outline: OutlineSection[]
     .slice(-3)
 }
 
-/** What a section of a lesson planned for this student is told about them, as it is about to be written. */
-export function sectionBriefOf(m: Memories, o: { section: OutlineSection; plan: LessonPlan | null; outline: OutlineSection[]; messages: LessonMessage[] }): string {
+/**
+ * The skills the sections before this one teach, nearest section first: whether this section's concepts depend on
+ * what each of those sections teaches (the plan's own "depends on"), and which of them the last section that taught
+ * a skill did (its Quick Check, when taken, is the newest evidence there is).
+ */
+export function taughtEarlierInLesson(o: { section: OutlineSection; plan: LessonPlan | null; outline: OutlineSection[] }): EarlierInLesson[] {
+  const mine = new Set(o.section.concepts ?? [])
+  const needs = new Set((o.plan?.concepts ?? []).filter((c) => mine.has(c.name)).flatMap((c) => c.dependsOn ?? []))
+  const index = o.outline.findIndex((s) => s.id === o.section.id)
+  const out: EarlierInLesson[] = []
+  let last: string | null = null
+  for (const s of o.outline.slice(0, Math.max(0, index)).reverse()) {
+    if (!s.skillIds.length) continue
+    last ??= s.id
+    const depends = (s.concepts ?? []).some((name) => needs.has(name))
+    for (const skillId of s.skillIds) if (!out.some((x) => x.skillId === skillId)) out.push({ skillId, title: s.title, depends, nearest: s.id === last })
+  }
+  return out
+}
+
+/**
+ * What a section of a lesson planned for this student is told about them, as it is about to be written. `lesson`
+ * (LYCEO_LOOP): it is also told what their answers show about what earlier sections of this same lesson taught.
+ */
+export function sectionBriefOf(m: Memories, o: { section: OutlineSection; plan: LessonPlan | null; outline: OutlineSection[]; messages: LessonMessage[]; lesson?: boolean }): string {
   const mine = new Set(o.section.concepts ?? [])
   const buildsOn = (o.plan?.concepts ?? []).filter((c) => mine.has(c.name)).flatMap((c) => c.buildsOn ?? [])
   const taughtIn = new Map([...taughtBefore(m.course)].map(([id, l]) => [id, { title: l.title, read: l.read }]))
-  return sectionBrief({ student: m.student, skillIds: o.section.skillIds, buildsOn, taughtIn, asked: askedBefore(o.messages, o.outline, o.section.id) })
+  return sectionBrief({
+    student: m.student,
+    skillIds: o.section.skillIds,
+    buildsOn,
+    taughtIn,
+    asked: askedBefore(o.messages, o.outline, o.section.id),
+    ...(o.lesson ? { earlier: taughtEarlierInLesson(o) } : {}),
+  })
 }

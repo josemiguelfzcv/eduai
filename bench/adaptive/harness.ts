@@ -53,7 +53,7 @@ export type Dry = {
 }
 
 /** The text a section already written is given in the dry run: the hand-written one where there is one, else filler that passes the checks. */
-function writtenText(lesson: Dry['lesson'], s: OutlineSection, figures: boolean): string {
+export function writtenText(lesson: Dry['lesson'], s: OutlineSection, figures: boolean): string {
   if (s.title === TWO_COSTS_TITLE) return figures ? TWO_COSTS : TWO_COSTS.replace(/^:::figure\n[\s\S]*?\n:::\n\n?/gm, '')
   const planned = new Map(lesson.plan.concepts.map((c) => [c.name, c]))
   return plainSection({

@@ -81,14 +81,23 @@ export function standing(s: SkillMemory): string {
   return `${s.answers === 1 ? 'one right answer' : `${s.answers} answers, right`} so far, not yet confirmed`
 }
 
+/**
+ * The same, for a skill this very lesson taught a moment ago (the learning loop). The Quick Check of a unit is one or
+ * two answers: a miss that was then put right is said as that, and never as a clean right answer.
+ */
+function taughtStanding(s: SkillMemory): string {
+  if (s.difficulty !== 'none' || s.known === 'established' || !s.missed) return standing(s)
+  return `missed ${times(s.missed)}, then answered right${s.help === 'none' ? '' : ' with a hint or after an explanation'}: not yet confirmed`
+}
+
 /** A skill with what is established about it, and the mistakes behind an established difficulty. */
-function skillLine(s: SkillMemory, o: { id?: boolean; where?: string; errors?: number } = {}): string {
+function skillLine(s: SkillMemory, o: { id?: boolean; where?: string; errors?: number; taught?: boolean } = {}): string {
   const head = `${o.id ? `[${s.skillId}] ` : ''}${cut(s.name, 80)}${o.where ? ` (${o.where})` : ''}`
   const extra = [
     s.errors.length ? `Mistakes: ${mistakes(s.errors, o.errors ?? 3)}.` : '',
     s.gap ? `Gets ${s.gap.strong} questions right and misses ${s.gap.weak} ones.` : '',
   ].filter(Boolean)
-  return `${head}: ${standing(s)}.${extra.length ? ` ${extra.join(' ')}` : ''}`
+  return `${head}: ${o.taught ? taughtStanding(s) : standing(s)}.${extra.length ? ` ${extra.join(' ')}` : ''}`
 }
 
 function acrossCourse(m: StudentMemory): string[] {
@@ -262,10 +271,15 @@ export function askedLine(q: AskedWhileReading): string {
   return q.intuitive ? `- ${where}asked for a more intuitive explanation of "${text}"` : `- ${where}"${text}"`
 }
 
+/** A skill an earlier section of this same lesson teaches: where, whether this section depends on it, and whether that section is the one just before. */
+export type EarlierInLesson = { skillId: number; title: string; depends: boolean; nearest: boolean }
+
 /**
  * What a section is told about the student: their choices, what is established about the skills it teaches and about
  * what it builds on from earlier lectures, and what they asked while reading. Computed when the section is written,
- * so it holds the answers given since the lesson was planned.
+ * so it holds the answers given since the lesson was planned. `earlier` (the learning loop): also what their answers
+ * show about what the sections before it, in this lesson, taught. Only skills they have answered about are named: a
+ * Quick Check that was skipped says nothing, for or against.
  */
 export function sectionBrief(o: {
   student: StudentMemory
@@ -276,6 +290,8 @@ export function sectionBrief(o: {
   /** Where each earlier skill was taught. */
   taughtIn: Map<number, { title: string; read: ReadState }>
   asked?: AskedWhileReading[]
+  /** The skills the sections before this one teach, nearest first. */
+  earlier?: EarlierInLesson[]
 }): string {
   const byId = new Map(o.student.skills.map((s) => [s.skillId, s]))
   const mine = o.skillIds.map((id) => byId.get(id)).filter((s): s is SkillMemory => !!s)
@@ -289,6 +305,17 @@ export function sectionBrief(o: {
         ? ' A brief reminder is enough.'
         : " Recall it in a sentence or two before relying on it: don't assume it is known."
   const asked = (o.asked ?? []).slice(-3)
+  // What this lesson already taught and they have answered about: the section just before first (its Quick Check is
+  // the newest evidence there is), then what this section's concepts depend on, then the rest.
+  const lesson = (o.earlier ?? [])
+    .filter((e) => !o.skillIds.includes(e.skillId) && !under.some((u) => u.skillId === e.skillId))
+    .flatMap((e) => {
+      const s = byId.get(e.skillId)
+      return s && (s.answers > 0 || s.difficulty === 'weak') ? [{ ...e, s }] : []
+    })
+    .map((e, i) => ({ ...e, i, order: e.nearest ? 0 : e.depends ? 1 : 2 }))
+    .sort((a, b) => a.order - b.order || a.i - b.i)
+    .slice(0, 4)
 
   const groups: Group[] = [
     {
@@ -306,6 +333,11 @@ export function sectionBrief(o: {
         ...answered.map((s) => `- ${skillLine(s, { errors: 2 })}`),
         ...(blank.length ? [`- No answers yet: ${blank.map((s) => cut(s.name, 70)).join('; ')}.`] : []),
       ],
+    },
+    {
+      head: 'What their answers show about what this lesson already taught:',
+      rank: 0.5,
+      lines: lesson.map((e) => `- ${skillLine(e.s, { where: `this lesson, "${cut(e.title, 50)}"`, errors: 2, taught: true })}${advice(e.s)}`),
     },
     {
       head: 'What this section builds on, from earlier lectures:',

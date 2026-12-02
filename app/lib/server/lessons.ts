@@ -673,7 +673,9 @@ export async function writeSection(
         loadMemories(db, userId, m, clock, { plans: false, courseName: view.lecture.courseName }),
         loadAsked(db, userId, materialId),
       ])
-      brief = sectionBriefOf(memories, { section, plan: lesson.plan, outline: lesson.outline, messages })
+      // Under LYCEO_LOOP the section is also told what their answers show about what this lesson already taught: the
+      // Quick Check of the unit before it was answered, or skipped, before this section was asked for.
+      brief = sectionBriefOf(memories, { section, plan: lesson.plan, outline: lesson.outline, messages, lesson: loopEnabled() })
     } catch (err) {
       console.warn(JSON.stringify({ event: 'lesson_adaptive_unavailable', material: materialId, section: sectionId, step: 'section', error: err instanceof Error ? err.message.slice(0, 200) : 'unknown' }))
       brief = NOTHING_ESTABLISHED

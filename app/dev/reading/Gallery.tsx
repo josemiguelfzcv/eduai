@@ -23,14 +23,16 @@ import { supabase } from '../../lib/supabase'
 import { readingMinutes } from '../../lib/written-lesson'
 import { useReadingPosition } from '../../components/learn/useReadingPosition'
 import { EARLIER } from './earlier'
+import { GENERATED_ID, readGeneratedLesson } from './generated'
 import { LESSONS, type GalleryLesson } from './lessons'
 
 // The Learning Workspace, shown with lessons written by hand: the page a lecture's lesson is read on, without a
 // lecture. The sheet, the header, the sections, the figures and Ask Lyceo are the app's own components, the very
 // ones a lecture's page is made of (LessonParts, LessonDocument, AskPanel), so what is seen here is what a real
 // lesson gets. Beside the three lessons in today's format it shows three in the formats lessons were stored in
-// before (earlier.ts), to see that what is already kept is still drawn whole. No model is called from here and
-// nothing is saved.
+// before (earlier.ts), to see that what is already kept is still drawn whole. It can also open a lesson a run of
+// the figures evaluation wrote (generated.ts), from its file: read in this browser, sent nowhere. No model is called
+// from here and nothing is saved.
 //
 // Signed in where the learning environment is on, it opens inside the app's own shell, so the page is seen with the
 // sidebar and Ask Lyceo open or folded. Anywhere else it stands alone, with a block in the sidebar's place.
@@ -58,11 +60,18 @@ const IDS = ALL.map((l) => l.id)
 /** The lesson on show. Only ever mounted in the browser (the page draws nothing until it knows who is signed in). */
 function useLesson() {
   const [lessonId, setLessonId] = useState<GalleryLesson['id']>(() => remembered('lyceo-reading-lesson', IDS, IDS[0]))
+  // A lesson opened from a file lasts as long as the page: it is not remembered, and a reload shows the others.
+  const [opened, setOpened] = useState<GalleryLesson | null>(null)
   return {
-    lesson: ALL.find((l) => l.id === lessonId) ?? LESSONS[0],
+    lesson: (lessonId === GENERATED_ID ? opened : null) ?? ALL.find((l) => l.id === lessonId) ?? LESSONS[0],
+    opened,
     chooseLesson: (next: GalleryLesson['id']) => {
-      remember('lyceo-reading-lesson', next)
+      if (next !== GENERATED_ID) remember('lyceo-reading-lesson', next)
       setLessonId(next)
+    },
+    openLesson: (lesson: GalleryLesson) => {
+      setOpened(lesson)
+      setLessonId(GENERATED_ID)
     },
   }
 }
@@ -96,7 +105,7 @@ export function ReadingGallery() {
 function InShell() {
   const shell = useShell()
   useWorkspaceTone()
-  const { lesson, chooseLesson } = useLesson()
+  const { lesson, opened, chooseLesson, openLesson } = useLesson()
   const [context, setContext] = useState<AskContext | null>(null)
   const setAside = shell?.setAside
   const closeAside = shell?.closeAside
@@ -112,7 +121,13 @@ function InShell() {
   return (
     <Sheet
       lesson={lesson}
+      opened={opened}
       scrollRef={scroll}
+      onOpen={(next) => {
+        setContext(null)
+        openLesson(next)
+        scroll.current?.scrollTo({ top: 0 })
+      }}
       onLesson={(next) => {
         setContext(null)
         chooseLesson(next)
@@ -128,7 +143,7 @@ function InShell() {
 
 /** Outside the shell: a block holds the sidebar's place at its real widths, and Ask Lyceo sits where the shell puts it. */
 function Standalone() {
-  const { lesson, chooseLesson } = useLesson()
+  const { lesson, opened, chooseLesson, openLesson } = useLesson()
   const [sidebar, setSidebar] = useState(true)
   const [ask, setAsk] = useState(true)
   const [context, setContext] = useState<AskContext | null>(null)
@@ -158,7 +173,13 @@ function Standalone() {
         <main ref={page} id="lesson-scroll" className="min-w-0 flex-1 overflow-y-auto overscroll-contain">
           <Sheet
             lesson={lesson}
+            opened={opened}
             scrollRef={page}
+            onOpen={(next) => {
+              setContext(null)
+              openLesson(next)
+              page.current?.scrollTo({ top: 0 })
+            }}
             onLesson={(next) => {
               setContext(null)
               chooseLesson(next)
@@ -224,14 +245,17 @@ function AskDemo({ lesson, context, setContext, onClose }: { lesson: GalleryLess
 
 type SheetProps = {
   lesson: GalleryLesson
+  /** The lesson opened from a file, if one was. */
+  opened: GalleryLesson | null
   /** The element the page column scrolls in. */
   scrollRef: React.RefObject<HTMLElement | null>
   onLesson: (lesson: GalleryLesson['id']) => void
+  onOpen: (lesson: GalleryLesson) => void
   onAsk: AskAbout
 }
 
 /** The page column: a lecture's page, put together from the same parts, with a lesson written by hand in it. */
-function Sheet({ lesson, scrollRef, onLesson, onAsk }: SheetProps) {
+function Sheet({ lesson, opened, scrollRef, onLesson, onOpen, onAsk }: SheetProps) {
   const [depth, setDepth] = useState<TechnicalDepth>('medium')
   // Reading time as a lecture's page counts it, section by section.
   const minutes = useMemo(() => lesson.sections.reduce((n, s) => n + readingMinutes(s.text), 0), [lesson])
@@ -284,7 +308,7 @@ function Sheet({ lesson, scrollRef, onLesson, onAsk }: SheetProps) {
         </article>
       </div>
 
-      <PreviewBar lesson={lesson} onLesson={onLesson} />
+      <PreviewBar lesson={lesson} opened={opened} onLesson={onLesson} onOpen={onOpen} />
     </LessonSheet>
   )
 }
@@ -294,10 +318,25 @@ function Sheet({ lesson, scrollRef, onLesson, onAsk }: SheetProps) {
  * a lecture's page has it, and it follows the column when the sidebar or Ask Lyceo fold. A lecture's page has no
  * such bar.
  */
-function PreviewBar({ lesson, onLesson }: { lesson: GalleryLesson; onLesson: (l: GalleryLesson['id']) => void }) {
+function PreviewBar({ lesson, opened, onLesson, onOpen }: { lesson: GalleryLesson; opened: GalleryLesson | null; onLesson: (l: GalleryLesson['id']) => void; onOpen: (l: GalleryLesson) => void }) {
   const choice = (on: boolean) => `h-8 whitespace-nowrap rounded-full px-3 text-[0.78rem] font-medium transition-colors ${on ? 'bg-ivory text-[#1c2520]' : 'text-ivory/85 hover:bg-white/10'}`
+  const [problem, setProblem] = useState<string | null>(null)
+  /** A lesson written by the figures evaluation, from its file: read here, in the browser, and sent nowhere. */
+  const open = async (input: HTMLInputElement) => {
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    const read = readGeneratedLesson(await file.text().catch(() => ''))
+    setProblem(read.ok ? null : read.message)
+    if (read.ok) onOpen(read.lesson)
+  }
   return (
-    <div data-gallery-bar="" className="pointer-events-none sticky bottom-3 z-20 mt-10 flex justify-center">
+    <div data-gallery-bar="" className="pointer-events-none sticky bottom-3 z-20 mt-10 flex flex-col items-center gap-1.5">
+      {problem && (
+        <p role="status" className="pointer-events-auto rounded-xl bg-[#1c2520] px-3.5 py-2 font-sans text-[0.78rem] text-ivory shadow-lg">
+          {problem}
+        </p>
+      )}
       <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-[22px] bg-[#1c2520] px-2 py-1.5 font-sans text-ivory shadow-[0_12px_30px_-14px_rgba(20,30,20,0.85)]">
         <span className="px-2 text-[0.78rem] text-ivory/70">Preview</span>
         <span aria-hidden="true" className="h-5 w-px bg-ivory/25" />
@@ -315,6 +354,18 @@ function PreviewBar({ lesson, onLesson }: { lesson: GalleryLesson; onLesson: (l:
               {l.subject}
             </button>
           ))}
+        </div>
+        <span aria-hidden="true" className="h-5 w-px bg-ivory/25" />
+        <div role="group" aria-label="A lesson written by the figures evaluation" className="flex items-center gap-0.5">
+          {opened && (
+            <button type="button" aria-pressed={lesson.id === opened.id} onClick={() => onLesson(opened.id)} className={choice(lesson.id === opened.id)}>
+              {opened.subject}
+            </button>
+          )}
+          <label className={`${choice(false)} flex cursor-pointer items-center focus-within:outline focus-within:outline-2 focus-within:outline-ivory`}>
+            Open a generated lesson
+            <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void open(e.currentTarget)} />
+          </label>
         </div>
       </div>
     </div>

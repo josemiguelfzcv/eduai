@@ -10,6 +10,8 @@ import type { StreamEvent } from '../stream-events'
 import type { LectureSummary, LectureView, LessonMessage, MaterialRole } from '../views'
 import { cleanOutline, type OutlineSection, type ReadingAnchor } from '../written-lesson'
 import { adaptiveEnabled, loadAsked, loadMemories, planAdaptiveOf, sectionBriefOf } from './adaptive'
+import { checkSessions, loopEnabled, sectionTimes, unitChecks } from './lesson-loop'
+import { unitSkillIds } from '../lesson-loop'
 import { tracked, trackedStreamCall } from './ai'
 import { buildAskContext } from './ask-context'
 import { HttpError } from './auth'
@@ -321,6 +323,8 @@ export async function lectureView(
   userId: string,
   id: number,
   clock: { tz: string | null; today: string },
+  /** The moment it is asked at: under LYCEO_LOOP, how long a unit's unfinished Quick Check has been open. */
+  now = Date.now(),
 ): Promise<LectureView> {
   const m = await getLectureMaterial(db, userId, id)
   const courseId = m.academy_course_id
@@ -363,6 +367,20 @@ export async function lectureView(
   const lectures = siblings.filter((s) => s.role === 'lecture')
   const index = lectures.findIndex((l) => l.id === id)
   const skillIds = materialInfos(learning).find((x) => x.id === id)?.skillIds ?? []
+  // Under LYCEO_LOOP the page teaches one unit at a time: it needs to know which units have a Quick Check and where
+  // each one stands. Off, the lecture is exactly what it was, and nothing more is read.
+  let loop: LectureView['loop']
+  if (lesson && loopEnabled()) {
+    const active = new Set(learning.active.map((s) => s.id))
+    loop = { checkable: lesson.outline.filter((s) => unitSkillIds(s, active).length > 0).map((s) => s.id), checks: {} }
+    try {
+      const [sessions, writtenAt] = await Promise.all([checkSessions(db, userId, courseId), sectionTimes(db, lesson.id)])
+      loop.checks = unitChecks({ outline: lesson.outline, complete: new Set(Object.keys(complete)), active, sessions, writtenAt, now })
+    } catch (err) {
+      // Where a Quick Check stands never keeps the student from their lesson: the units are offered theirs afresh.
+      console.warn(JSON.stringify({ event: 'lesson_loop_unavailable', material: id, error: err instanceof Error ? err.message.slice(0, 200) : 'unknown' }))
+    }
+  }
   return {
     lecture: {
       id: m.id,
@@ -410,6 +428,7 @@ export async function lectureView(
           : null
       })
       .filter((s): s is NonNullable<typeof s> => s !== null),
+    ...(loop ? { loop } : {}),
   }
 }
 

@@ -24,12 +24,17 @@ import {
 } from './LessonParts'
 import { HEADER } from '../shell/Shell'
 import type { StreamState } from '../../lib/stream-events'
+import { sectionToRequest } from '../../lib/lesson-loop'
 import { postEvents, putKeepalive, WritingFailed } from './stream'
 import { useReadingPosition } from './useReadingPosition'
 
 // The main lesson. Lyceo teaches the lecture section by section: each section is written when the student reaches
 // it (streamed, then kept) and the next one is prepared while they read. Everything read stays on the page, so the
 // student can scroll back; the place they're reading is kept exactly, on this device and on the server.
+//
+// Under the learning loop (LYCEO_LOOP; the lecture then carries `loop`) a section is a unit: nothing is prepared
+// ahead, a unit that teaches something checkable ends with its own Quick Check, which can be skipped, and the next
+// unit is written only once the student goes on to it (lib/lesson-loop.ts).
 //
 // The page itself is the Learning Workspace (LessonParts, LessonDocument, workspace.css): this file holds what the
 // lesson knows and does, and those draw it.
@@ -40,14 +45,19 @@ type Props = {
   scrollRef: React.RefObject<HTMLDivElement | null>
   onAsk: AskAbout
   onPractice: (skillIds: number[]) => Promise<void>
+  /** The learning loop: start, or go back to, the Quick Check of one unit. */
+  onCheck?: (sectionId: string) => Promise<void>
   /** Called when the lesson's progress changed, so the sidebar can update. */
   onProgress: () => void
   /** Called once the lecture has been deleted: leave it for the course. */
   onDeleted: () => void
 }
 
-export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProgress, onDeleted }: Props) {
+export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onCheck, onProgress, onDeleted }: Props) {
   const lesson = view.lesson
+  // The learning loop, when this deployment teaches that way: one unit at a time, nothing written ahead.
+  const loop = view.loop ?? null
+  const looping = !!loop
   const lectureId = view.lecture.id
   // Each section's text as far as it has arrived, and which ones are complete.
   const [texts, setTexts] = useState<Record<string, string>>(lesson?.sections ?? {})
@@ -63,6 +73,10 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
   const [completed, setCompleted] = useState<string[]>(lesson?.completed ?? [])
   const [current, setCurrent] = useState<string | null>(lesson?.currentSection ?? lesson?.outline[0]?.id ?? null)
   const [practicing, setPracticing] = useState(false)
+  // A unit's Quick Check being started (its questions take a while to write), and what went wrong if it couldn't be.
+  const [checking, setChecking] = useState(false)
+  const [checkProblem, setCheckProblem] = useState<string | null>(null)
+  const startingCheck = useRef(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const inFlight = useRef(new Set<string>())
   const [planning, setPlanning] = useState(false)
@@ -159,14 +173,22 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
     [lectureId],
   )
 
-  // The section being read is written if it isn't yet; once it is, the next one is prepared quietly.
+  // The section being read is written if it isn't yet; once it is, the next one is prepared quietly. Under the
+  // learning loop nothing is prepared: the next unit is asked for when the student goes on to it, so whatever they
+  // answered in this unit's Quick Check is already kept when it is written (lib/lesson-loop.ts decides).
   useEffect(() => {
-    if (!lesson || !section || problem || failures[section.id]) return
-    if (!finished.has(section.id)) {
-      if (!inFlight.current.has(section.id)) write(section.id, true)
-    } else if (next && !finished.has(next.id) && !failures[next.id] && !inFlight.current.has(next.id))
-      write(next.id, false)
-  }, [lesson, section, next, finished, failures, problem, write])
+    if (!lesson) return
+    const ask = sectionToRequest({
+      loop: looping,
+      current: section,
+      next,
+      finished,
+      failed: new Set(Object.keys(failures)),
+      inFlight: inFlight.current,
+      problem: !!problem,
+    })
+    if (ask) write(ask.id, ask.shown)
+  }, [lesson, section, next, finished, failures, problem, write, looping])
   const lessonComplete = outline.length > 0 && outline.every((s) => finished.has(s.id))
 
   const save = useCallback(
@@ -204,6 +226,25 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
       setPracticing(false)
     }
   }
+
+  // The unit's own Quick Check (the learning loop). One start at a time: a second click does nothing while the first
+  // is on its way. Once it has answered, the unit has its session, and asking again only opens that one.
+  const check = async () => {
+    if (!section || !onCheck || startingCheck.current) return
+    startingCheck.current = true
+    setChecking(true)
+    setCheckProblem(null)
+    try {
+      await onCheck(section.id)
+    } catch (e) {
+      setCheckProblem(e instanceof Error ? e.message : 'Could not start the Quick Check.')
+    } finally {
+      setChecking(false)
+      startingCheck.current = false
+    }
+  }
+  // undefined: this unit has nothing to check. null: its Quick Check hasn't been started (or was skipped).
+  const unitCheck = loop && section && loop.checkable.includes(section.id) ? (loop.checks[section.id] ?? null) : undefined
 
   // Ask about a selected passage.
   const [selection, setSelection] = useState<{ top: number; left: number; quote: string; sectionId: string } | null>(
@@ -332,6 +373,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
             depth={depth}
             onDepth={changeDepth}
             note={depthNote}
+            unit={loop && section ? { number: index + 1, minutes: section.minutes, next: next?.title ?? null } : null}
           />
         )}
       </LessonHeader>
@@ -433,7 +475,21 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
               </LessonLine>
             )}
 
-            {section && finished.has(section.id) && (
+            {loop && section && finished.has(section.id) && (
+              <UnitEnd
+                check={unitCheck}
+                checking={checking}
+                problem={checkProblem}
+                onCheck={onCheck ? check : undefined}
+                next={next?.title ?? null}
+                read={completed.includes(section.id)}
+                lessonComplete={lessonComplete}
+                onGoOn={goOn}
+                nextLecture={view.nextId && courseId ? `/courses/${courseId}/lectures/${view.nextId}` : null}
+              />
+            )}
+
+            {!loop && section && finished.has(section.id) && (
               <LessonLine className="mt-11 flex flex-wrap items-center gap-3">
                 {next ? (
                   <button type="button" onClick={goOn} className={PRIMARY}>
@@ -478,6 +534,75 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onProg
         )}
       </div>
     </LessonSheet>
+  )
+}
+
+/**
+ * What stands at the end of a unit under the learning loop. A unit that teaches something checkable offers its Quick
+ * Check first and going on without it second: skipping is the student's to choose, and leaves no trace. Once the
+ * check is done, or for a unit with nothing to check, going on is the one thing offered. Nothing here asks for the
+ * next unit: only going on does.
+ */
+export function UnitEnd(p: {
+  /** undefined: nothing to check in this unit. null: not started. Otherwise where its Quick Check stands. */
+  check: { status: 'active' | 'done' } | null | undefined
+  checking: boolean
+  problem: string | null
+  onCheck?: () => void
+  /** The next unit's title, or null on the last one. */
+  next: string | null
+  /** Whether this unit was already gone on from (the last unit: the lecture is finished). */
+  read: boolean
+  lessonComplete: boolean
+  onGoOn: () => void
+  nextLecture: string | null
+}) {
+  const pending = p.check !== undefined && p.check?.status !== 'done' && !!p.onCheck
+  const going = pending ? SECONDARY : PRIMARY
+  return (
+    <LessonLine className="mt-11">
+      {p.check?.status === 'done' && <p className="mb-3 text-[15px] text-ws-soft">You’ve done this unit’s Quick Check.</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        {pending && (
+          <button type="button" onClick={p.onCheck} disabled={p.checking} className={PRIMARY}>
+            {p.checking ? (
+              <>
+                <span className="spinner" aria-hidden="true" /> Writing your questions
+              </>
+            ) : (
+              <>
+                <SparkleIcon size={17} /> {p.check?.status === 'active' ? 'Continue your Quick Check' : 'Quick Check · 2–3 questions'}
+              </>
+            )}
+          </button>
+        )}
+        {p.next ? (
+          <button type="button" onClick={p.onGoOn} className={going}>
+            {!pending && <PlayIcon size={17} />} {pending ? 'Continue without checking' : `Continue: ${p.next}`}
+          </button>
+        ) : !p.lessonComplete ? (
+          <p className="text-[15px] text-ws-soft">A section above didn’t come out right. Once it’s rewritten, you can finish the lecture.</p>
+        ) : p.read ? (
+          p.nextLecture ? (
+            <Link href={p.nextLecture} className={`${going} no-underline`}>
+              {!pending && <PlayIcon size={17} />} Next lecture
+            </Link>
+          ) : (
+            <p className="text-[17px] font-semibold text-grove">You’ve read the whole lecture.</p>
+          )
+        ) : (
+          <button type="button" onClick={p.onGoOn} className={going}>
+            {!pending && <PlayIcon size={17} />} {pending ? 'Finish without checking' : 'Finish the lecture'}
+          </button>
+        )}
+      </div>
+      {pending && !p.problem && <p className="mt-3 text-[14px] leading-normal text-ws-soft">About 2 minutes, on what this unit taught. Skipping it doesn’t count for or against you.</p>}
+      {p.problem && (
+        <p role="alert" className="mt-3 text-[15px] text-terracotta">
+          {p.problem}
+        </p>
+      )}
+    </LessonLine>
   )
 }
 

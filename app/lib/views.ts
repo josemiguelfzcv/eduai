@@ -128,4 +128,10 @@ export type LectureView = {
   messages: LessonMessage[]
   /** The lecture's skills with their state: what the lesson and Ask Lyceo remember about the student. */
   skills: { id: number; name: string; state: import('./mastery').SkillStateName; label: string; reason: string }[]
+  /**
+   * Only under LYCEO_LOOP (lib/lesson-loop.ts): the lesson is taught one unit at a time. `checkable`: the sections
+   * that teach something a Quick Check can ask about. `checks`: where the Quick Check of each written one stands; a
+   * unit with no entry has none yet (it was skipped, or not reached).
+   */
+  loop?: { checkable: string[]; checks: Record<string, import('./lesson-loop').UnitCheck> }
 }

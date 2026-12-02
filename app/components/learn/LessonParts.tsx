@@ -66,7 +66,14 @@ export function LessonHeader({
   )
 }
 
-/** How far the lesson has been read, how long is left, and the depth the next sections are written at. */
+/** The unit being studied, for the lesson's header (the learning loop): its place, its own length, and what comes after it. */
+export type UnitNow = { number: number; minutes: number; next: string | null }
+
+/**
+ * How far the lesson has been read, how long is left, and the depth the next sections are written at. With `unit`
+ * (the learning loop) the time shown is the unit's own, not the whole lecture's, with where the unit sits and what
+ * comes after it: the student has one short unit in front of them, not the lecture.
+ */
 export function LessonProgress({
   done,
   total,
@@ -74,6 +81,7 @@ export function LessonProgress({
   depth,
   onDepth,
   note,
+  unit,
 }: {
   done: number
   total: number
@@ -82,6 +90,7 @@ export function LessonProgress({
   onDepth: (depth: TechnicalDepth) => void
   /** What changing the depth did, said once it has changed. */
   note?: string | null
+  unit?: UnitNow | null
 }) {
   return (
     <>
@@ -93,17 +102,34 @@ export function LessonProgress({
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={done}
-          aria-valuetext={`${done} of ${total} sections read`}
+          aria-valuetext={unit ? `${done} of ${total} units studied` : `${done} of ${total} sections read`}
         >
           <div style={{ width: `${(done / total) * 100}%` }} />
         </div>
-        <p className="flex shrink-0 items-center gap-1.5 text-[14.5px] font-semibold text-ws-ink">
-          <ClockIcon size={17} />
-          {minutesLeft ? `${minutesLeft} min` : 'Done'}
-          <span className="sr-only">{minutesLeft ? ' left in this lecture' : ''}</span>
-        </p>
+        {unit ? (
+          <p className="flex shrink-0 items-center gap-1.5 text-[14.5px] font-semibold text-ws-ink">
+            <span>
+              Unit {unit.number} of {total}
+            </span>
+            <span aria-hidden="true" className="text-ws-soft">
+              ·
+            </span>
+            <ClockIcon size={17} />
+            About {unit.minutes} min
+            <span className="sr-only"> for this unit</span>
+          </p>
+        ) : (
+          <p className="flex shrink-0 items-center gap-1.5 text-[14.5px] font-semibold text-ws-ink">
+            <ClockIcon size={17} />
+            {minutesLeft ? `${minutesLeft} min` : 'Done'}
+            <span className="sr-only">{minutesLeft ? ' left in this lecture' : ''}</span>
+          </p>
+        )}
         <DepthSwitch value={depth} onChange={onDepth} />
       </div>
+      {unit && (
+        <p className="mt-2 text-[14px] leading-normal text-ws-soft">{unit.next ? `Next: ${unit.next}` : 'This is the last unit of the lecture.'}</p>
+      )}
       {note && (
         <p className="mt-2 text-[14px] leading-normal text-ws-soft" aria-live="polite">
           {note}

@@ -18,7 +18,9 @@ import {
   costPlan,
   DEFAULT_STUDENTS,
   LESSON_MODEL,
+  MAX_SECTIONS,
   namedLectures,
+  shortLessons,
   summaryOf,
   takenUpInNote,
   versionKey,
@@ -136,7 +138,54 @@ describe('the adaptive evaluation, run without a model', () => {
     assert.ok(result.sections.every((x) => x.status === 'complete'), 'the section that was refused is not recorded as a failure of the model')
     assert.ok(ledger.spentUsd <= 0.35 + 1e-9, 'under the cap less its margin')
     assert.equal(calls.openai, result.plans.length + result.sections.length, 'no call was made past the one that was refused')
-    assert.match(adaptiveReport(result, { ledgerUsd: null }), /\*\*Stopped early: the budget was reached/)
+    const text = adaptiveReport(result, { ledgerUsd: null })
+    assert.match(text, /\*\*Stopped early: the budget was reached/)
+    // The lesson it stopped in is named, with what it had not reached yet.
+    const short = shortLessons(result)
+    assert.ok(short.length >= 1 && short.every((l) => l.why === 'budget'), JSON.stringify(short))
+    assert.match(text, /## Lessons that ended before the section the run is about\n\n- S\d (adaptive|baseline): \d sections? written, none of them teaching skills? [\d, ]+: the run stopped there\./)
+  })
+
+  test('one lesson is compared with one lesson: each with the plan it was written from', async () => {
+    const { result } = await rehearse({ students: ['S0', 'S3'] })
+    const s = summaryOf(result)
+    const plan = (arm: string, id: string) => result.plans.find((p) => p.arm === arm && p.student === id)!
+    const sections = (arm: string, id: string) => result.sections.filter((x) => x.arm === arm && x.student === id).reduce((n, x) => n + x.costUsd, 0)
+    // The engine's: each student's own plan and sections.
+    const engine = (plan('adaptive', 'S0').costUsd + sections('adaptive', 'S0') + plan('adaptive', 'S3').costUsd + sections('adaptive', 'S3')) / 2
+    assert.ok(Math.abs(s.adaptive.lessonCostUsd - engine) < 1e-9)
+    assert.ok(Math.abs(s.adaptive.lessonCostUsd * 2 - s.adaptive.costUsd) < 1e-9)
+    // Today's: the one plan counts for each lesson, as in the app, though the run pays for it once.
+    const today = plan('baseline', 'all').costUsd + (sections('baseline', 'S0') + sections('baseline', 'S3')) / 2
+    assert.ok(Math.abs(s.baseline.lessonCostUsd - today) < 1e-9)
+    assert.ok(s.baseline.lessonCostUsd * 2 > s.baseline.costUsd)
+    assert.ok(Math.abs(s.baseline.sectionCostUsd * 8 - (sections('baseline', 'S0') + sections('baseline', 'S3'))) < 1e-9)
+    const text = adaptiveReport(result, { ledgerUsd: null })
+    assert.ok(text.includes(`| Cost of one lesson as far as it was written, with its plan (mean) | USD ${s.baseline.lessonCostUsd.toFixed(4)} | USD ${s.adaptive.lessonCostUsd.toFixed(4)} |`))
+    assert.ok(text.includes(`| Cost of one section (mean) | USD ${s.baseline.sectionCostUsd.toFixed(4)} | USD ${s.adaptive.sectionCostUsd.toFixed(4)} |`))
+    // Every lesson reached the section the run is about: nothing to say.
+    assert.deepEqual(shortLessons(result), [])
+    assert.doesNotMatch(text, /Lessons that ended before/)
+  })
+
+  test('a lesson that ends before its target section is said to, with the reason', () => {
+    const section = (arm: 'adaptive' | 'baseline', student: string, id: string, skillIds: number[], status: 'complete' | 'failed' = 'complete') => ({ arm, student, section: id, skillIds, status }) as never
+    // One plan teaches the cost of a search in its sixth section; one section failed; one plan gave the skill to no
+    // section; one lesson reached it; and the run stopped in the middle of the last lesson.
+    const far = Array.from({ length: MAX_SECTIONS }, (_, i) => section('adaptive', 'S2', `s${i + 1}`, i === 4 ? [1, 2] : []))
+    const failed = [section('baseline', 'S2', 's1', []), section('baseline', 'S2', 's2', [1, 2]), section('baseline', 'S2', 's3', [3], 'failed')]
+    const unplanned = [section('adaptive', 'S3', 's1', []), section('adaptive', 'S3', 's2', [1, 2]), section('adaptive', 'S3', 's3', [4])]
+    const whole = [section('baseline', 'S3', 's1', []), section('baseline', 'S3', 's2', [2, 3])]
+    const cut = [section('adaptive', 'S8', 's1', []), section('adaptive', 'S8', 's2', [])]
+    const all = [...far, ...failed, ...unplanned, ...whole, ...cut]
+    assert.deepEqual(shortLessons({ students: ['S2', 'S3', 'S8'], sections: all, stopped: 'the budget was reached' }), [
+      { arm: 'adaptive', student: 'S2', sections: MAX_SECTIONS, missing: [3], why: 'further on' },
+      { arm: 'adaptive', student: 'S3', sections: 3, missing: [3], why: 'not planned' },
+      { arm: 'adaptive', student: 'S8', sections: 2, missing: [2, 3], why: 'budget' },
+      { arm: 'baseline', student: 'S2', sections: 3, missing: [3], why: 'failed' },
+    ])
+    // The same lessons in a run that was not stopped: the last one's plan simply never gets there.
+    assert.equal(shortLessons({ students: ['S8'], sections: cut, stopped: null })[0].why, 'not planned')
   })
 })
 
@@ -164,7 +213,9 @@ describe('what a reader is given', () => {
   })
 
   test('which lesson is "A" depends on the run and the student, not on how it was written', () => {
-    const lessons = { 'S0-adaptive': {}, 'S0-baseline': {}, 'S3-adaptive': {}, 'S3-baseline': {}, 'S2-adaptive': {} } as never
+    const written = { sections: { s1: 'Text.' } }
+    // S5 was planned and nothing of its lesson was written: it has no file, so no letter.
+    const lessons = { 'S0-adaptive': written, 'S0-baseline': written, 'S3-adaptive': written, 'S3-baseline': written, 'S2-adaptive': written, 'S5-adaptive': { sections: {} } } as never
     const firsts = new Set<string>()
     for (let i = 0; i < 40; i++) {
       const key = versionKey({ runId: `run-${i}`, students: ['S0', 'S3', 'S2', 'S5'], lessons })

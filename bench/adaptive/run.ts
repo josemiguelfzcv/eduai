@@ -35,7 +35,7 @@ import { dryRun, report, runCohort } from './harness'
 //   npm run bench:adaptive -- plan                what the evaluation with real models could cost (free)
 //   npm run bench:adaptive -- ledger              what paid runs have spent so far, against the ceiling
 //   npm run bench:adaptive -- run --run-budget 2 --confirm-paid
-//       options: --students S0,S2,S3,S8   the students taught by the engine (the first is the control)
+//       options: --students S0,S2,S3,S8   the students taught by the engine
 //                --baseline S0,S3          the students also taught as lessons are written today (default: all of them)
 //                --figures off             without interactive figures
 //

@@ -63,13 +63,17 @@ npm run bench:adaptive -- ledger              what paid runs have spent so far
 npm run bench:adaptive -- run --run-budget 2 --confirm-paid
 ```
 
-`rehearse`, `plan` and `run` take `--students S0,S2,S3,S8` (the students the engine teaches; the first is the
-control), `--baseline S0,S3` (those also taught as today; without it, all of them) and `--figures off`.
+`rehearse`, `plan` and `run` take `--students S0,S2,S3,S8` (the students the engine teaches), `--baseline S0,S3`
+(those also taught as today; without it, all of them) and `--figures off`.
 
 For each student the lesson is planned by the engine and written, in order, up to the section that teaches what
 decides the cost of a search (the regression case: a section called "One Set of Keys, Two Search Costs" was once
-written without the figure it needed). Then the same sections are written as today, from one plan made for
-everybody. Student by student, so a run that reaches its budget has measured whole pairs.
+written without the figure it needed). Then the same lesson is written as today, from one plan made for everybody.
+Student by student, so a run that reaches its budget has measured whole pairs. A lesson is written for five sections
+at most: when a plan teaches that idea further on, the report says so.
+
+The whole evaluation can be run in two steps under the same ceiling, the second only if the first is worth it:
+`--students S0,S3`, then `--students S2,S8`.
 
 A first run of two students, to see that everything works before the rest:
 
@@ -86,7 +90,7 @@ npm run bench:adaptive -- run --students S0,S3 --run-budget 0.8 --confirm-paid
 | Examples | how many are its own, and labelled as such | whether they are concrete, correct and easier than the lecture's |
 | Personalization | what each plan decided (attention, mistakes to take on, what it builds on, background before the lecture's ideas); whether an established mistake's words are in a warning box; whether a section names an earlier lecture; words for each section | whether the lesson changed what should change for this student, and nothing else |
 | Figures | figures drawn, and those a section added to the plan's; figures a plan wanted that Lyceo has no kind for | whether each is where it helps |
-| Cost and time | dollars from the provider's own usage, seconds and tokens for every call, for each arm | |
+| Cost and time | dollars from the provider's own usage, seconds and tokens for every call; for one section and for one lesson with its plan, in each arm | |
 
 With four students and one lecture, a run says how large an effect is, not more: each comparison is two separate
 answers of a model. For the same reason it does not count how far one student's text is from another's: two answers
@@ -119,7 +123,8 @@ A proposal, to be agreed before a run:
 
 - **Go on with the engine** if no engine lesson states something wrong that today's does not; the reader prefers the
   engine's lesson for S2 and S3 for a reason in their history; S0 and S8 are taught alike (a lesson that treats S8 as
-  struggling fails the fourth question); and an engine section costs and takes at most 15% more than today's.
+  struggling fails the fourth question); and an engine lesson, with its plan, costs and takes at most 15% more than
+  today's.
 - **Fix before going on** if the mistakes or prerequisites are in the request and not in the lesson (the request is
   right and the instruction is not), or if a section adds figures that don't earn their place.
 - **Stop and rethink** if the engine's lessons are less accurate, or follow the lecture as closely as today's.

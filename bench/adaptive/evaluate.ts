@@ -390,6 +390,34 @@ export async function evaluateAdaptive(o: { ctx: Ctx; students?: string[]; basel
 
 // ---------- the report ----------
 
+/**
+ * The lessons that ended before a section taught every target skill, and why: a section failed its checks, the run
+ * stopped in the middle of the lesson, the plan put those skills further on than a lesson is written here
+ * (MAX_SECTIONS), or the plan gave them to none of its sections.
+ */
+export function shortLessons(e: Pick<AdaptiveEvaluation, 'students' | 'sections' | 'stopped'>): { arm: Arm; student: string; sections: number; missing: number[]; why: 'failed' | 'budget' | 'further on' | 'not planned' }[] {
+  const lastWritten = e.sections[e.sections.length - 1]
+  return (['adaptive', 'baseline'] as Arm[]).flatMap((arm) =>
+    e.students.flatMap((id) => {
+      const mine = e.sections.filter((x) => x.arm === arm && x.student === id)
+      if (!mine.length) return []
+      const taught = new Set(mine.filter((x) => x.status === 'complete').flatMap((x) => x.skillIds))
+      const missing = TARGET_SKILLS.filter((skill) => !taught.has(skill))
+      if (!missing.length) return []
+      const last = mine[mine.length - 1]
+      const why =
+        last.status !== 'complete'
+          ? ('failed' as const)
+          : e.stopped && last === lastWritten
+            ? ('budget' as const)
+            : mine.length >= MAX_SECTIONS
+              ? ('further on' as const)
+              : ('not planned' as const)
+      return [{ arm, student: id, sections: mine.length, missing, why }]
+    }),
+  )
+}
+
 const sum = (list: Usage[]) => list.reduce((n, x) => ({ costUsd: n.costUsd + x.costUsd, latencyMs: n.latencyMs + x.latencyMs, inputTokens: n.inputTokens + x.inputTokens, outputTokens: n.outputTokens + x.outputTokens, reasoningTokens: n.reasoningTokens + x.reasoningTokens }), { costUsd: 0, latencyMs: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0 })
 
 const tally = (codes: string[]) => {
@@ -403,6 +431,12 @@ export function summaryOf(e: AdaptiveEvaluation) {
     const sections = e.sections.filter((x) => x.arm === a)
     const kept = sections.filter((x) => x.status === 'complete')
     const mean = (pick: (x: SectionMeasure) => number) => (kept.length ? Number((kept.reduce((n, x) => n + pick(x), 0) / kept.length).toFixed(3)) : 0)
+    const lessons = e.students.flatMap((id) => {
+      const mine = sections.filter((x) => x.student === id)
+      const plan = e.plans.find((p) => p.arm === a && (p.student === id || p.student === 'all'))
+      return mine.length ? [sum([...(plan ? [plan] : []), ...mine])] : []
+    })
+    const perLesson = (pick: (u: Usage) => number) => (lessons.length ? lessons.reduce((n, u) => n + pick(u), 0) / lessons.length : 0)
     return {
       plans: e.plans.filter((p) => p.arm === a).length,
       sections: sections.length,
@@ -420,6 +454,12 @@ export function summaryOf(e: AdaptiveEvaluation) {
       failed: sections.filter((x) => x.status === 'failed').length,
       warnings: tally(kept.flatMap((x) => x.warnings)),
       planProblems: tally(e.plans.filter((p) => p.arm === a).flatMap((p) => p.problems)),
+      // One lesson against one lesson: each student's sections with the plan they were written from. Today's plan is
+      // made once here because it is the same for everybody; in the app every lesson has its own, as the engine's do.
+      lessonCostUsd: perLesson((u) => u.costUsd),
+      lessonSeconds: perLesson((u) => u.latencyMs / 1000),
+      sectionCostUsd: kept.length ? kept.reduce((n, x) => n + x.costUsd, 0) / kept.length : 0,
+      sectionSeconds: kept.length ? kept.reduce((n, x) => n + x.latencyMs, 0) / kept.length / 1000 : 0,
       ...sum([...e.plans.filter((p) => p.arm === a), ...sections]),
     }
   }
@@ -455,8 +495,12 @@ export function adaptiveReport(e: AdaptiveEvaluation, o: { ledgerUsd: number | n
   both('Figures drawn (added by a section)', (x) => `${x.figures} (${x.figuresAdded})`)
   both('Established mistakes taken up in a warning box', (x) => x.mistakesTakenUp)
   both('Sections that name an earlier lecture', (x) => x.connects)
-  both('Cost', (x) => `USD ${x.costUsd.toFixed(4)}`)
-  both('Time', (x) => `${(x.latencyMs / 1000).toFixed(0)} s`)
+  both('Cost of one section (mean)', (x) => `USD ${x.sectionCostUsd.toFixed(4)}`)
+  both('Time for one section (mean)', (x) => `${x.sectionSeconds.toFixed(1)} s`)
+  both('Cost of one lesson as far as it was written, with its plan (mean)', (x) => `USD ${x.lessonCostUsd.toFixed(4)}`)
+  both('Time for one lesson as far as it was written, with its plan (mean)', (x) => `${x.lessonSeconds.toFixed(0)} s`)
+  both('Cost of the arm (today’s plan is made once for everybody)', (x) => `USD ${x.costUsd.toFixed(4)}`)
+  both('Time of the arm', (x) => `${(x.latencyMs / 1000).toFixed(0)} s`)
   both('Tokens in / out (reasoning)', (x) => `${x.inputTokens} / ${x.outputTokens} (${x.reasoningTokens})`)
   lines.push('')
   lines.push('## Plans')
@@ -478,6 +522,19 @@ export function adaptiveReport(e: AdaptiveEvaluation, o: { ledgerUsd: number | n
       row([x.arm, x.student, `${x.section} ${x.title}`, x.skillIds.join(', ') || 'none', x.status, x.attempts, x.words, x.citationsPer100, `${x.ownExamples} / ${x.lectureExamples}`, `${(x.copied * 100).toFixed(1)}%`, `${x.figures.join(', ') || 'none'}${x.figuresAdded.length ? ` (${x.figuresAdded.join(', ')})` : ''}`, x.takenUp.join('; ') || 'none', x.connects.length || 'none', x.briefChars, `USD ${x.costUsd.toFixed(4)}`, `${(x.latencyMs / 1000).toFixed(1)} s`]),
     )
   lines.push('')
+  const short = shortLessons(e)
+  if (short.length) {
+    const why = {
+      failed: 'its last section failed its checks',
+      budget: 'the run stopped there',
+      'further on': `its plan teaches that further on than the ${MAX_SECTIONS} sections a lesson is written here`,
+      'not planned': 'its plan gives that to none of its sections',
+    }
+    lines.push('## Lessons that ended before the section the run is about')
+    lines.push('')
+    for (const l of short) lines.push(`- ${l.student} ${l.arm}: ${l.sections} section${l.sections === 1 ? '' : 's'} written, none of them teaching skill${l.missing.length === 1 ? '' : 's'} ${l.missing.join(', ')}: ${why[l.why]}.`)
+    lines.push('')
+  }
   if (e.mistakes.length) {
     lines.push('## The student’s established mistakes, and whether the lesson takes them up')
     lines.push('')
@@ -505,7 +562,8 @@ export function adaptiveReport(e: AdaptiveEvaluation, o: { ledgerUsd: number | n
 export function versionKey(e: Pick<AdaptiveEvaluation, 'runId' | 'students' | 'lessons'>): Record<string, Partial<Record<'A' | 'B', Arm>>> {
   const key: Record<string, Partial<Record<'A' | 'B', Arm>>> = {}
   for (const id of e.students) {
-    const arms = (['adaptive', 'baseline'] as Arm[]).filter((arm) => e.lessons[`${id}-${arm}`])
+    // Only a lesson with something written has a file, and so a letter.
+    const arms = (['adaptive', 'baseline'] as Arm[]).filter((arm) => Object.keys(e.lessons[`${id}-${arm}`]?.sections ?? {}).length > 0)
     if (!arms.length) continue
     const swap = createHash('sha256').update(`${e.runId}:${id}`).digest()[0] % 2 === 1
     const order = swap ? [...arms].reverse() : arms

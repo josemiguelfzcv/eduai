@@ -635,35 +635,52 @@ def main():
                 }
             )
 
-    # ---- the golden thread: one vein per limb, in the bark's own grooves, from the roots outward ----
-    core = np.zeros((H, W), np.uint8)
+    # ---- the golden thread: one vein per limb, in the bark's own grooves, from the roots to its last medallion ----
+    core = np.zeros((H, W), np.float32)
     ids = np.zeros((H, W), np.uint8)
     far = np.zeros((H, W), np.float32)
     ways = []
     for number, limb in enumerate(limbs):
         main = limb["lines"]["main"][0]
-        way = [(np.vstack([limb["leg"][:-1], main]), 0.0, float(np.percentile(limb["lines"]["main"][1], 60)))]
-        for name, fork in limb["forks"].items():
-            upto = length(np.vstack([limb["leg"][:-1], main[: fork + 1]]))
-            way.append((limb["lines"][name][0], upto, float(np.percentile(limb["lines"][name][1], 60))))
-        ways.append((number + 1, way))
-    span = max(start + length(line) for _, way in ways for line, start, _ in way)
+        spec = limb["spec"]
+        # The last medallion the limb carries: its own on the whole tree; in the close-up, the farthest place or
+        # smaller place along it. The thread fades out just past it: it joins the course's parts, not the leaves.
+        if course:
+            ends = [nearest(main, spec["anchor"]["at"])]
+        else:
+            ends = [nearest(main, (p["x"], p["y"])) for m in scene_seats if m["limb"] == spec["id"] for p in [m, *m["beads"]]]
+        last = max(ends) if ends else len(main) - 1
+        way = np.vstack([limb["leg"][:-1], main])
+        until = length(np.vstack([limb["leg"][:-1], main[: last + 1]])) + 34.0
+        ways.append((number + 1, way, until, float(np.percentile(limb["lines"]["main"][1], 60))))
+    span = max(min(length(way), until + 70.0) for _, way, until, _ in ways)
+    groove_soft = np.clip(cv2.GaussianBlur(groove, (0, 0), 1.0) * 2.4, 0, 1)
     # Later limbs first: where two strands share the trunk, the limb taken first keeps it.
-    for number, way in reversed(ways):
-        for line, start, width in way:
-            v = vein(line, groove, bark_soft)
-            pts, at = resample(v, 2.0)
-            cv2.polylines(core, [np.round(pts * 16).astype(np.int32)], False, 255, 2, cv2.LINE_AA, shift=4)
-            r = int(max(LEG_WIDTH * 0.5, width * 0.62))
-            for (x, y), s_at in zip(pts, at):
-                c = (int(round(x)), int(round(y)))
-                cv2.circle(ids, c, r, int(number * THREAD_ID_STEP), -1)
-                cv2.circle(far, c, r, float((start + s_at) / span), -1)
-    line_soft = cv2.GaussianBlur(core.astype(np.float32) / 255.0, (0, 0), 0.9)
-    line_soft = line_soft / max(1e-6, float(line_soft.max()))
-    glow = np.clip(cv2.GaussianBlur(core.astype(np.float32) / 255.0, (0, 0), 7.5) * 5.2, 0, 1)
-    fine = groove * np.clip(cv2.GaussianBlur(core.astype(np.float32) / 255.0, (0, 0), 5.0) * 6.0, 0, 1)
-    thread = np.clip(line_soft * 1.0 + glow * 0.5 + fine * 0.3, 0, 1) * bark_soft * (~pedestal).astype(np.float32)
+    for number, way, until, width in reversed(ways):
+        v = vein(way, groove, bark_soft)
+        pts, at = resample(v, 2.0)
+        keep = at <= until + 70.0
+        pts, at = pts[keep], at[keep]
+        one = np.zeros((H, W), np.uint8)
+        cv2.polylines(one, [np.round(pts * 16).astype(np.int32)], False, 255, 1 if course else 2, cv2.LINE_AA, shift=4)
+        fade = np.ones((H, W), np.float32)
+        r = int(max(LEG_WIDTH * 0.5, width * 0.62))
+        for (x, y), s_at in zip(pts, at):
+            c = (int(round(x)), int(round(y)))
+            cv2.circle(ids, c, r, int(number * THREAD_ID_STEP), -1)
+            cv2.circle(far, c, r, float(s_at / span), -1)
+            if s_at > until:
+                cv2.circle(fade, c, 14, float(max(0.0, 1.0 - (s_at - until) / 70.0)), -1)
+        core = np.maximum(core, one.astype(np.float32) / 255.0 * cv2.GaussianBlur(fade, (0, 0), 3.0))
+    # The vein is light seen in the bark's cracks: brighter where its way lies in a groove, fainter where it crosses
+    # a ridge; the cracks right beside it take some of it; and the bark around it is warmed.
+    # Seen from close, the same vein is wider on the picture, and so is the bark it warms.
+    wide = 1.0 if course else 1.45
+    line_soft = cv2.GaussianBlur(core, (0, 0), 0.75 * wide)
+    line_soft = line_soft / max(1e-6, float(line_soft.max())) * (0.6 + 0.4 * groove_soft)
+    near_vein = np.clip(cv2.GaussianBlur(core, (0, 0), 4.0 * wide) * 7.0 / wide, 0, 1)
+    glow = np.clip(cv2.GaussianBlur(core, (0, 0), 7.5 * wide) * 5.2 / wide, 0, 1)
+    thread = np.clip(line_soft * 0.95 + groove * near_vein * 0.55 + glow * (0.42 if course else 0.5), 0, 1) * bark_soft * (~pedestal).astype(np.float32)
     thread_map = np.dstack([np.clip(far * 255.0, 0, 255), ids.astype(np.float32), np.clip(thread * 255.0, 0, 255)]).astype(np.uint8)  # BGR on disk
     cv2.imwrite(os.path.join(args.out, "thread.png"), thread_map, [cv2.IMWRITE_PNG_COMPRESSION, 9])
 

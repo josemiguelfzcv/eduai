@@ -19,6 +19,7 @@ import {
   pageOf,
   pageRange,
   plateScene,
+  threadsOn,
   whereShown,
   type PlateScene,
 } from '../app/lib/knowledge-tree/plate'
@@ -234,6 +235,32 @@ describe('where a node is on the wood', () => {
     assert.equal(whereShown(thirty, scene(thirty, null), its, course, close), null)
     assert.equal(whereShown(thirty, scene(thirty, null, { [thirty.root]: 2 }), its, course, close)!.node, lecture)
     assert.equal(whereShown(s, scene(s, null), 'skill:1', course, close), null)
+  })
+})
+
+describe('where the golden thread flows', () => {
+  test('in each limb that carries a part of the course on the page shown, and in no other', () => {
+    const all = threadsOn(scene(fixture('areas'), null), course, close)
+    assert.deepEqual(all.course, [0, 1, 1, 1, 1, 1, 0, 0])
+    assert.deepEqual(all.close, [0, 0, 0, 0, 0, 0, 0, 0], 'no branch is open: the close-up carries nothing')
+    // Four areas: the fifth limb has no thread until a fifth area takes it.
+    const f = plateFixtures().find((x) => x.id === 'area-added')!
+    const four = thematicStructure(academicFromDetail(f.before!.detail), f.before!.outline!)
+    assert.deepEqual(threadsOn(scene(four, null), course, close).course, [0, 1, 1, 1, 1, 0, 0, 0])
+    // The last page of thirty-two lectures holds two.
+    const thirty = fixture('lectures-thirty')
+    assert.deepEqual(threadsOn(scene(thirty, null, { [thirty.root]: 6 }), course, close).course, [0, 1, 1, 0, 0, 0, 0, 0])
+  })
+
+  test('in the close-up, in the limbs its parts sit on; and it is the same whatever has been confirmed', () => {
+    const s = fixture('areas')
+    // Three concepts: the first and third on the high limb, the second on the low one.
+    assert.deepEqual(threadsOn(scene(s, 'topic:time'), course, close).close, [0, 1, 1, 0, 0, 0, 0, 0])
+    // An area nothing of which is confirmed has the same thread as one nearly all confirmed: it is not a measure.
+    assert.deepEqual(threadsOn(scene(s, 'topic:design'), course, close).close, threadsOn(scene(s, 'topic:time'), course, close).close)
+    // One part only: one limb.
+    const one = fixture('lectures-ten')
+    assert.deepEqual(threadsOn(scene(one, OTHER_GROUP, {}), course, close).close.reduce((a, b) => a + b, 0), new Set(partsOf(one, OTHER_GROUP).slice(0, 6).map((_, i) => close.seats[i].limb)).size)
   })
 })
 

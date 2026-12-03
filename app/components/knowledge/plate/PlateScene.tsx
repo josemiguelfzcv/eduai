@@ -46,6 +46,7 @@ import {
   plateUrl,
   pushIn,
   quadMatrix,
+  threadsOn,
   whereShown,
   type ClosePlate,
   type Page,
@@ -356,6 +357,22 @@ export function PlateScene({
   }
 
   // ---- a skill really confirmed since last time: the light runs to the medallion that holds it, once ----
+  // The tree says what changed a moment after the course itself changes. So that no medallion shows its new gold
+  // for that moment and then loses it again until the light arrives, the skills that turned to confirmed between
+  // one drawing of the course and the next are held back at once; the light then takes them over, or they are let
+  // go if no light comes for them.
+  const [drawn, setDrawn] = useState(structure)
+  const [early, setEarly] = useState<string[]>([])
+  if (drawn !== structure) {
+    const before = drawn.nodes
+    setDrawn(structure)
+    setEarly(reducedMotion ? [] : Object.values(structure.nodes).flatMap((n) => (n.kind === 'leaf' && n.state === 'confirmed' && before[n.id] && before[n.id].state !== 'confirmed' ? [n.id] : [])))
+  }
+  useEffect(() => {
+    if (!early.length) return
+    const timer = window.setTimeout(() => setEarly([]), 700)
+    return () => window.clearTimeout(timer)
+  }, [early])
   const [celebration, setCelebration] = useState<Celebration | null>(null)
   const [arrived, setArrived] = useState(0)
   const [bloom, setBloom] = useState<Bloom | null>(null)
@@ -390,6 +407,7 @@ export function PlateScene({
       const key = ++counter.current
       const list = [...lights.values()]
       setCelebration({ key, lights: list })
+      setEarly([])
       for (const t of timers.current) window.clearTimeout(t)
       timers.current = [
         window.setTimeout(() => {
@@ -438,7 +456,7 @@ export function PlateScene({
   const lightOf = (id: string) => lighting?.lights.find((l) => l.node === id)
   // Until the light arrives, the medallion it runs to keeps the look it had before the skill was confirmed, and so
   // does every medallion above it: a concept doesn't turn to gold while the light is still on its way to its skill.
-  const pending = lighting && arrived !== lighting.key ? lighting.lights.flatMap((l) => l.skills) : []
+  const pending = [...(lighting && arrived !== lighting.key ? lighting.lights.flatMap((l) => l.skills) : []), ...early]
   const heldBy = (id: string) => (pending.length ? pending.filter((skill) => pathTo(structure, skill).includes(id)).length : 0)
   const medallion = (n: TreeNode, seat: PlateSeat, rank: 'limb' | 'part' | 'skill', extra: { limb?: string; dim?: boolean; index?: number; open?: boolean; onHot?: (h: boolean) => void }) => {
     const light = lightOf(n.id)
@@ -467,6 +485,14 @@ export function PlateScene({
     )
   }
   const golden = (n: TreeNode) => medallionFinish(n, n.kind === 'leaf' ? null : (tallies[n.id] ?? null), heldBy(n.id) > 0) === 'gold'
+
+  // ---- the golden thread: its ambient flow runs in each limb that carries a part of the course, in either picture ----
+  const threads = useMemo(() => (near ? threadsOn(near, plate, close) : null), [near, plate, close])
+  const wholeThreads = useMemo(() => threadsOn(scene, plate, close).course, [scene, plate, close])
+  useEffect(() => {
+    courseLive.current.threads = wholeThreads
+    closeLive.current.threads = threads?.close
+  }, [wholeThreads, threads])
 
   // ---- pages ----
   const turn = (page: Page, to: number) => {

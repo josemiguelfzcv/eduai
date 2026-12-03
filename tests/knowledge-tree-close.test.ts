@@ -104,7 +104,7 @@ describe('the golden thread of both pictures', () => {
       assert.ok(existsSync(path), plate.id)
       assert.deepEqual(pngSize(path), plate.size, `${plate.id}: a thin vein needs every pixel`)
       assert.ok(statSync(path).size < 320_000, plate.id)
-      assert.ok(plate.threadSpan > 800 && plate.threadSpan < 2040, `${plate.id}: the longest way fits the map's scale`)
+      assert.ok(plate.threadSpan > 600 && plate.threadSpan < 2040, `${plate.id}: the longest way fits the map's scale`)
     }
     assert.deepEqual(OLIVE_PLATE.limbs.map((l) => l.thread), [1, 2, 3, 4, 5])
     assert.deepEqual(close.limbs.map((l) => l.thread), [1, 2])

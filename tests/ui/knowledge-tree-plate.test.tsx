@@ -295,8 +295,16 @@ describe('where the prototype is kept', () => {
 
   test('the living picture only moves the picture’s own pixels, and gives way when it can’t keep up', () => {
     const source = readSource('app/components/knowledge/plate/LivingPlate.tsx')
-    // One program, two textures (the picture and its maps); no library.
+    // One program, three textures (the picture, its maps, its thread); no library.
     assert.equal(count(source, /texture2D\(uPlate/g), 1)
+    // The one thing added to the picture's pixels is the golden thread, read from the picture's own map of it:
+    // per limb (so a limb that carries nothing has none), travelling outward, and laid on as light, never as paint.
+    assert.equal(count(source, /texture2D\(uThread/g), 2)
+    assert.match(source, /uniform float uLevel\[8\]/)
+    assert.match(source, /along \/ \$\{THREAD\.apart\.toFixed\(1\)\} - uTime \* \$\{THREAD\.perSecond\.toFixed\(3\)\}/)
+    assert.match(source, /col = 1\.0 - \(1\.0 - col\) \* \(1\.0 - clamp\(light \* level, 0\.0, 1\.0\)\)/)
+    // It is drawn only where the living picture is: asleep, hidden or too slow, there is no thread to animate.
+    assert.match(source, /if \(s\.asleep\)/)
     assert.ok(!/from 'three'|from "three"|@react-three|gsap|framer-motion|pixi/.test(source))
     assert.match(source, /minFps = 24/)
     assert.match(source, /webglcontextlost/)

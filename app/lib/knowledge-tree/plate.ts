@@ -216,6 +216,22 @@ export function plateScene(
   return { stage: 'close', limbs, branch, parts, open, openPlace, beads: open && places > 0 ? page(open, places) : null }
 }
 
+/**
+ * Where the golden thread flows, for each picture: by a limb's number in the thread map, 1 where the limb carries a
+ * part of the course on the page shown and 0 where it carries none. The thread is the tree's own ambient light,
+ * the same whatever has been confirmed; it only keeps to the wood that holds something.
+ */
+export function threadsOn(s: PlateScene, course: Plate, close: ClosePlate): { course: number[]; close: number[] } {
+  const whole = Array<number>(8).fill(0)
+  for (const i of s.limbs.items) whole[course.limbs[i.place].thread] = 1
+  const near = Array<number>(8).fill(0)
+  for (const i of s.parts?.items ?? []) {
+    const limb = close.limbs.find((l) => l.id === close.seats[i.place].limb)
+    if (limb) near[limb.thread] = 1
+  }
+  return { course: whole, close: near }
+}
+
 export type Shown = { stage: 'course' | 'close'; node: string; seat: PlateSeat; energy: PlateSprite | null }
 
 /**

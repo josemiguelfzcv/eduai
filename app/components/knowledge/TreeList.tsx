@@ -8,7 +8,7 @@ import { useState } from 'react'
 import type { AcademicCourse } from '../../lib/knowledge-tree/academic'
 import type { TreeAction } from '../../lib/knowledge-tree/interaction'
 import { nodeId } from '../../lib/knowledge-tree/relations'
-import { inGrowthOrder, OTHER_GROUP, type TreeStructure } from '../../lib/knowledge-tree/structure'
+import { inGrowthOrder, leavesUnder, OTHER_GROUP, type TreeStructure } from '../../lib/knowledge-tree/structure'
 import { confirmedLine, type Tally } from '../../lib/knowledge-tree/summary'
 import { StateChip } from '../study/Closure'
 import type { TreeActions } from './TreeInspector'
@@ -31,10 +31,11 @@ export function TreeList({
 }) {
   const [starting, setStarting] = useState<'quick_check' | 'guided_review' | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const groups = [
-    ...course.lectures.map((l) => nodeId('lecture', l.id)).filter((id) => structure.nodes[id]),
-    ...(structure.nodes[OTHER_GROUP] ? [OTHER_GROUP] : []),
-  ]
+  // By lecture, in the course's order. Another hierarchy (areas, then concepts) is listed as it is, main branches first.
+  const groups =
+    structure.strategy === 'lectures'
+      ? [...course.lectures.map((l) => nodeId('lecture', l.id)).filter((id) => structure.nodes[id]), ...(structure.nodes[OTHER_GROUP] ? [OTHER_GROUP] : [])]
+      : inGrowthOrder(structure, structure.nodes[structure.root]?.children ?? [])
   const toPractice = Object.values(structure.nodes).some((n) => n.kind === 'leaf' && n.state !== 'confirmed')
   const start = async (mode: 'quick_check' | 'guided_review') => {
     if (!actions.quickCheck) return
@@ -87,7 +88,10 @@ export function TreeList({
         {groups.map((gid) => {
           const g = structure.nodes[gid]
           const t = tallies[gid]
-          const kids = inGrowthOrder(structure, g.children)
+          // Its skills; under a branch of its own (a concept), with that branch's name over them.
+          const kids = inGrowthOrder(structure, g.children).flatMap((k) =>
+            structure.nodes[k].kind === 'leaf' ? [k] : [k, ...leavesUnder(structure, k)],
+          )
           return (
             <section key={gid} aria-labelledby={`tok-l-${gid}`} className="mb-4 rounded-[20px] border border-[#e6dcc8] bg-[#fffdf8]/90 px-6 py-5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -100,6 +104,12 @@ export function TreeList({
               {kids.length > 0 && (
                 <ul className="mt-2 divide-y divide-[#efe5d5]">
                   {kids.map((k) => {
+                    if (structure.nodes[k].kind !== 'leaf')
+                      return (
+                        <li key={k} className="pb-1 pt-3.5">
+                          <h3 className="font-sans text-[0.74rem] font-semibold uppercase tracking-[0.1em] text-[#8a7343]">{structure.nodes[k].label}</h3>
+                        </li>
+                      )
                     const skill = course.skills.find((s) => nodeId('skill', s.id) === k)
                     if (!skill) return null
                     return (

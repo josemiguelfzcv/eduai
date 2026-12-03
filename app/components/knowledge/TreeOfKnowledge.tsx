@@ -12,7 +12,7 @@ import './tree.css'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import type { CourseDetail } from '../../lib/academy'
-import { academicFromDetail } from '../../lib/knowledge-tree/academic'
+import { academicFromDetail, type AcademicCourse } from '../../lib/knowledge-tree/academic'
 import type { Rect } from '../../lib/knowledge-tree/geometry'
 import { initialUI, pruneUI, reduceTree, type TreeAction, type TreeUI, type TreeView } from '../../lib/knowledge-tree/interaction'
 import { layoutTree } from '../../lib/knowledge-tree/placement'
@@ -27,6 +27,19 @@ import { TreeList } from './TreeList'
 import { TreeScene } from './TreeScene'
 
 export type { TreeActions } from './TreeInspector'
+
+/** What a scene is given to show: the course as the tree reads it, what is open, and what changed since last time. */
+export type TreeSceneProps = {
+  course: AcademicCourse
+  structure: TreeStructure
+  tallies: Record<string, Tally>
+  ui: TreeUI
+  act: (a: TreeAction) => void
+  panelOpen: boolean
+  reducedMotion: boolean
+  fill: boolean
+  changes: TreeChanges
+}
 
 const TALLY_DOT: Record<string, string> = {
   confirmed: 'radial-gradient(circle at 35% 30%, #fff1b8, #c9952f)',
@@ -62,6 +75,10 @@ export function TreeOfKnowledge({
   demo = null,
   fill = false,
   reducedMotion: forcedReduced,
+  structureOf,
+  Scene,
+  backdrop,
+  lede = 'Every lecture grows a branch. Every skill your answers confirm turns to gold.',
 }: {
   detail: CourseDetail | null
   problem?: string | null
@@ -74,16 +91,31 @@ export function TreeOfKnowledge({
   /** Fill the parent (the gallery) instead of the page under the top bar. */
   fill?: boolean
   reducedMotion?: boolean
+  /** The hierarchy to show. By default the one the records hold: lectures as branches, skills as leaves. */
+  structureOf?: (course: AcademicCourse) => TreeStructure
+  /**
+   * Another scene in place of the painted tree (the development prototype on the approved picture). The heading,
+   * the inspector, the list view and everything they say stay the same.
+   */
+  Scene?: React.ComponentType<TreeSceneProps>
+  /** What that scene shows while there is no course to show. */
+  backdrop?: React.ReactNode
+  /** The line under the title: what a branch stands for in the hierarchy shown. */
+  lede?: string
 }) {
   const course = useMemo(() => (detail ? academicFromDetail(detail) : null), [detail])
-  const structure = useMemo(() => (course ? lectureStructure(course, academicRelations(course)) : null), [course])
+  const structure = useMemo(
+    () => (course ? (structureOf ? structureOf(course) : lectureStructure(course, academicRelations(course))) : null),
+    [course, structureOf],
+  )
   const [raw, dispatch] = useReducer(reducer, initialUI)
   const ui = pruneUI(raw, structure)
   const act = useCallback((a: TreeAction) => dispatch({ a, structure }), [structure])
   const expanded = ui.expanded
+  const painted = !Scene
   const layout = useMemo(
-    () => (structure && course ? layoutTree(structure, { expanded: new Set(expanded), seed: course.id }) : null),
-    [structure, course, expanded],
+    () => (painted && structure && course ? layoutTree(structure, { expanded: new Set(expanded), seed: course.id }) : null),
+    [painted, structure, course, expanded],
   )
   const tallies = useMemo(() => {
     const out: Record<string, Tally> = {}
@@ -129,15 +161,16 @@ export function TreeOfKnowledge({
   const view: TreeView = ui.view
   const panelOpen = view === 'tree' && !!ui.selected && !!structure?.nodes[ui.selected]
   const empty = !!course && lectures === 0 && course.skills.length === 0
+  const byLecture = structure?.strategy === 'lectures'
   const newParts = changes.newBranches.length + changes.newLeaves.length
   const newlyConfirmed = changes.confirmed.length + changes.kept.length
 
   return (
     <div
-      className={`tok${fill ? ' tok-fill' : ''}`}
+      className={`tok${fill ? ' tok-fill' : ''}${Scene ? ' tok-on-plate' : ''}`}
       data-motion={reducedMotion ? 'reduced' : undefined}
       data-view={view}
-      data-art={TREE_ART.environment.provisional ? 'provisional' : 'final'}
+      data-art={Scene ? 'plate' : TREE_ART.environment.provisional ? 'provisional' : 'final'}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && view === 'tree' && (ui.selected || ui.expanded.length)) {
           e.preventDefault()
@@ -145,7 +178,9 @@ export function TreeOfKnowledge({
         }
       }}
     >
-      {view === 'tree' && course && structure && layout ? (
+      {view === 'tree' && course && structure && Scene ? (
+        <Scene course={course} structure={structure} tallies={tallies} ui={ui} act={act} panelOpen={panelOpen} reducedMotion={reducedMotion} fill={fill} changes={changes} />
+      ) : view === 'tree' && course && structure && layout ? (
         <TreeScene
           course={course}
           structure={structure}
@@ -159,7 +194,7 @@ export function TreeOfKnowledge({
           headerRect={headerRect}
         />
       ) : view === 'tree' || !course ? (
-        <Backdrop fill={fill} />
+        (backdrop ?? <Backdrop fill={fill} />)
       ) : null}
 
       {view === 'list' && course && structure && (
@@ -189,7 +224,7 @@ export function TreeOfKnowledge({
           Tree of Knowledge
           {demo && <span className="tok-demo-badge">{demo}</span>}
         </h1>
-        <p className="tok-lede">Every lecture grows a branch. Every skill your answers confirm turns to gold.</p>
+        <p className="tok-lede">{lede}</p>
         {course && whole && (
           <p className="tok-tally" aria-live="polite">
             {whole.skills > 0 ? (
@@ -210,7 +245,7 @@ export function TreeOfKnowledge({
             ) : lectures > 0 ? (
               <span>No skills mapped yet</span>
             ) : null}
-            {lectures > 0 && <span>{lectures === 1 ? '1 lecture' : `${lectures} lectures`}</span>}
+            {lectures > 0 && byLecture && <span>{lectures === 1 ? '1 lecture' : `${lectures} lectures`}</span>}
           </p>
         )}
         {!changes.firstVisit && (newParts > 0 || newlyConfirmed > 0) && (

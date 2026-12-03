@@ -7,8 +7,8 @@
 import { useState } from 'react'
 import { lectureRead, type AcademicCourse, type AcademicSkill } from '../../lib/knowledge-tree/academic'
 import type { TreeAction } from '../../lib/knowledge-tree/interaction'
-import { inGrowthOrder, type TreeStructure } from '../../lib/knowledge-tree/structure'
-import { branchFinish, confirmedLine, LEAF_FINISH, type Tally } from '../../lib/knowledge-tree/summary'
+import { inGrowthOrder, leavesUnder, OTHER_GROUP, type TreeStructure } from '../../lib/knowledge-tree/structure'
+import { branchFinish, confirmedLine, LEAF_FINISH, tallyUnder, type Tally } from '../../lib/knowledge-tree/summary'
 import { shortDay, STATE_LABEL, type Facet } from '../../lib/mastery'
 import { MIN_QUESTIONS } from '../../lib/study'
 import { StateChip } from '../study/Closure'
@@ -28,6 +28,9 @@ const FACET: Record<Facet, string> = {
   procedural: 'Carry out its steps',
   application: 'Use it in a new situation',
 }
+
+/** What a branch's parts are called, by what they stand for in the records (or in an outline). */
+const PARTS: Record<string, string> = { skill: 'Skills', concept: 'Concepts', topic: 'Areas', lecture: 'Lectures' }
 
 const PRIMARY =
   'inline-flex w-full items-center justify-center gap-2.5 rounded-[14px] bg-[#1c4430] px-4 py-3 text-[0.9rem] font-semibold text-[#f5f0e5] shadow-[0_8px_18px_-10px_rgba(20,45,20,0.8)] transition-colors hover:bg-[#245238] disabled:opacity-60'
@@ -114,9 +117,12 @@ function BranchPanel({
   const finish = branchFinish(tally)
   const kids = inGrowthOrder(structure, node.children)
   const read = lecture ? lectureRead(lecture) : false
+  // A branch on another branch (a concept in an area) goes back to it; a main branch, to the whole tree.
+  const above = node.parent && structure.nodes[node.parent]?.kind === 'branch' ? structure.nodes[node.parent] : null
+  const partsTitle = PARTS[structure.nodes[kids[0]]?.ref.kind ?? 'skill'] ?? 'Parts'
   return (
     <>
-      <Back label="Tree of Knowledge" onClick={() => act({ type: 'reset' })} />
+      {above ? <Back label={above.label} onClick={() => act({ type: 'back' })} /> : <Back label="Tree of Knowledge" onClick={() => act({ type: 'reset' })} />}
       <div className="mt-3 flex items-start gap-3.5">
         <span className="tok-panel-tile" data-finish={finish}>
           {lecture ? <BookGlyph size={24} /> : <GroupGlyph size={22} />}
@@ -126,9 +132,11 @@ function BranchPanel({
           <h2 className="mt-1 font-display text-[1.5rem] font-semibold leading-[1.15] text-[#193d2b]">{node.label}</h2>
         </div>
       </div>
-      {!lecture && (
+      {id === OTHER_GROUP && (
         <p className="mt-3 text-[0.86rem] leading-relaxed text-[#45524a]">
-          Skills from assignments, readings and other materials that no lecture of this course teaches yet.
+          {structure.strategy === 'lectures'
+            ? 'Skills from assignments, readings and other materials that no lecture of this course teaches yet.'
+            : 'Skills that aren’t placed in an area of the course yet.'}
         </p>
       )}
 
@@ -171,7 +179,9 @@ function BranchPanel({
               type="button"
               className={SECONDARY}
               disabled={starting}
-              onClick={() => start(lecture ? { materialId: lecture.id } : { skillIds: kids.map((k) => Number(k.slice('skill:'.length))) })}
+              onClick={() =>
+                start(lecture ? { materialId: lecture.id } : { skillIds: leavesUnder(structure, id).map((k) => Number(k.slice('skill:'.length))) })
+              }
             >
               {starting ? 'Writing questions' : lecture ? 'Quick Check on this lecture' : 'Quick Check on these skills'}
             </button>
@@ -190,15 +200,34 @@ function BranchPanel({
 
       {kids.length > 0 && (
         <section className="mt-5">
-          <h3 className="tok-section-title">Skills</h3>
+          <h3 className="tok-section-title">{partsTitle}</h3>
           <ul className="mt-2 space-y-1">
-            {kids.map((k) => (
-              <SkillRow key={k} structure={structure} id={k} onOpen={() => act({ type: 'open', id: k })} />
-            ))}
+            {kids.map((k) =>
+              structure.nodes[k].kind === 'leaf' ? (
+                <SkillRow key={k} structure={structure} id={k} onOpen={() => act({ type: 'open', id: k })} />
+              ) : (
+                <PartRow key={k} structure={structure} id={k} onOpen={() => act({ type: 'open', id: k })} />
+              ),
+            )}
           </ul>
         </section>
       )}
     </>
+  )
+}
+
+/** A branch inside the branch shown (a concept in an area): its name and its share of skills confirmed, in words. */
+function PartRow({ structure, id, onOpen }: { structure: TreeStructure; id: string; onOpen: () => void }) {
+  const n = structure.nodes[id]
+  const t = tallyUnder(structure, id)
+  return (
+    <li>
+      <button type="button" onClick={onOpen} className="flex w-full items-center gap-2.5 rounded-[10px] px-2 py-1.5 text-left text-[0.86rem] text-[#203027] hover:bg-[#f1eadb]">
+        <span className="tok-panel-tile !h-[22px] !w-[22px] !rounded-full" data-finish={branchFinish(t)} aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{n.label}</span>
+        <span className="flex-none text-[0.74rem] text-[#6b7268]">{t.skills ? `${t.counts.confirmed} of ${t.skills} confirmed` : 'No skills yet'}</span>
+      </button>
+    </li>
   )
 }
 
@@ -232,7 +261,10 @@ function SkillPanel({
   const node = structure.nodes[id]
   const skill: AcademicSkill | undefined = course.skills.find((s) => `skill:${s.id}` === id)
   const parent = node.parent ? structure.nodes[node.parent] : null
-  const lecture = lectureOf(course, node.parent)
+  // On a lecture's branch, that lecture. In another hierarchy (areas and concepts), the first lecture that teaches it.
+  const ownLecture = lectureOf(course, node.parent)
+  const lecture = ownLecture ?? lectureOf(course, node.alsoIn.find((h) => h.startsWith('lecture:')) ?? null)
+  const under = ownLecture ? ownLecture.title : parent && parent.id !== OTHER_GROUP && parent.kind === 'branch' ? parent.label : null
   const { starting, problem, start } = useStart(actions)
   if (!skill) return null
   const state = skill.state
@@ -256,7 +288,7 @@ function SkillPanel({
         </span>
         <div className="min-w-0">
           <h2 className="font-display text-[1.36rem] font-semibold leading-[1.15] text-[#193d2b]">{skill.name}</h2>
-          {lecture && <p className="tok-section-title mt-1.5 truncate">{lecture.title}</p>}
+          {under && <p className="tok-section-title mt-1.5 truncate">{under}</p>}
         </div>
       </div>
       {skill.description && <p className="mt-2.5 text-[0.88rem] leading-relaxed text-[#36443a]">{skill.description}</p>}
@@ -351,7 +383,7 @@ function SkillPanel({
 
       {elsewhere.length > 0 && (
         <section className="mt-5">
-          <h3 className="tok-section-title">Also taught in</h3>
+          <h3 className="tok-section-title">{ownLecture || !under ? 'Also taught in' : 'Taught in'}</h3>
           <ul className="mt-2 space-y-1 text-[0.86rem] text-[#203027]">
             {elsewhere.map((t) => (
               <li key={t} className="truncate">
@@ -364,7 +396,7 @@ function SkillPanel({
 
       {siblings.length > 0 && (
         <section className="mt-5">
-          <h3 className="tok-section-title">{lecture ? 'In this lecture' : 'Alongside it'}</h3>
+          <h3 className="tok-section-title">{ownLecture ? 'In this lecture' : parent?.ref.kind === 'concept' ? 'In this concept' : 'Alongside it'}</h3>
           <ul className="mt-2 space-y-1">
             {siblings.map((k) => (
               <SkillRow key={k} structure={structure} id={k} onOpen={() => act({ type: 'open', id: k })} />

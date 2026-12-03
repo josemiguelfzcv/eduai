@@ -8,7 +8,7 @@
 
 import type { AcademicCourse } from './academic'
 
-export type NodeKind = 'course' | 'lecture' | 'material' | 'skill' | 'group' | 'topic'
+export type NodeKind = 'course' | 'lecture' | 'material' | 'skill' | 'group' | 'topic' | 'concept'
 
 export const nodeId = (kind: NodeKind, id: number | string) => `${kind}:${id}`
 

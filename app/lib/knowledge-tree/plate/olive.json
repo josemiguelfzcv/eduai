@@ -10,6 +10,8 @@
   },
   "plate": "plate.webp",
   "maps": "maps.png",
+  "thread": "thread.png",
+  "threadSpan": 1065.1,
   "occlusion": "occlusion.webp",
   "surface": "surface.webp",
   "light": "light.webp",
@@ -58,6 +60,7 @@
   "limbs": [
     {
       "id": "crown",
+      "thread": 1,
       "anchor": {
         "x": 921.7,
         "y": 148.7,
@@ -158,6 +161,7 @@
     },
     {
       "id": "east-high",
+      "thread": 2,
       "anchor": {
         "x": 1202.7,
         "y": 202.6,
@@ -258,6 +262,7 @@
     },
     {
       "id": "west",
+      "thread": 3,
       "anchor": {
         "x": 591.9,
         "y": 303.5,
@@ -358,6 +363,7 @@
     },
     {
       "id": "east",
+      "thread": 4,
       "anchor": {
         "x": 1329.0,
         "y": 287.0,
@@ -458,6 +464,7 @@
     },
     {
       "id": "west-low",
+      "thread": 5,
       "anchor": {
         "x": 799.1,
         "y": 448.8,

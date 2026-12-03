@@ -1,12 +1,13 @@
-// The approved picture of the Lyceum olive, read as a place: where its limbs run, where a medallion can sit on them
-// and how the bark faces there, where the pedestal's face is, where the sun is. Everything is measured on the
-// picture by scripts/art/tree_plate_maps.py and kept in plate/olive.json. Nothing here is drawn or repainted.
+// The two approved pictures of the Lyceum olive, read as places: the whole tree on its pedestal (Course View) and
+// the close-up under its canopy (Branch View). Where their limbs run, where a medallion can sit on them and how the
+// bark faces there, where the pedestal's face is, where the sun is. Everything is measured on the pictures by
+// scripts/art/tree_plate_maps.py and kept in plate/olive.json and plate/branch.json. Nothing here is drawn or
+// repainted.
 //
-// A picture's wood doesn't grow. This one offers five limbs, and three places for a smaller medallion along each. So
-// the branches of a course take the limbs in the order they joined it, and what the picture has no room for stays
-// in words (the inspector, the list view) rather than being crowded onto the wood. That limit is the picture's, and
-// is said plainly wherever it applies.
+// A picture's wood doesn't grow: the whole tree offers five limbs, the close-up six places along its two limbs and
+// three or four smaller places beside each.
 
+import closeUp from './plate/branch.json'
 import scene from './plate/olive.json'
 import { fitRect, visibleCentre, type Camera, type View } from './camera'
 import { clamp, type Point, type Rect } from './geometry'
@@ -43,6 +44,8 @@ export type PlateSprite = { src: string; x: number; y: number; width: number; he
 
 export type PlateLimb = {
   id: string
+  /** Its number in the picture's thread map (see PlateBase.thread). */
+  thread: number
   /** The place of the limb's own medallion, and of the smaller ones along it. */
   anchor: PlateSeat
   slots: PlateSeat[]
@@ -55,7 +58,8 @@ export type PlateLimb = {
   energy: PlateSprite | null
 }
 
-export type Plate = {
+/** What both pictures have: what the living picture and the layers over it need. */
+export type PlateBase = {
   id: string
   /** Where its files are served from. */
   base: string
@@ -64,6 +68,12 @@ export type Plate = {
   plate: string
   /** R: nearness, G: how much a pixel sways (foliage), B: where the light shafts are. Half the picture's size. */
   maps: string
+  /**
+   * The golden thread. R: how bright (a thin vein in the bark's grooves along each limb, with its glow), G: which
+   * limb (its number times 32), B: how far along the way from the roots, as a share of `threadSpan` pixels.
+   */
+  thread: string
+  threadSpan: number
   /** Alpha: what a medallion shows through (clear where foliage hangs in front of its limb). */
   occlusion: string
   /** Alpha: the bark, where a shadow or the golden light can fall. */
@@ -71,15 +81,58 @@ export type Plate = {
   /** The picture's own light, blurred. */
   light: string
   depth: { tree: number; far: number; near: number }
+}
+
+/** The whole tree (Course View). */
+export type Plate = PlateBase & {
   trunk: { path: string; width: number; length: number; energy: PlateSprite | null }
   /** The band of the pedestal's face the course's name is carved in: its corners on the picture, and its own size. */
   pedestal: { quad: [number, number][]; box: { width: number; height: number }; depth: number }
   limbs: PlateLimb[]
 }
 
+/** A place for a part of a branch in the close-up, with the smaller places beside it along the same limb. */
+export type CloseSeat = PlateSeat & {
+  limb: string
+  /** Where its name goes when there is no room at its usual side. */
+  fallback: LabelSide
+  beads: PlateSeat[]
+}
+
+export type CloseLimb = { id: string; thread: number; path: string; tube: number; energy: PlateSprite | null }
+
+/** The close-up under the canopy (Branch View): one place, shown for whichever main branch is open. */
+export type ClosePlate = PlateBase & {
+  limbs: CloseLimb[]
+  /** In the order a branch's parts take them. */
+  seats: CloseSeat[]
+  /** What a camera must keep clear of the inspector: every seat and every smaller place. */
+  frame: Rect
+}
+
 export const OLIVE_PLATE: Plate = { ...(scene as unknown as Omit<Plate, 'base'>), base: '/images/lyceo/tree/olive/' }
 
-export const plateUrl = (plate: Plate, file: string) => `${plate.base}${file}`
+export const BRANCH_PLATE: ClosePlate = { ...(closeUp as unknown as Omit<ClosePlate, 'base'>), base: '/images/lyceo/tree/branch/' }
+
+export const plateUrl = (plate: Pick<PlateBase, 'base'>, file: string) => `${plate.base}${file}`
+
+/**
+ * The approved medallion (a travertine face in an antique brass rim), and where its stone face is inside its square,
+ * as shares of the square's side: measured by scripts/art/tree_props.py. A state's material and an engraving are
+ * laid on that face; the picture itself is one, the same for every part of every course.
+ */
+export const MEDALLION = {
+  src: '/images/lyceo/tree/props/medallion.webp',
+  face: { cx: 0.5144, cy: 0.4941, rx: 0.4001, ry: 0.4271, turn: -3.4 },
+}
+
+/** The approved hanging foliage: sharp, and small and out of focus (a frond right by the lens). */
+export const FROND = {
+  src: '/images/lyceo/tree/props/frond.webp',
+  soft: '/images/lyceo/tree/props/frond-soft.webp',
+  /** Its width over its height. */
+  aspect: 760 / 888,
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Which part of a course sits where

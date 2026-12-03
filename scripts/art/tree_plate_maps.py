@@ -1,30 +1,38 @@
 #!/usr/bin/env python3
 """
-Derives, from the approved Lyceum olive picture, everything the Tree of Knowledge's cinematic scene needs to treat
-that one picture as a place with depth:
+Derives, from an approved picture of the Lyceum olive, everything the Tree of Knowledge's cinematic scene needs to
+treat that one picture as a place with depth. Two pictures are measured, each a scene of its own:
+
+  olive    the whole tree on its pedestal (Course View): five limbs, each with a medallion
+  branch   the close-up under the canopy (Branch View): two limbs seen from near, with six places for the parts of a
+           branch along them and smaller places beside each for the skills of a concept
+
+For each it writes:
 
   plate.webp        the approved picture itself, re-encoded (nothing repainted, nothing cut)
   maps.png          R: how near each pixel is (a depth estimate), G: how much it sways (foliage), B: where light shafts are
+  thread.png        the golden thread: R how bright (a thin vein that follows the bark's own grooves along each limb,
+                    with its glow), G which limb it belongs to, B how far along the way from the roots it is
   occlusion.webp    alpha = what a medallion may show through: clear where foliage hangs in front of its limb
   surface.webp      alpha = the bark, where a medallion's shadow can fall
   light.webp        the picture's own light, blurred: laid over each medallion so the scene's light crosses it too
   energy-*.webp     per limb: the bark's own grooves along that limb and its strand of the trunk, as the path the
-                    golden light takes
+                    light of a confirmed skill takes
   scene.json        where the limbs run, where medallions sit on them and how they face, the pedestal's face, the sun
 
 Every position is measured on the picture. Nothing here invents wood, leaves or light that the picture doesn't have.
 
-  python3 scripts/art/tree_plate_maps.py <approved.png> <out dir> --depth <depth.npy | depth model .onnx> [--debug check.jpg]
+  python3 scripts/art/tree_plate_maps.py <scene> <approved.png> <out dir> --depth <depth.npy | depth model .onnx> [--debug check.jpg]
 
-then the pictures go to public/images/lyceo/tree/olive/ and scene.json to app/lib/knowledge-tree/plate/olive.json.
+then the pictures go to public/images/lyceo/tree/<scene>/ and scene.json to app/lib/knowledge-tree/plate/<scene>.json.
 
-It is an art-preparation tool, run by hand when the approved picture changes: not part of the app, its build or
+It is an art-preparation tool, run by hand when an approved picture changes: not part of the app, its build or
 its tests. It needs numpy, opencv-python and Pillow; and, only to estimate depth, onnxruntime with Depth Anything V2
 *Small* (Apache-2.0; the Base and Large weights are non-commercial and must not be used here):
 https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vits_dynamic.onnx
 The estimate runs on this machine; no service is called.
 
-What a person marks by eye is in SUN, TRUNK, LIMBS and PEDESTAL below, in pixels of a 1672 x 941 picture. A larger
+What a person marks by eye is in the scene's entry of SCENES below, in pixels of a 1672 x 941 picture. A larger
 picture of the same composition needs those numbers scaled with it, and nothing else changed.
 """
 import argparse
@@ -37,21 +45,18 @@ import numpy as np
 from PIL import Image
 
 # ---------------------------------------------------------------------------------------------------------------
-# What a person marked on the picture, by eye: roughly where each limb runs (the script then centres each line on
+# What a person marked on each picture, by eye: roughly where each limb runs (the script then centres each line on
 # the bark), where a medallion sits on it, and where smaller ones sit along it. Pixels of the approved picture.
 # ---------------------------------------------------------------------------------------------------------------
 
-SUN = (385, 292)
-
-# The whole trunk, from the roots up to where the limbs leave it: the golden light climbs all of it.
-TRUNK = {"path": [(1085, 668), (1090, 600), (1085, 520), (1070, 440), (1062, 370), (1068, 318)], "width": 330}
+# ---- Course View: the whole tree ----
 
 # Limbs in the order they are taken as a course grows: the first area of a course takes the first limb. "trunk" is
 # the strand of the trunk that feeds the limb, from the roots up: the way the golden light takes to reach it.
 #
 # Five limbs. The picture has a sixth thick one (upper left, from about (860, 336) up to (310, 55)); it is left
 # free because the page's heading sits over that part of the picture.
-LIMBS = [
+OLIVE_LIMBS = [
     {
         "id": "crown",
         "trunk": [(1005, 655), (968, 560), (950, 480), (962, 410), (990, 352)],
@@ -117,7 +122,7 @@ LIMBS = [
 
 # The pedestal's front face, between its two laurels: the lower edge of its cornice and the upper edge of its base,
 # measured on the picture (they meet far to the left: the face recedes that way).
-PEDESTAL = {
+OLIVE_PEDESTAL = {
     "top": (838.0, -0.115),  # y at x = 600, slope
     "bottom": (933.0, -0.027),
     "x0": 640,
@@ -126,9 +131,67 @@ PEDESTAL = {
     "aspect": 8.2,  # width : height of that band on the stone itself (it is seen at an angle)
 }
 
-CHILD_SIZE = 44
-LEG_WIDTH = 92
-REF_DEPTH = 0.21
+
+OLIVE = {
+    "id": "lyceum-olive-v1",
+    "kind": "course",
+    "sun": (385, 292),
+    # The whole trunk, from the roots up to where the limbs leave it: the light of the whole course climbs all of it.
+    "trunk": {"path": [(1085, 668), (1090, 600), (1085, 520), (1070, 440), (1062, 370), (1068, 318)], "width": 330},
+    "limbs": OLIVE_LIMBS,
+    "pedestal": OLIVE_PEDESTAL,
+    "child_size": 44,
+    "leg_width": 92,
+    "ref_depth": 0.21,
+}
+
+# ---- Branch View: the close-up under the canopy ----
+#
+# The trunk is at the right, two limbs sweep from it to the left, the sun is low behind them. A branch of the course
+# is shown here whichever limb of the whole tree it took: the picture is one place, used for all of them.
+#
+# "seats" are the places for a branch's parts, in the order the parts take them: spread over both limbs from the
+# first, so a branch with three parts is not all on one limb. Each also gets up to four smaller places beside it,
+# along the same limb, for the skills of a concept. "reach" is the part of the picture's width that stays clear of
+# the inspector on a 14-inch screen: nothing a student must click is placed outside it.
+BRANCH = {
+    "id": "lyceum-branch-v1",
+    "kind": "branch",
+    "sun": (385, 455),
+    "limbs": [
+        {
+            "id": "high",
+            "trunk": [(1150, 935), (1160, 880), (1175, 820), (1180, 760), (1172, 700), (1150, 650), (1110, 610)],
+            "path": [(1060, 568), (1000, 528), (950, 526), (900, 516), (850, 510), (800, 492), (750, 454), (700, 426), (650, 420), (600, 418), (550, 425), (500, 414), (450, 390), (400, 374), (350, 364), (300, 364), (250, 354), (200, 336), (150, 306), (100, 274)],
+            "subs": {},
+        },
+        {
+            "id": "low",
+            "trunk": [(1085, 935), (1090, 890), (1085, 840), (1070, 800)],
+            "path": [(1040, 765), (1000, 742), (950, 740), (900, 732), (850, 726), (800, 706), (750, 668), (700, 640), (650, 624), (600, 622), (550, 632), (500, 626), (450, 614), (400, 588), (350, 573), (325, 568)],
+            "subs": {},
+        },
+    ],
+    "seats": [
+        {"at": (250, 354), "on": "high", "label": "right", "fallback": "above", "beads": "trunk"},
+        {"at": (610, 622), "on": "low", "label": "right", "fallback": "below"},
+        {"at": (790, 487), "on": "high", "label": "right", "fallback": "below", "beads": "tip"},
+        {"at": (384, 584), "on": "low", "label": "right", "fallback": "below", "beads": "trunk"},
+        {"at": (520, 419), "on": "high", "label": "right", "fallback": "above"},
+        {"at": (848, 726), "on": "low", "label": "right", "fallback": "below", "beads": "tip"},
+    ],
+    "seat_size": 78,
+    "bead_size": 38,
+    "beads": 4,
+    "reach": (116, 892),
+    "leg_width": 104,
+    "ref_depth": 0.40,
+}
+
+SCENES = {"olive": OLIVE, "branch": BRANCH}
+
+# The thread: how many pixels of way one unit of its "how far along" holds, and how each limb is told apart.
+THREAD_ID_STEP = 32
 
 
 def smooth_poly(points, step=6.0):
@@ -230,14 +293,66 @@ def save_alpha_webp(path, alpha, rgb=(255, 255, 255), quality=90):
     Image.fromarray(out, "RGBA").save(path, "WEBP", quality=quality, method=6, exact=True)
 
 
+def resample(points, step=2.0):
+    """The same line, with a point every `step` pixels of way, and how far along each point is."""
+    p = np.array(points, np.float32)
+    seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
+    s = np.concatenate([[0], np.cumsum(seg)])
+    n = max(2, int(s[-1] / step) + 1)
+    at = np.linspace(0, s[-1], n)
+    return np.stack([np.interp(at, s, p[:, 0]), np.interp(at, s, p[:, 1])], axis=1).astype(np.float32), at.astype(np.float32)
+
+
+def vein(line, groove, bark_soft, reach=12):
+    """
+    One thin way along a line of the wood that keeps to the bark's own grooves: at each step it may move one pixel
+    across the limb, and it is drawn to where the grooves are deepest without straying far from the middle.
+    """
+    pts, _ = resample(line, 2.0)
+    t = np.gradient(pts, axis=0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-6
+    n = np.stack([-t[:, 1], t[:, 0]], axis=1)
+    offs = np.arange(-reach, reach + 1, dtype=np.float32)
+    sx = (pts[:, None, 0] + n[:, None, 0] * offs[None, :]).astype(np.float32)
+    sy = (pts[:, None, 1] + n[:, None, 1] * offs[None, :]).astype(np.float32)
+    g = cv2.remap(groove, sx, sy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    b = cv2.remap(bark_soft, sx, sy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    cost = -1.8 * g + 0.03 * np.abs(offs)[None, :] + 2.5 * (1.0 - b)
+    m, k = cost.shape
+    acc = np.zeros_like(cost)
+    back = np.zeros((m, k), np.int32)
+    acc[0] = cost[0]
+    for i in range(1, m):
+        prev = acc[i - 1]
+        left = np.concatenate([[np.inf], prev[:-1]]) + 0.22
+        right = np.concatenate([prev[1:], [np.inf]]) + 0.22
+        stack = np.stack([left, prev, right])
+        pick = np.argmin(stack, axis=0)
+        acc[i] = cost[i] + stack[pick, np.arange(k)]
+        back[i] = np.arange(k) + pick - 1
+    j = int(np.argmin(acc[-1]))
+    chosen = np.zeros(m, np.float32)
+    for i in range(m - 1, -1, -1):
+        chosen[i] = offs[j]
+        j = int(back[i, j])
+    chosen = np.convolve(np.pad(chosen, 4, mode="edge"), np.ones(9, np.float32) / 9, mode="valid")
+    return pts + n * chosen[:, None]
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("scene", choices=sorted(SCENES))
     ap.add_argument("picture")
     ap.add_argument("out")
     ap.add_argument("--depth", required=True, help="a saved depth estimate (.npy) or the depth model (.onnx)")
     ap.add_argument("--debug", default=None, help="where to write a picture of what was measured")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
+    scene = SCENES[args.scene]
+    course = scene["kind"] == "course"
+    SUN = scene["sun"]
+    LEG_WIDTH = scene["leg_width"]
+    REF_DEPTH = scene["ref_depth"]
 
     img = cv2.imread(args.picture)
     H, W = img.shape[:2]
@@ -259,20 +374,25 @@ def main():
         m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (close_k, close_k)))
         return m > 0
 
-    # The pedestal (stone, not wood): everything under its upper edge.
-    slab = np.where(xx < 1300, 826 - 0.1464 * (xx - 417), 697 + 0.35 * (xx - 1300))
-    pedestal = (yy > slab - 3) & (xx > 405)
     marble = (L > 150) & (sat < 135) & (a > 5)
-    bark = clean((hue < 19.5) & (a > 5.0) & (sat > 120) & (L < 165) & ~marble & (depth > 0.09) & (depth < 0.5) & ~pedestal, 3, 7)
+    wood = (hue < 19.5) & (a > 5.0) & (sat > 120) & (L < 165) & ~marble
+    if course:
+        # The pedestal (stone, not wood): everything under its upper edge.
+        slab = np.where(xx < 1300, 826 - 0.1464 * (xx - 417), 697 + 0.35 * (xx - 1300))
+        pedestal = (yy > slab - 3) & (xx > 405)
+        bark = clean(wood & (depth > 0.09) & (depth < 0.5) & ~pedestal, 3, 7)
+    else:
+        # Up close the limbs and the trunk are all nearer than the courtyard, and farther than the leaves by the lens.
+        pedestal = np.zeros((H, W), bool)
+        bark = clean(wood & (depth > 0.2) & (depth < 0.75), 3, 7)
     foliage = clean((hue >= 19.5) & (hue < 70) & (sat > 55) & ~bark, 3, 3)
     sky = (L > 175) & (sat < 95) & (depth < 0.1)
     dist = cv2.distanceTransform(bark.astype(np.uint8), cv2.DIST_L2, 5)
     depth_soft = cv2.GaussianBlur(depth, (0, 0), 3)
 
     # ---- limbs: centre the marked lines on the bark ----
-    trunk_line = smooth_poly(TRUNK["path"], 8)
     limbs = []
-    for spec in LIMBS:
+    for spec in scene["limbs"]:
         main, main_w = centre_on_bark(smooth_poly(spec["path"]), dist)
         lines = {"main": (main, main_w)}
         forks = {}
@@ -283,6 +403,7 @@ def main():
             forks[name] = fork
         leg = smooth_poly(list(spec["trunk"]) + [tuple(float(v) for v in main[0])])
         limbs.append({"spec": spec, "lines": lines, "forks": forks, "leg": leg})
+    by_id = {limb["spec"]["id"]: limb for limb in limbs}
 
     def describe(at, size, limb, on, floor=50.0, fit=0.98):
         """A medallion on a limb: its place on the bark, how large it reads there, how the bark faces under it."""
@@ -371,13 +492,37 @@ def main():
         Image.fromarray(out, "RGBA").save(os.path.join(args.out, f"energy-{name}.webp"), "WEBP", quality=82, method=6)
         return {"src": f"energy-{name}.webp", "x": int(x0), "y": int(y0), "width": int(x1 - x0), "height": int(y1 - y0)}
 
-    trunk_tube = tube_mask((H, W), trunk_line, np.full(len(trunk_line), TRUNK["width"], np.float32), 1.0)
-    trunk_tube *= (yy > 300).astype(np.float32) * (~pedestal).astype(np.float32)
-    trunk_energy = veins(trunk_tube) * np.clip((yy - 290) / 60.0, 0, 1)
-    trunk_sprite = save_energy("trunk", trunk_energy)
-    energy_all = np.maximum(energy_all, trunk_energy)
+    trunk_out = None
+    if course:
+        TRUNK = scene["trunk"]
+        trunk_line = smooth_poly(TRUNK["path"], 8)
+        trunk_tube = tube_mask((H, W), trunk_line, np.full(len(trunk_line), TRUNK["width"], np.float32), 1.0)
+        trunk_tube *= (yy > 300).astype(np.float32) * (~pedestal).astype(np.float32)
+        trunk_energy = veins(trunk_tube) * np.clip((yy - 290) / 60.0, 0, 1)
+        trunk_sprite = save_energy("trunk", trunk_energy)
+        energy_all = np.maximum(energy_all, trunk_energy)
+        trunk_out = {"path": path_d(trunk_line[::2], 0), "width": TRUNK["width"], "length": round(length(trunk_line), 1), "energy": trunk_sprite}
 
-    for limb in limbs:
+    def hide(m, limb):
+        """How much of a medallion the picture's own leaves cover, and where: written into `visible`."""
+        r = m["size"] * 1.25
+        near = (depth_soft > m["depth"] + 0.045) & foliage
+        if not course:
+            # Up close a depth estimate can't tell a frond from the limb right behind it. But a leaf seen inside a
+            # limb's own outline hangs in front of it, and so does what continues that leaf just past the limb's edge.
+            near = near | limb["fronds"]
+        near = cv2.dilate(near.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        disc = ((xx - m["x"]) ** 2 + (yy - m["y"]) ** 2) < r * r
+        visible[disc & near] = 0.0
+        m["hidden"] = round(float((disc & near).sum() / max(1, disc.sum())), 3)
+
+    def finish(m, limb):
+        way = route(limb, m["on"], m["index"])
+        m["route"] = path_d(np.vstack([way[:-1:3], way[-1:]]) if len(way) > 9 else way, 0)
+        m["routeLength"] = round(length(way), 1)
+        del m["index"]
+
+    for number, limb in enumerate(limbs):
         spec = limb["spec"]
         tube = np.zeros((H, W), np.float32)
         for name, (line, wd) in limb["lines"].items():
@@ -387,31 +532,36 @@ def main():
         e = veins(np.maximum(tube, leg_tube * 0.9))
         sprite = save_energy(spec["id"], e)
         energy_all = np.maximum(energy_all, e)
+        limb["tube"] = tube
+        limb["sprite"] = sprite
+        if not course:
+            # Leaves seen inside the limb's own outline (the gaps and notches they cut into its bark), and what
+            # continues each of them for a few pixels past the limb's edge.
+            filled = cv2.morphologyEx(bark.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))) > 0
+            inside = foliage & filled & ~bark & (tube > 0.5)
+            inside = cv2.morphologyEx(inside.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0
+            fronds = inside.copy()
+            for _ in range(12):
+                fronds = (cv2.dilate(fronds.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & foliage
+            limb["fronds"] = fronds
+            continue
 
         anchor = describe(spec["anchor"]["at"], spec["anchor"]["size"], limb, "main")
         anchor["label"] = spec["anchor"]["label"]
         slots = []
         for s in spec["slots"]:
-            m = describe(s["at"], s.get("size", CHILD_SIZE), limb, s["on"], floor=float(s.get("size", 32.0)), fit=1.0)
+            m = describe(s["at"], s.get("size", scene["child_size"]), limb, s["on"], floor=float(s.get("size", 32.0)), fit=1.0)
             m["label"] = s["label"]
             slots.append(m)
-
         for m in [anchor, *slots]:
-            r = m["size"] * 1.25
-            near = (depth_soft > m["depth"] + 0.045) & foliage
-            near = cv2.dilate(near.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
-            disc = ((xx - m["x"]) ** 2 + (yy - m["y"]) ** 2) < r * r
-            visible[disc & near] = 0.0
-            m["hidden"] = round(float((disc & near).sum() / max(1, disc.sum())), 3)
-            way = route(limb, m["on"], m["index"])
-            m["route"] = path_d(np.vstack([way[:-1:3], way[-1:]]) if len(way) > 9 else way, 0)
-            m["routeLength"] = round(length(way), 1)
-            del m["index"]
+            hide(m, limb)
+            finish(m, limb)
 
         pts = np.array([[anchor["x"], anchor["y"]]] + [[s["x"], s["y"]] for s in slots], np.float32)
         scene_limbs.append(
             {
                 "id": spec["id"],
+                "thread": number + 1,
                 "anchor": anchor,
                 "slots": slots,
                 "path": path_d(limb["lines"]["main"][0][::3], 0),
@@ -426,6 +576,97 @@ def main():
             }
         )
 
+    # ---- Branch View: the places for a branch's parts, and the smaller ones beside each ----
+    scene_seats = []
+    if not course:
+        x_lo, x_hi = scene["reach"]
+        mains = []
+        spec_of = {}
+        for s in scene["seats"]:
+            limb = by_id[s["on"]]
+            # Up close a medallion may be wider than a thin limb, as a brooch pinned on it; but not by much.
+            m = describe(s["at"], scene["seat_size"], limb, "main", floor=66.0, fit=1.5)
+            m.update({"label": s["label"], "fallback": s["fallback"], "limb": s["on"]})
+            spec_of[id(m)] = s
+            mains.append((m, limb))
+        for m, limb in mains:
+            line, _ = limb["lines"]["main"]
+            along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+            here = float(along[m["index"]])
+            bead = float(scene["bead_size"])
+            first = m["size"] / 2 + 7 + bead / 2
+            beads = []
+            # Nearest first. The line runs from the trunk outward, so "further along" is toward the limb's tip. A place
+            # is taken on each side in turn unless the seat says which side its limb has room on.
+            sides = {"tip": [1], "trunk": [-1]}.get(spec_of[id(m)].get("beads", "both"), [1, -1])
+            tries = [(side, k) for k in range(scene["beads"] + 2) for side in sides]
+            for side, k in tries:
+                if len(beads) >= scene["beads"]:
+                    break
+                s_at = here + side * (first + k * (bead + 8))
+                if s_at < 0 or s_at > along[-1]:
+                    continue
+                at = line[int(np.argmin(np.abs(along - s_at)))]
+                b = describe(at, bead, limb, "main", floor=34.0, fit=1.15)
+                clear = all(math.hypot(b["x"] - o["x"], b["y"] - o["y"]) > (b["size"] + o["size"]) / 2 + 5 for o, ol in mains if ol is limb and o is not m)
+                disc = ((xx - b["x"]) ** 2 + (yy - b["y"]) ** 2) < (b["size"] / 2) ** 2
+                on_wood = float((disc & bark).sum() / max(1, disc.sum()))
+                if not clear or on_wood < 0.5 or b["x"] - b["size"] / 2 < x_lo or b["x"] + b["size"] / 2 > x_hi:
+                    continue
+                beads.append(b)
+            beads.sort(key=lambda b: b["x"])
+            m["beads"] = beads
+        for m, limb in mains:
+            for b in [m, *m["beads"]]:
+                hide(b, limb)
+            for b in m["beads"]:
+                b["label"] = "above"
+                finish(b, limb)
+            finish(m, limb)
+            scene_seats.append(m)
+        for limb in limbs:
+            scene_limbs.append(
+                {
+                    "id": limb["spec"]["id"],
+                    "thread": limbs.index(limb) + 1,
+                    "path": path_d(limb["lines"]["main"][0][::3], 0),
+                    "tube": round(float(np.percentile(limb["lines"]["main"][1], 60)), 1),
+                    "energy": limb["sprite"],
+                }
+            )
+
+    # ---- the golden thread: one vein per limb, in the bark's own grooves, from the roots outward ----
+    core = np.zeros((H, W), np.uint8)
+    ids = np.zeros((H, W), np.uint8)
+    far = np.zeros((H, W), np.float32)
+    ways = []
+    for number, limb in enumerate(limbs):
+        main = limb["lines"]["main"][0]
+        way = [(np.vstack([limb["leg"][:-1], main]), 0.0, float(np.percentile(limb["lines"]["main"][1], 60)))]
+        for name, fork in limb["forks"].items():
+            upto = length(np.vstack([limb["leg"][:-1], main[: fork + 1]]))
+            way.append((limb["lines"][name][0], upto, float(np.percentile(limb["lines"][name][1], 60))))
+        ways.append((number + 1, way))
+    span = max(start + length(line) for _, way in ways for line, start, _ in way)
+    # Later limbs first: where two strands share the trunk, the limb taken first keeps it.
+    for number, way in reversed(ways):
+        for line, start, width in way:
+            v = vein(line, groove, bark_soft)
+            pts, at = resample(v, 2.0)
+            cv2.polylines(core, [np.round(pts * 16).astype(np.int32)], False, 255, 2, cv2.LINE_AA, shift=4)
+            r = int(max(LEG_WIDTH * 0.5, width * 0.62))
+            for (x, y), s_at in zip(pts, at):
+                c = (int(round(x)), int(round(y)))
+                cv2.circle(ids, c, r, int(number * THREAD_ID_STEP), -1)
+                cv2.circle(far, c, r, float((start + s_at) / span), -1)
+    line_soft = cv2.GaussianBlur(core.astype(np.float32) / 255.0, (0, 0), 0.9)
+    line_soft = line_soft / max(1e-6, float(line_soft.max()))
+    glow = np.clip(cv2.GaussianBlur(core.astype(np.float32) / 255.0, (0, 0), 7.5) * 5.2, 0, 1)
+    fine = groove * np.clip(cv2.GaussianBlur(core.astype(np.float32) / 255.0, (0, 0), 5.0) * 6.0, 0, 1)
+    thread = np.clip(line_soft * 1.0 + glow * 0.5 + fine * 0.3, 0, 1) * bark_soft * (~pedestal).astype(np.float32)
+    thread_map = np.dstack([np.clip(far * 255.0, 0, 255), ids.astype(np.float32), np.clip(thread * 255.0, 0, 255)]).astype(np.uint8)  # BGR on disk
+    cv2.imwrite(os.path.join(args.out, "thread.png"), thread_map, [cv2.IMWRITE_PNG_COMPRESSION, 9])
+
     # ---- the picture itself ----
     Image.open(args.picture).convert("RGB").save(os.path.join(args.out, "plate.webp"), "WEBP", quality=90, method=6)
 
@@ -433,6 +674,11 @@ def main():
     near_leaf = cv2.dilate(foliage.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17))) > 0
     sway = (foliage | (sky & near_leaf)).astype(np.float32)
     sway[pedestal & (depth < 0.55)] = 0  # ivy on the stone stays put
+    if not course:
+        # Ivy on the trunk stays put too, and so does the courtyard behind: only what hangs moves.
+        on_trunk = cv2.dilate(bark.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))) > 0
+        sway[on_trunk & (xx > 1040)] = 0
+        sway[depth < 0.12] = 0
     sway *= np.clip(0.55 + depth * 1.1, 0.5, 1.0)  # nearer fronds move more
     sway = cv2.GaussianBlur(sway, (0, 0), 3.0)
     sway *= 1.0 - cv2.GaussianBlur(cv2.erode(bark.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 2.0)
@@ -445,7 +691,7 @@ def main():
 
     # ---- what hides a medallion, where its shadow falls, the light that crosses it ----
     # Leaves near the camera are out of focus in the picture: what they cover, they cover softly.
-    vis_soft = cv2.GaussianBlur(visible, (0, 0), 2.2)
+    vis_soft = cv2.GaussianBlur(visible, (0, 0), 2.2 if course else 1.4)
     save_alpha_webp(os.path.join(args.out, "occlusion.webp"), vis_soft, (255, 255, 255), 92)
     surface = cv2.GaussianBlur(bark.astype(np.float32), (0, 0), 1.4)
     save_alpha_webp(os.path.join(args.out, "surface.webp"), cv2.resize(surface, (W // 2, H // 2), interpolation=cv2.INTER_AREA), (0, 0, 0), 88)
@@ -454,54 +700,70 @@ def main():
     Image.fromarray(cv2.cvtColor(light, cv2.COLOR_BGR2RGB)).save(os.path.join(args.out, "light.webp"), "WEBP", quality=80, method=6)
 
     # ---- the pedestal's face: the four corners of the band the course's name is carved in ----
-    def edge(line, x):
-        return line[0] + line[1] * (x - 600.0)
+    pedestal_out = None
+    if course:
+        PEDESTAL = scene["pedestal"]
 
-    quad = []
-    for x in (PEDESTAL["x0"], PEDESTAL["x1"]):
-        top, bottom = edge(PEDESTAL["top"], x), edge(PEDESTAL["bottom"], x)
-        quad.append((x, top + PEDESTAL["band"][0] * (bottom - top), top + PEDESTAL["band"][1] * (bottom - top)))
-    (xl, tl, bl), (xr, tr, br) = quad
-    band_h = 100
-    pedestal_out = {
-        "quad": [[xl, round(tl, 1)], [xr, round(tr, 1)], [xr, round(br, 1)], [xl, round(bl, 1)]],
-        "box": {"width": round(band_h * PEDESTAL["aspect"]), "height": band_h},
-        "depth": round(float(depth_soft[int((tl + bl) / 2), int((xl + xr) / 2)]), 4),
-    }
+        def edge(line, x):
+            return line[0] + line[1] * (x - 600.0)
 
-    scene = {
-        "id": "lyceum-olive-v1",
+        quad = []
+        for x in (PEDESTAL["x0"], PEDESTAL["x1"]):
+            top, bottom = edge(PEDESTAL["top"], x), edge(PEDESTAL["bottom"], x)
+            quad.append((x, top + PEDESTAL["band"][0] * (bottom - top), top + PEDESTAL["band"][1] * (bottom - top)))
+        (xl, tl, bl), (xr, tr, br) = quad
+        band_h = 100
+        pedestal_out = {
+            "quad": [[xl, round(tl, 1)], [xr, round(tr, 1)], [xr, round(br, 1)], [xl, round(bl, 1)]],
+            "box": {"width": round(band_h * PEDESTAL["aspect"]), "height": band_h},
+            "depth": round(float(depth_soft[int((tl + bl) / 2), int((xl + xr) / 2)]), 4),
+        }
+
+    out = {
+        "id": scene["id"],
         "size": {"width": W, "height": H},
         "sun": {"x": SUN[0], "y": SUN[1]},
         "plate": "plate.webp",
         "maps": "maps.png",
+        "thread": "thread.png",
+        "threadSpan": round(span, 1),
         "occlusion": "occlusion.webp",
         "surface": "surface.webp",
         "light": "light.webp",
         "depth": {"tree": REF_DEPTH, "far": round(float(np.percentile(depth, 8)), 4), "near": round(float(np.percentile(depth, 99)), 4)},
-        "trunk": {"path": path_d(trunk_line[::2], 0), "width": TRUNK["width"], "length": round(length(trunk_line), 1), "energy": trunk_sprite},
-        "pedestal": pedestal_out,
-        "limbs": scene_limbs,
     }
+    if course:
+        out.update({"trunk": trunk_out, "pedestal": pedestal_out, "limbs": scene_limbs})
+    else:
+        every = [p for m in scene_seats for p in [m, *m["beads"]]]
+        x0 = min(p["x"] - p["size"] / 2 for p in every)
+        x1 = max(p["x"] + p["size"] / 2 for p in every)
+        y0 = min(p["y"] - p["size"] / 2 for p in every)
+        y1 = max(p["y"] + p["size"] / 2 for p in every)
+        out.update({"limbs": scene_limbs, "seats": scene_seats, "frame": {"x": round(x0, 1), "y": round(y0, 1), "width": round(x1 - x0, 1), "height": round(y1 - y0, 1)}})
     with open(os.path.join(args.out, "scene.json"), "w") as f:
-        json.dump(scene, f, indent=2)
+        json.dump(out, f, indent=2)
         f.write("\n")
 
     if args.debug:
         vis = img.copy()
         vis[bark] = (0.7 * vis[bark] + 0.3 * np.array([40, 60, 255])).astype(np.uint8)
-        e3 = (energy_all[..., None] * np.array([120, 235, 255], np.float32)).astype(np.float32)
-        vis = np.clip(vis.astype(np.float32) + e3, 0, 255).astype(np.uint8)
-        for limb, out in zip(limbs, scene_limbs):
+        e3 = (energy_all[..., None] * np.array([60, 120, 130], np.float32)).astype(np.float32)
+        t3 = (thread[..., None] * np.array([150, 255, 255], np.float32)).astype(np.float32)
+        vis = np.clip(vis.astype(np.float32) + e3 + t3, 0, 255).astype(np.uint8)
+        for limb in limbs:
             for name, (line, wd) in limb["lines"].items():
                 cv2.polylines(vis, [np.round(line).astype(np.int32)], False, (255, 255, 255), 1, cv2.LINE_AA)
             cv2.polylines(vis, [np.round(limb["leg"]).astype(np.int32)], False, (255, 160, 255), 1, cv2.LINE_AA)
-            for m in [out["anchor"], *out["slots"]]:
-                c = (int(round(m["x"])), int(round(m["y"])))
-                cv2.circle(vis, c, int(m["size"] / 2), (0, 255, 0) if m is out["anchor"] else (255, 200, 0), 2, cv2.LINE_AA)
-                cv2.putText(vis, f"{m['rx']:.0f},{m['ry']:.0f} h{m['hidden']:.2f}", (c[0] + 18, c[1] - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 255, 255), 1, cv2.LINE_AA)
-        q = np.array(pedestal_out["quad"], np.int32)
-        cv2.polylines(vis, [q], True, (0, 255, 255), 1, cv2.LINE_AA)
+        marks = [(m, True) for sl in scene_limbs if "anchor" in sl for m in [sl["anchor"]]] + [(m, False) for sl in scene_limbs if "slots" in sl for m in sl["slots"]]
+        marks += [(m, True) for m in scene_seats] + [(b, False) for m in scene_seats for b in m["beads"]]
+        for m, big in marks:
+            c = (int(round(m["x"])), int(round(m["y"])))
+            cv2.circle(vis, c, int(m["size"] / 2), (0, 255, 0) if big else (255, 200, 0), 2, cv2.LINE_AA)
+            cv2.putText(vis, f"{m['rx']:.0f},{m['ry']:.0f} h{m['hidden']:.2f}", (c[0] + 18, c[1] - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 255, 255), 1, cv2.LINE_AA)
+        if pedestal_out:
+            q = np.array(pedestal_out["quad"], np.int32)
+            cv2.polylines(vis, [q], True, (0, 255, 255), 1, cv2.LINE_AA)
         vis[visible < 0.5] = (255, 0, 255)
         cv2.imwrite(args.debug, vis, [cv2.IMWRITE_JPEG_QUALITY, 88])
 

@@ -37,12 +37,11 @@ import {
   type PlateSprite,
 } from '../../../lib/knowledge-tree/plate'
 import type { TreeNode } from '../../../lib/knowledge-tree/structure'
-import { branchFinish, confirmedLine, confirmedShare, LEAF_FINISH, type Tally } from '../../../lib/knowledge-tree/summary'
-import { STATE_LABEL } from '../../../lib/mastery'
-import { BookGlyph, CheckGlyph, FrameIcon, GroupGlyph, ReviewGlyph, SprigGlyph } from '../glyphs'
-import { shorten } from '../TreeNodes'
+import { confirmedShare, type Tally } from '../../../lib/knowledge-tree/summary'
+import { FrameIcon } from '../glyphs'
 import type { TreeSceneProps } from '../TreeOfKnowledge'
 import { LivingPlate, type PlateLive } from './LivingPlate'
+import { Medallion, MEDALLION_VARS, medallionFinish, Plaque, seatVars } from './Medallion'
 import { Motes, type Bloom } from './Motes'
 
 /** What covers the scene when a limb is framed: the top bar and heading, the controls, the inspector. */
@@ -54,26 +53,6 @@ const LIGHT = { perPixel: 1.05, min: 760, max: 1150, whole: 3000 }
 /** One medallion the light runs to: where it is, how long the run takes, how many skills under it were just confirmed. */
 type Light = { limb: PlateLimb; seat: PlateSeat; node: string; run: number; count: number }
 type Celebration = { key: number; lights: Light[] }
-
-function seatVars(seat: PlateSeat): React.CSSProperties {
-  // How the bark leans under it: which way on screen, and how much narrower the medallion reads that way.
-  const rx = (seat.rx * Math.PI) / 180
-  const ry = (seat.ry * Math.PI) / 180
-  return {
-    '--x': seat.x,
-    '--y': seat.y,
-    '--s': seat.size,
-    '--lx': seat.light[0],
-    '--ly': seat.light[1],
-    '--lit': seat.lit,
-    // The light's side, as an angle from straight up (for the rim), and the side of the edge that shows.
-    '--la': Math.round((Math.atan2(seat.light[0], -seat.light[1]) * 180) / Math.PI),
-    '--ex': (-seat.light[0] * 0.75 - Math.sin(ry) * 1.6).toFixed(2),
-    '--ey': (-seat.light[1] * 0.75 + Math.sin(rx) * 1.6).toFixed(2),
-    '--ta': ((Math.atan2(-Math.sin(rx), Math.sin(ry)) * 180) / Math.PI).toFixed(1),
-    '--tf': (Math.cos(rx) * Math.cos(ry)).toFixed(4),
-  } as React.CSSProperties
-}
 
 function Sprite({ plate, sprite, opacity, className, mask }: { plate: Plate; sprite: PlateSprite; opacity?: number; className?: string; mask?: string }) {
   return (
@@ -299,6 +278,7 @@ export function PlateScene({
     '--ph': H,
     '--occlusion': `url(${plateUrl(plate, plate.occlusion)})`,
     '--light-map': `url(${plateUrl(plate, plate.light)})`,
+    ...MEDALLION_VARS,
   } as React.CSSProperties
   const surfaceMask = `url(${plateUrl(plate, plate.surface)})`
   const centre = view ? visibleCentre(view) : null
@@ -406,71 +386,49 @@ export function PlateScene({
             </span>
           </div>
 
-          <div className="tok-plate-nodes">
-            {shown.map(({ node, seat, limb, part, index }) => {
+          {(() => {
+            const lectureNumber = new Map(course.lectures.map((l) => [l.id, l.number]))
+            const parts = shown.map(({ node, seat, limb, part, index }) => {
               const leaf = node.kind === 'leaf'
               const tally: Tally | null = leaf ? null : (tallies[node.id] ?? null)
-              const open = ui.expanded.includes(node.id)
-              const selected = selectedOn === node.id
-              const dim = !!focus && focus.limb !== limb
               const light = lighting?.lights.find((l) => l.node === node.id)
               // Until the light reaches it, a medallion keeps the look it had before the skill was confirmed.
               const waiting = !!light && arrived !== lighting?.key
-              const now_ = leaf ? LEAF_FINISH[node.state ?? 'new'] : tally ? branchFinish(tally) : 'stone'
-              const finish = waiting && now_ === 'gold' ? 'enamel' : now_
-              const golden = finish === 'gold'
-              const confirmedShown = tally ? Math.max(0, tally.counts.confirmed - (waiting && light ? light.count : 0)) : 0
-              const name = leaf
-                ? `${node.label}. ${STATE_LABEL[node.state ?? 'new']}.`
-                : `${node.caption ? `${node.caption}: ` : ''}${node.label}. ${tally ? confirmedLine(tally) : 'No skills yet'}${tally?.counts.review ? `, ${tally.counts.review} due for review` : ''}.`
-              return (
-                <div
-                  key={node.id}
-                  className={`tok-plate-node${part ? ' is-part' : ''}${open ? ' is-open' : ''}${selected ? ' is-selected' : ''}${dim ? ' is-dim' : ''}${light ? ' is-lighting' : ''}${!part && newBranches.has(node.id) ? ' is-new' : ''}`}
-                  style={{ ...seatVars(seat), '--i': index, ...(light ? { '--delay': `${light.run - 90}ms` } : {}) } as React.CSSProperties}
-                  data-node={node.id}
-                  data-limb={limb.id}
-                >
-                  <div className="tok-plate-occlude" data-masked={seat.hidden > 0.002 ? '' : undefined}>
-                    <button
-                      type="button"
-                      className="tok-plate-coin"
-                      data-finish={finish}
-                      data-share={tally && tally.skills > 0 ? '' : undefined}
-                      style={tally && tally.skills > 0 ? ({ '--c': (confirmedShown / tally.skills).toFixed(3), '--r': (tally.counts.review / tally.skills).toFixed(3) } as React.CSSProperties) : undefined}
-                      aria-label={name}
-                      title={node.label}
-                      {...(leaf ? { 'aria-pressed': selected } : { 'aria-expanded': open })}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        // A branch already open and selected closes again: the same button opens and closes it.
-                        act(ui.selected === node.id && open && !leaf ? { type: 'collapse', id: node.id } : { type: 'open', id: node.id })
-                      }}
-                    >
-                      <span className="tok-plate-face">
-                        <span className="tok-plate-glyph">
-                          {leaf ? <SprigGlyph size={Math.round(seat.size * 0.42)} /> : node.ref.kind === 'lecture' ? <BookGlyph size={Math.round(seat.size * 0.4)} /> : <GroupGlyph size={Math.round(seat.size * 0.4)} />}
-                        </span>
-                      </span>
-                      <span className="tok-plate-env" />
-                      <span className="tok-plate-spec" />
-                      {leaf && node.state === 'review' && (
-                        <span className="tok-badge" aria-hidden="true">
-                          <ReviewGlyph size={10} />
-                        </span>
-                      )}
-                    </button>
-                  </div>
-                  <div className="tok-plate-name" data-side={seat.label} aria-hidden="true">
-                    <span>
-                      <b>{shorten(node.label, part ? 30 : 28)}</b>
-                      {golden && <CheckGlyph className="tok-check" />}
-                    </span>
-                  </div>
+              return { node, seat, limb, part, index, leaf, tally, light, waiting, open: ui.expanded.includes(node.id), dim: !!focus && focus.limb !== limb }
+            })
+            return (
+              <>
+                <div className="tok-plate-names">
+                  {parts.map((p) => (
+                    <Plaque key={p.node.id} node={p.node} seat={p.seat} side={p.seat.label} rank={p.part ? 'part' : 'limb'} golden={medallionFinish(p.node, p.tally, p.waiting) === 'gold'} quiet={p.dim} />
+                  ))}
                 </div>
-              )
-            })}
-          </div>
+                <div className="tok-plate-nodes">
+                  {parts.map((p) => (
+                    <Medallion
+                      key={p.node.id}
+                      node={p.node}
+                      seat={p.seat}
+                      tally={p.tally}
+                      rank={p.part ? 'part' : 'limb'}
+                      number={p.node.ref.kind === 'lecture' ? (lectureNumber.get(Number(p.node.ref.id)) ?? null) : null}
+                      limb={p.limb.id}
+                      open={p.open}
+                      selected={selectedOn === p.node.id}
+                      dim={p.dim}
+                      fresh={!p.part && newBranches.has(p.node.id)}
+                      index={p.index}
+                      light={p.light ? { run: p.light.run, count: p.light.count } : null}
+                      waiting={p.waiting}
+                      expandable={!p.leaf}
+                      // A branch already open and selected closes again: the same button opens and closes it.
+                      onPress={() => act(ui.selected === p.node.id && p.open && !p.leaf ? { type: 'collapse', id: p.node.id } : { type: 'open', id: p.node.id })}
+                    />
+                  ))}
+                </div>
+              </>
+            )
+          })()}
         </div>
 
         <div className="tok-plate-dof" data-layer="depth-of-field" />

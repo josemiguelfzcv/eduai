@@ -1,5 +1,7 @@
 // The small drawings the Tree of Knowledge uses: what a medallion is engraved with, and the controls' icons. A
-// medallion shows what kind of part it is (a lecture, a skill, a group), never a topic it can't know.
+// medallion shows what kind of part it is (a lecture, a skill, an area, a concept, a group), never a topic it can't
+// know. The pictograms at the end are the exception that proves it: one is shown only where whoever made the
+// hierarchy named it for that part (today, the hand-written synthetic outline of the development gallery).
 
 type P = { size?: number; className?: string }
 
@@ -36,6 +38,98 @@ export function GroupGlyph({ size = 24, className }: P) {
       <circle cx="15.5" cy="10" r="3" fill="currentColor" />
       <circle cx="23" cy="17.5" r="3" fill="currentColor" />
       <circle cx="14.5" cy="23" r="2.4" fill="currentColor" />
+    </svg>
+  )
+}
+
+/** An area of a course: the front of a small temple. */
+export function TempleGlyph({ size = 24, className }: P) {
+  return (
+    <svg viewBox="0 0 32 32" width={size} height={size} className={className} aria-hidden="true">
+      <path d="M5.5 12.5 16 6l10.5 6.5Z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+      <path d="M9 15v8M16 15v8M23 15v8" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M5.5 26h21" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** A concept: one olive leaf. */
+export function LeafGlyph({ size = 24, className }: P) {
+  return (
+    <svg viewBox="0 0 32 32" width={size} height={size} className={className} aria-hidden="true">
+      <path d="M7.5 24.5c-.6-9.6 5.4-16.2 17-17 .6 9.6-5.4 16.2-17 17Z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+      <path d="M7.5 24.5 18 14" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+
+/**
+ * Pictograms a hierarchy's author may name for a part (TreeNode.icon). A key that isn't here shows the part's kind
+ * instead, so an unknown name never leaves a medallion blank.
+ */
+export const PICTOGRAMS: Record<string, React.ReactNode> = {
+  // A wave over its axis.
+  wave: (
+    <>
+      <path d="M5 16h22" {...line} opacity=".45" />
+      <path d="M5 16c2.2-8 4.4-8 7.3 0s5.2 8 7.4 0 4.4-8 7.3 0" {...line} />
+    </>
+  ),
+  // A response that rises and settles.
+  curve: (
+    <>
+      <path d="M7 6v19h19" {...line} opacity=".6" />
+      <path d="M7 25c3.5-12.5 7.5-14.5 18.5-14.5" {...line} />
+    </>
+  ),
+  bars: (
+    <>
+      <path d="M6 25.5h20" {...line} />
+      <path d="M10 25v-6M14.7 25V12.5M19.3 25v-9.5M24 25V8.5" {...line} strokeWidth={2.2} />
+    </>
+  ),
+  // A loop that feeds back.
+  loop: (
+    <>
+      <path d="M24.5 17.2a8.6 8.6 0 1 1-3.4-7.6" {...line} />
+      <path d="M21.8 5v5h5" {...line} />
+    </>
+  ),
+  // Axes with two marked points.
+  poles: (
+    <>
+      <path d="M16 5.5v21M5.5 16h21" {...line} opacity=".55" />
+      <path d="M8.6 8.6l3.8 3.8m0-3.8-3.8 3.8M8.6 19.6l3.8 3.8m0-3.8-3.8 3.8" {...line} />
+    </>
+  ),
+  // Two blocks, one feeding the next.
+  block: (
+    <>
+      <path d="M5 12h8v8H5ZM19 12h8v8h-8Z" {...line} />
+      <path d="M13 16h6m-2.3-2.3L19 16l-2.3 2.3" {...line} />
+    </>
+  ),
+  grid: (
+    <>
+      <path d="M7.5 7.5h17v17h-17Z" {...line} />
+      <path d="M16 7.5v17M7.5 16h17" {...line} opacity=".7" />
+    </>
+  ),
+  // A balance.
+  scale: (
+    <>
+      <path d="M16 6.5v19M10.5 25.5h11M8 10.5h16" {...line} />
+      <path d="M8 10.5 4.8 18h6.4ZM24 10.5 20.8 18h6.4Z" {...line} strokeWidth={1.6} />
+    </>
+  ),
+}
+
+export function Pictogram({ name, size = 24, className }: P & { name: string }) {
+  return (
+    <svg viewBox="0 0 32 32" width={size} height={size} className={className} aria-hidden="true">
+      {PICTOGRAMS[name]}
     </svg>
   )
 }

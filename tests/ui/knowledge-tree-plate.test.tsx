@@ -63,14 +63,15 @@ describe('the tree on the approved picture', () => {
 
   test('each area is a medallion on a limb: a real button, named with its share of skills confirmed', () => {
     const html = scene(byArea())
-    assert.equal(count(html, /<button type="button" class="tok-plate-coin"/g), 5)
+    assert.equal(count(html, /<button type="button" class="tok-plate-medal"/g), 5)
     assert.equal(count(html, /aria-expanded="false"/g), 5)
     assert.match(html, /aria-label="Area 1 of 5: Modeling\. 10 of 11 skills confirmed, 1 due for review\."/)
     assert.match(html, /aria-label="Area 5 of 5: Control design\. 0 of 9 skills confirmed\."/)
     assert.deepEqual([...html.matchAll(/data-limb="([a-z-]+)"/g)].map((m) => m[1]), OLIVE_PLATE.limbs.map((l) => l.id))
-    // The states are the policy's own, shown as finishes; the rim says the share in gold.
+    // The states are the policy's own, shown as materials on the stone; the rim's polish says the share.
     assert.deepEqual([...html.matchAll(/data-finish="([a-z]+)"/g)].map((m) => m[1]), ['patina', 'enamel', 'enamel', 'enamel', 'stone'])
-    assert.match(html, /data-finish="enamel" data-share="" style="--c:0\.778;--r:0\.000"/)
+    assert.match(html, /data-finish="enamel" data-share="part" style="--c:0\.778;--r:0\.000"/)
+    assert.equal(count(html, /data-share="none"/g), 2, 'nothing confirmed yet: no part of the rim is polished')
     const text = words(html)
     assert.ok(!/\d\s*%/.test(text), 'no percentage')
     assert.ok(!/prerequisite|unlock|locked/i.test(text), 'no prerequisites or locks')
@@ -79,31 +80,49 @@ describe('the tree on the approved picture', () => {
   test('a limb explored shows its three parts along it, and the other limbs step back', () => {
     const m = byArea()
     const html = scene(m, { view: 'tree', selected: 'topic:time', expanded: ['topic:time'] })
-    assert.equal(count(html, /<button type="button" class="tok-plate-coin"/g), 8)
-    assert.equal(count(html, /class="tok-plate-node is-part/g), 3)
+    assert.equal(count(html, /<button type="button" class="tok-plate-medal"/g), 8)
+    assert.equal(count(html, /class="tok-plate-node[^"]*"[^>]*data-rank="part"/g), 3)
     assert.equal(count(html, /tok-plate-node[^"]* is-dim/g), 4)
     assert.match(html, /class="tok-plate-node is-open is-selected"[^>]*data-node="topic:time"/)
     assert.match(html, /aria-label="Time response: First-order response\. 3 of 3 skills confirmed\."/)
     // A skill of a concept is not on the picture: the concept that holds it is the one marked.
     const skill = `skill:${m.outline[1].concepts[1].skills[0]}`
     const deep = scene(m, { view: 'tree', selected: skill, expanded: ['topic:time', `concept:${m.outline[1].concepts[1].id}`] })
-    assert.match(deep, new RegExp(`class="tok-plate-node is-part is-open is-selected"[^>]*data-node="concept:${m.outline[1].concepts[1].id}"`))
+    assert.match(deep, new RegExp(`class="tok-plate-node is-open is-selected"[^>]*data-node="concept:${m.outline[1].concepts[1].id}" data-rank="part"`))
     // Some of its places are partly behind the picture's own leaves: those, and only those, are cut by them.
     const masked = count(html, /class="tok-plate-occlude" data-masked=""/g)
     assert.ok(masked >= 1 && masked <= 3, `${masked} of its places are behind foliage`)
     assert.equal(count(scene(m), /data-masked/g), 0, 'no limb’s own medallion is')
   })
 
+  test('every medallion is the one approved picture; its material, its rim and its engraving are laid on it by the page', () => {
+    const html = scene(byArea())
+    assert.equal(count(html, /--medal:url\(\/images\/lyceo\/tree\/props\/medallion\.webp\)/g), 1, 'set once, on the scene')
+    assert.ok(!/<img[^>]*medallion/.test(html), 'no picture per medallion in the page')
+    assert.equal(count(html, /class="tok-plate-medal-face"/g), 5)
+    assert.equal(count(html, /class="tok-plate-medal-rim"/g), 5, 'a branch’s rim carries its share')
+    // The synthetic outline names a pictogram for each area: five different engravings.
+    const engraved = [...html.matchAll(/class="tok-plate-medal-glyph">(<svg[\s\S]*?<\/svg>)/g)].map((m) => m[1])
+    assert.equal(new Set(engraved).size, 5)
+    // What the records hold names none: a lecture's medallion carries its number, a skill's a sprig.
+    const m = byLecture(5)
+    const lectures = scene(m, { view: 'tree', selected: 'lecture:700002', expanded: ['lecture:700002'] })
+    assert.deepEqual([...lectures.matchAll(/class="tok-plate-medal-number">(\d+)</g)].map((x) => x[1]), ['1', '2', '3', '4', '5'])
+    assert.ok(count(lectures, /data-rank="part"/g) >= 1)
+    // Names are plaques for the eye; the buttons carry them for everyone else.
+    assert.equal(count(html, /class="tok-plate-name[^"]*"[^>]*aria-hidden="true"/g), 5)
+  })
+
   test('the hierarchy the records hold today works the same: lectures on the limbs, their skills along them', () => {
     const m = byLecture(5)
     const html = scene(m, { view: 'tree', selected: 'lecture:700002', expanded: ['lecture:700002'] })
     assert.match(html, /aria-label="Lecture 3 of 5: Transfer functions\. \d of \d skills confirmed[^"]*\."/)
-    assert.equal(count(html, /class="tok-plate-coin"[^>]*aria-pressed="false"/g), Math.min(3, m.structure.nodes['lecture:700002'].children.length))
+    assert.equal(count(html, /class="tok-plate-medal"[^>]*aria-pressed="false"/g), Math.min(3, m.structure.nodes['lecture:700002'].children.length))
   })
 
   test('what the picture has no wood for is said in words', () => {
     const html = scene(byLecture(10))
-    assert.equal(count(html, /<button type="button" class="tok-plate-coin"/g), 5)
+    assert.equal(count(html, /<button type="button" class="tok-plate-medal"/g), 5)
     assert.match(words(html), /6 more branches are in the list view: the picture has 5 limbs\./)
     const one = byLecture(10)
     const open = scene(one, { view: 'tree', selected: 'lecture:700000', expanded: ['lecture:700000'] })
@@ -119,7 +138,7 @@ describe('the tree on the approved picture', () => {
     const still = scene(byArea(), initialUI, { reducedMotion: true })
     assert.ok(!/<canvas/.test(still))
     assert.match(still, /data-picture="still"/)
-    assert.equal(count(still, /<button type="button" class="tok-plate-coin"/g), 5, 'the same medallions')
+    assert.equal(count(still, /<button type="button" class="tok-plate-medal"/g), 5, 'the same medallions')
     assert.ok(!/<canvas class="tok-plate-live"/.test(scene(byArea(), initialUI, { living: false })))
   })
 

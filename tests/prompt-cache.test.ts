@@ -18,7 +18,7 @@ import { cannedSection } from './helpers/prompt-hashes'
 
 // The prompt cache and a lesson's calls. Left to the provider, every request is written to the cache whole (billed
 // at 1.25 times the input price) and none is ever read back. LYCEO_LESSON_CACHE=none sends the same requests with
-// caching off. Unset, everything is as it was; Ask Lyceo is never touched.
+// caching off. It is now the default; explicit implicit preserves the historical comparison. Ask is untouched.
 
 process.env.ANTHROPIC_API_KEY = 'test-key'
 process.env.OPENAI_API_KEY = 'test-key'
@@ -41,8 +41,9 @@ const BST = materialById('binary-search-trees')
 const without = (body: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(body).filter(([k]) => k !== key))
 
 describe('LYCEO_LESSON_CACHE', () => {
-  test('is the provider’s own caching unless it says none or instructions', () => {
-    for (const value of [undefined, '', 'implicit', 'on', 'off', 'true', 'explicit', 'no']) assert.equal(lessonCache({ LYCEO_LESSON_CACHE: value }), 'implicit', `${value}`)
+  test('defaults to no writes and retains the two explicit opt-in settings', () => {
+    for (const value of [undefined, '', 'on', 'off', 'true', 'explicit', 'no']) assert.equal(lessonCache({ LYCEO_LESSON_CACHE: value }), 'none', `${value}`)
+    assert.equal(lessonCache({ LYCEO_LESSON_CACHE: ' implicit ' }), 'implicit')
     assert.equal(lessonCache({ LYCEO_LESSON_CACHE: ' None ' }), 'none')
     assert.equal(lessonCache({ LYCEO_LESSON_CACHE: 'instructions' }), 'instructions')
   })
@@ -78,17 +79,21 @@ describe('a lesson’s calls', () => {
     return seen[0].body
   }
 
-  test('unset: the plan and a section are sent as they always were, with no word about the cache', async () => {
+  test('implicit explicitly preserves the historical provider behavior', async () => {
+    process.env.LYCEO_LESSON_CACHE = 'implicit'
     for (const body of [await plan(), await section()]) {
       assert.ok(!('prompt_cache_options' in body))
       assert.doesNotMatch(JSON.stringify(body), /prompt_cache/)
     }
   })
 
-  test('none: the very same requests, with the provider’s caching turned off', async () => {
+  test('default and none send the very same historical requests except for cache options', async () => {
+    process.env.LYCEO_LESSON_CACHE = 'implicit'
     const before = { plan: await plan(), section: await section() }
-    process.env.LYCEO_LESSON_CACHE = 'none'
+    delete process.env.LYCEO_LESSON_CACHE
     const after = { plan: await plan(), section: await section() }
+    process.env.LYCEO_LESSON_CACHE = 'none'
+    assert.deepEqual({ plan: await plan(), section: await section() }, after)
     for (const call of ['plan', 'section'] as const) {
       assert.deepEqual(after[call].prompt_cache_options, { mode: 'explicit' }, call)
       assert.deepEqual(without(after[call], 'prompt_cache_options'), before[call], `${call}: nothing else of the request changes`)
@@ -115,7 +120,7 @@ describe('a lesson’s calls', () => {
 })
 
 describe('the figures evaluation with the same setting', () => {
-  const run = async (cache?: 'none') => {
+  const run = async (cache?: 'none' | 'implicit') => {
     const outDir = mkdtempSync(join(tmpdir(), 'lyceo-cache-test-'))
     const fake = fakeProviders(cannedAnswers())
     const bodies: Record<string, unknown>[] = []
@@ -138,11 +143,14 @@ describe('the figures evaluation with the same setting', () => {
     return { result, bodies }
   }
 
-  test('by default it calls as the app does by default; with --cache none every call has caching off and is otherwise the same', async () => {
-    const usual = await run()
+  test('benchmark default matches app none; the implicit historical comparison must be explicit', async () => {
+    const usual = await run('implicit')
     const off = await run('none')
+    const byDefault = await run()
     assert.equal(usual.result.cache, 'implicit')
     assert.equal(off.result.cache, 'none')
+    assert.equal(byDefault.result.cache, 'none')
+    assert.deepEqual(byDefault.bodies, off.bodies)
     assert.equal(usual.bodies.length, 7)
     assert.ok(usual.bodies.every((b) => !('prompt_cache_options' in b)))
     assert.ok(off.bodies.every((b) => JSON.stringify(b.prompt_cache_options) === '{"mode":"explicit"}'))

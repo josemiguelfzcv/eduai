@@ -7,9 +7,9 @@ import 'server-only'
 // requests never do (each section's request differs from its first lines), so every call pays for a write that
 // nothing can read. Measured on a lesson of eight sections: 36,670 tokens written, none read.
 //
-//   LYCEO_LESSON_CACHE unset, or "implicit"   as before: the provider caches each request on its own
-//   LYCEO_LESSON_CACHE=none                    nothing is cached: the same requests, with their input billed at the
+//   LYCEO_LESSON_CACHE unset, or "none"       nothing is cached: the same requests, with their input billed at the
 //                                              plain rate
+//   LYCEO_LESSON_CACHE=implicit                historical behavior: the provider caches each request on its own
 //   LYCEO_LESSON_CACHE=instructions            experimental: the instructions every section shares are sent as one
 //                                              unchanging message, written once and read by the calls that follow
 //                                              (prompts-v2.ts: the "stable" layout); nothing else is cached
@@ -22,7 +22,7 @@ export type LessonCache = 'implicit' | 'none' | 'instructions'
 
 export function lessonCache(env: Record<string, string | undefined> = process.env): LessonCache {
   const raw = (env.LYCEO_LESSON_CACHE ?? '').trim().toLowerCase()
-  return raw === 'none' || raw === 'instructions' ? raw : 'implicit'
+  return raw === 'implicit' || raw === 'instructions' ? raw : 'none'
 }
 
 type Options = Record<string, Record<string, string | boolean | { mode: 'explicit' }>>

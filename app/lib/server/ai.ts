@@ -9,6 +9,7 @@ import { providerOf } from './models'
 import type { TechnicalDepth } from '../depth'
 import { describeStudent, MAX_SOURCE_CHARS } from './prompts'
 import { recordUsage, tokensFromSdk } from './usage'
+import { providerIds, withUsageAttempt } from './usage-context'
 
 export { describeStudent, MAX_SOURCE_CHARS }
 
@@ -37,30 +38,41 @@ export async function tracked<T extends { usage: Parameters<typeof tokensFromSdk
   },
   run: () => Promise<T>,
 ): Promise<T> {
-  const provider = providerOf(model)
-  const { fallbackFrom, depth, escalatedFrom } = budget
-  const reservation = await reserveUsage({
-    task,
-    provider,
-    model,
-    userId,
-    estimateUsd: estimateModelUsd(model, budget.promptChars, budget.maxOutputTokens),
-    studySessionId: budget.studySessionId,
+  return withUsageAttempt(async () => {
+    const provider = providerOf(model)
+    const { fallbackFrom, depth, escalatedFrom } = budget
+    const reservation = await reserveUsage({
+      task,
+      provider,
+      model,
+      userId,
+      estimateUsd: estimateModelUsd(model, budget.promptChars, budget.maxOutputTokens),
+      studySessionId: budget.studySessionId,
+    })
+    const started = Date.now()
+    try {
+      const result = await run()
+      const tokens = tokensFromSdk(result.usage)
+      const latencyMs = Date.now() - started
+      const ids = providerIds(result)
+      const record = recordUsage({ task, provider, model, latencyMs, ok: true, tokens, userId, fallbackFrom, depth, escalatedFrom, ...ids })
+      await settleUsage(reservation, { ok: true, costUsd: record.costUsd, tokens, latencyMs, ...ids })
+      return result
+    } catch (err) {
+      const latencyMs = Date.now() - started
+      const tokens = usageFromError(err)
+      const ids = providerIds(err)
+      const record = recordUsage({ task, provider, model, latencyMs, ok: false, userId, fallbackFrom, depth, escalatedFrom, tokens, ...ids })
+      await settleUsage(reservation, { ok: false, costUsd: record.costUsd, tokens, latencyMs, ...ids })
+      throw err
+    }
   })
-  const started = Date.now()
-  try {
-    const result = await run()
-    const tokens = tokensFromSdk(result.usage)
-    const latencyMs = Date.now() - started
-    const record = recordUsage({ task, provider, model, latencyMs, ok: true, tokens, userId, fallbackFrom, depth, escalatedFrom })
-    await settleUsage(reservation, { ok: true, costUsd: record.costUsd, tokens, latencyMs })
-    return result
-  } catch (err) {
-    const latencyMs = Date.now() - started
-    recordUsage({ task, provider, model, latencyMs, ok: false, userId, fallbackFrom, depth, escalatedFrom })
-    await settleUsage(reservation, { ok: false, costUsd: null, latencyMs })
-    throw err
-  }
+}
+
+/** Parsing/output errors can carry known consumption even though the requested result was unusable. */
+function usageFromError(error: unknown) {
+  if (!error || typeof error !== 'object' || !('usage' in error) || !error.usage || typeof error.usage !== 'object') return undefined
+  return tokensFromSdk(error.usage as Parameters<typeof tokensFromSdk>[0])
 }
 
 const THEO = `You are Theo, the tutor inside Lyceo. You're in your early twenties, warm, encouraging and a little funny, and you explain things the way the best TA does in office hours. You teach from the student's own course material and don't wander off into tangents.`
@@ -291,49 +303,64 @@ export async function trackedStreamCall(opts: {
     textStream: AsyncIterable<string>
     usage: PromiseLike<Parameters<typeof tokensFromSdk>[0]>
     finishReason: PromiseLike<string>
+    response?: PromiseLike<unknown>
   }
 }): Promise<{ text: string; finishReason: string; costUsd: number | null }> {
-  const provider = providerOf(opts.model)
-  const reservation = await reserveUsage({
-    task: opts.task,
-    provider,
-    model: opts.model,
-    userId: opts.userId,
-    estimateUsd: estimateModelUsd(opts.model, opts.promptChars, opts.maxOutputTokens),
-  })
-  const started = Date.now()
-  const abort = new AbortController()
-  const stop = () => abort.abort(opts.signal?.reason)
-  if (opts.signal?.aborted) stop()
-  opts.signal?.addEventListener('abort', stop, { once: true })
-  let failure: unknown = null
-  let settled = false
-  const base = { task: opts.task, provider, model: opts.model, userId: opts.userId, fallbackFrom: opts.fallbackFrom, depth: opts.depth }
-  try {
-    const result = opts.start(abort.signal, (error) => (failure ??= error))
-    let text = ''
-    for await (const chunk of result.textStream) {
-      text += chunk
-      opts.onText?.(chunk)
-    }
-    if (abort.signal.aborted) throw abort.signal.reason ?? new DOMException('Aborted', 'AbortError')
-    if (failure) throw failure
-    const [usage, finishReason] = await Promise.all([result.usage, result.finishReason])
-    const tokens = tokensFromSdk(usage)
-    const latencyMs = Date.now() - started
-    const complete = finishReason === 'stop'
-    const record = recordUsage({ ...base, latencyMs, ok: complete, tokens, finishReason })
-    settled = true
-    await settleUsage(reservation, { ok: complete, costUsd: record.costUsd, tokens, latencyMs })
-    return { text, finishReason, costUsd: record.costUsd }
-  } catch (err) {
-    if (!settled) {
+  return withUsageAttempt(async () => {
+    const provider = providerOf(opts.model)
+    const reservation = await reserveUsage({
+      task: opts.task,
+      provider,
+      model: opts.model,
+      userId: opts.userId,
+      estimateUsd: estimateModelUsd(opts.model, opts.promptChars, opts.maxOutputTokens),
+    })
+    const started = Date.now()
+    const abort = new AbortController()
+    const stop = () => abort.abort(opts.signal?.reason)
+    if (opts.signal?.aborted) stop()
+    opts.signal?.addEventListener('abort', stop, { once: true })
+    let failure: unknown = null
+    let settled = false
+    let observedTokens: ReturnType<typeof tokensFromSdk>
+    let ids: ReturnType<typeof providerIds> = {}
+    const base = { task: opts.task, provider, model: opts.model, userId: opts.userId, fallbackFrom: opts.fallbackFrom, depth: opts.depth }
+    try {
+      const result = opts.start(abort.signal, (error) => (failure ??= error))
+      // Observe settled metadata even if iteration fails. Never block an aborted stream waiting for missing usage.
+      const usageDone = Promise.resolve(result.usage).then((usage) => { observedTokens = tokensFromSdk(usage) }, () => {})
+      const responseDone = Promise.resolve(result.response).then((response) => { ids = providerIds(response) }, () => {})
+      const finishDone = Promise.resolve(result.finishReason)
+      // Iteration may throw before this promise is awaited. Still observe its rejection immediately.
+      void finishDone.catch(() => {})
+      let text = ''
+      for await (const chunk of result.textStream) {
+        text += chunk
+        opts.onText?.(chunk)
+      }
+      if (abort.signal.aborted) throw abort.signal.reason ?? new DOMException('Aborted', 'AbortError')
+      if (failure) throw failure
+      const [, , finishReason] = await Promise.all([usageDone, responseDone, finishDone])
+      const tokens = observedTokens
       const latencyMs = Date.now() - started
-      recordUsage({ ...base, latencyMs, ok: false })
-      await settleUsage(reservation, { ok: false, costUsd: null, latencyMs })
+      const complete = finishReason === 'stop'
+      const record = recordUsage({ ...base, latencyMs, ok: complete, tokens, finishReason, ...ids })
+      settled = true
+      await settleUsage(reservation, { ok: complete, costUsd: record.costUsd, tokens, latencyMs, ...ids })
+      return { text, finishReason, costUsd: record.costUsd }
+    } catch (err) {
+      if (!settled) {
+        // Let already-resolved SDK metadata reach its handlers, but don't wait for a provider that stopped replying.
+        await Promise.resolve()
+        const latencyMs = Date.now() - started
+        const tokens = observedTokens ?? usageFromError(err)
+        ids = { ...ids, ...providerIds(err) }
+        const record = recordUsage({ ...base, latencyMs, ok: false, tokens, ...ids })
+        await settleUsage(reservation, { ok: false, costUsd: record.costUsd, tokens, latencyMs, ...ids })
+      }
+      throw err
+    } finally {
+      opts.signal?.removeEventListener('abort', stop)
     }
-    throw err
-  } finally {
-    opts.signal?.removeEventListener('abort', stop)
-  }
+  })
 }

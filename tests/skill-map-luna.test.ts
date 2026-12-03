@@ -203,6 +203,74 @@ describe('mapping with GPT-6 Luna', () => {
       process.env.OPENAI_API_KEY = key
     }
   })
+
+  test('an already-aborted map starts no provider call in either routing profile', async () => {
+    const { proposeSkillMap } = await import('../app/lib/server/learning')
+    for (const profile of ['legacy', 'v2']) {
+      process.env.LYCEO_AI_ROUTING = profile
+      const controller = new AbortController()
+      controller.abort()
+      const seen = fakeModels({})
+      await assert.rejects(proposeSkillMap({ ...opts, signal: controller.signal }), { name: 'AbortError' })
+      assert.equal(seen.length, 0)
+    }
+  })
+
+  for (const profile of ['legacy', 'v2']) test(`${profile}: cancelling an active map reaches the provider and starts no fallback`, { timeout: 5000 }, async () => {
+    process.env.LYCEO_AI_ROUTING = profile
+    process.env.LYCEO_AI_FALLBACK = 'legacy'
+    const { proposeSkillMap } = await import('../app/lib/server/learning')
+    const controller = new AbortController()
+    let started!: () => void
+    const ready = new Promise<void>((resolve) => { started = resolve })
+    let calls = 0
+    const observed: { signal?: AbortSignal } = {}
+    globalThis.fetch = async (input, init) => {
+      calls++
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+      assert.ok(signal, 'generateText forwards a cancellation signal to its fetch')
+      observed.signal = signal
+      started()
+      return new Promise<Response>((_resolve, reject) => {
+        if (signal.aborted) reject(signal.reason)
+        else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    }
+    const pending = proposeSkillMap({ ...opts, signal: controller.signal })
+    await ready
+    controller.abort(new DOMException('The generation lease was lost', 'AbortError'))
+    await assert.rejects(pending)
+    assert.equal(observed.signal?.aborted, true)
+    assert.equal(calls, 1)
+  })
+
+  test('cancellation after a returned map prevents the validation retry and optional escalation', async () => {
+    process.env.LYCEO_AI_ROUTING = 'v2'
+    process.env.LYCEO_MODEL_SKILL_MAP_ESCALATION = 'gpt-6.1-terra'
+    const { proposeSkillMap } = await import('../app/lib/server/learning')
+    const { onUsage } = await import('../app/lib/server/usage')
+    const controller = new AbortController()
+    const seen = fakeModels({ openai: [reply([])] })
+    const stop = onUsage((entry) => { if (entry.task === 'map-skills') controller.abort() })
+    try {
+      await assert.rejects(proposeSkillMap({ ...opts, signal: controller.signal }), { name: 'AbortError' })
+      assert.equal(seen.length, 1, 'an invalid first map does not authorize another call after cancellation')
+    } finally { stop() }
+  })
+
+  test('cancellation after a primary failure prevents the fallback provider request', async () => {
+    process.env.LYCEO_AI_ROUTING = 'v2'
+    process.env.LYCEO_AI_FALLBACK = 'legacy'
+    const { proposeSkillMap } = await import('../app/lib/server/learning')
+    const { onUsage } = await import('../app/lib/server/usage')
+    const controller = new AbortController()
+    const seen = fakeModels({ openai: [{ status: 404, error: 'primary failed' }], anthropic: [reply(good)] })
+    const stop = onUsage((entry) => { if (entry.task === 'map-skills' && entry.model === 'gpt-6-luna') controller.abort() })
+    try {
+      await assert.rejects(proposeSkillMap({ ...opts, signal: controller.signal }), { name: 'AbortError' })
+      assert.deepEqual(seen.map((call) => call.provider), ['openai'])
+    } finally { stop() }
+  })
 })
 
 describe('authorization and stored maps', () => {

@@ -55,7 +55,10 @@ export async function proposeSkillMap(opts: {
   existing: { id: number; name: string; objective: string | null }[]
   graded: boolean
   userId: string
+  /** Execution-only cancellation, including loss of the durable generation lease. Never part of a snapshot. */
+  signal?: AbortSignal
 }): Promise<ProposedIdea[]> {
+  opts.signal?.throwIfAborted()
   const system = `${TUTOR}
 
 You are mapping one material of a student's course into the ideas they will be quizzed on.
@@ -82,15 +85,19 @@ ${pagesForPrompt(opts.pages)}`
       MODEL,
       opts.userId,
       { promptChars: system.length + prompt.length, maxOutputTokens },
-      () =>
-        generateText({
+      () => {
+        opts.signal?.throwIfAborted()
+        return generateText({
           model: anthropic(MODEL),
           system,
           prompt,
           maxOutputTokens,
           output: Output.object({ schema: mapSchema }),
-        }),
+          abortSignal: opts.signal,
+        })
+      },
     )
+    opts.signal?.throwIfAborted()
     return output.ideas
   }
   return mapWithChecks({ ...opts, system, prompt, maxOutputTokens, rt })
@@ -112,29 +119,38 @@ async function mapWithChecks(o: {
   prompt: string
   maxOutputTokens: number
   rt: Route
+  signal?: AbortSignal
 }): Promise<ProposedIdea[]> {
+  o.signal?.throwIfAborted()
   const escalation = skillMapEscalation()
-  const ask = async (rt: Route, task: string, prompt: string, escalatedFrom?: string) =>
-    (
-      await withFallback(rt, (model, fallbackFrom) => {
-        const maxOutputTokens = outputRoom(model, o.maxOutputTokens)
-        return tracked(
-          task,
-          model,
-          o.userId,
-          { promptChars: o.system.length + prompt.length, maxOutputTokens, fallbackFrom, escalatedFrom },
-          () =>
-            generateText({
-              model: languageModel(model),
-              system: o.system,
-              prompt,
-              maxOutputTokens,
-              providerOptions: providerOptions(model),
-              output: Output.object({ schema: mapSchema }),
-            }),
-        )
-      })
-    ).value.output.ideas
+  const ask = async (rt: Route, task: string, prompt: string, escalatedFrom?: string) => {
+    o.signal?.throwIfAborted()
+    const done = await withFallback(rt, (model, fallbackFrom) => {
+      // This callback is also entered for fallback: a lost lease cannot authorize that new paid request.
+      o.signal?.throwIfAborted()
+      const maxOutputTokens = outputRoom(model, o.maxOutputTokens)
+      return tracked(
+        task,
+        model,
+        o.userId,
+        { promptChars: o.system.length + prompt.length, maxOutputTokens, fallbackFrom, escalatedFrom },
+        () => {
+          o.signal?.throwIfAborted()
+          return generateText({
+            model: languageModel(model),
+            system: o.system,
+            prompt,
+            maxOutputTokens,
+            providerOptions: providerOptions(model),
+            output: Output.object({ schema: mapSchema }),
+            abortSignal: o.signal,
+          })
+        },
+      )
+    })
+    o.signal?.throwIfAborted()
+    return done.value.output.ideas
+  }
   const again = (ideas: ProposedIdea[], problems: MapIssue[]) => `${o.prompt}
 
 A first map of this material didn't pass Lyceo's checks:
@@ -153,6 +169,7 @@ Write the whole map again with every problem fixed. Keep the ideas that were rig
     ...(escalation ? [{ rt: escalation, task: 'map-skills-escalated', escalatedFrom: o.rt.model }] : []),
   ]
   for (const t of tries) {
+    o.signal?.throwIfAborted()
     if (check.ok) break
     console.warn(JSON.stringify({ event: 'skill_map_check_failed', model: o.rt.model, problems: check.errors.map((e) => e.code) }))
     ideas = await ask(t.rt, t.task, again(best.ideas, best.check.errors), t.escalatedFrom)

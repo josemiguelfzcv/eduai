@@ -9,7 +9,7 @@
 // (medallions, shadows, the golden light, the inscription) is HTML and SVG that doesn't depend on it.
 
 import { useEffect, useRef, useState } from 'react'
-import { plateUrl, type Plate } from '../../../lib/knowledge-tree/plate'
+import { plateUrl, type PlateBase } from '../../../lib/knowledge-tree/plate'
 
 /** What the scene tells the picture every frame. Written by the scene, read here. */
 export type PlateLive = {
@@ -22,6 +22,10 @@ export type PlateLive = {
   focusY: number
   /** How near that point is (the depth that stays still during the push). */
   focusDepth: number
+  /** Nothing of this picture is in sight (another scene covers it): it draws nothing until it is again. */
+  asleep?: boolean
+  /** The scene is changing pictures: both are drawn for a moment, which says nothing about this machine's speed. */
+  busy?: boolean
 }
 
 const VERTEX = `
@@ -126,7 +130,7 @@ export function LivingPlate({
   onState,
   minFps = 24,
 }: {
-  plate: Plate
+  plate: PlateBase
   live: React.RefObject<PlateLive>
   onState?: (state: 'live' | 'still') => void
   /**
@@ -212,15 +216,26 @@ export function LivingPlate({
         // The eased lean: the picture follows the pointer a little behind it, as a head does.
         let leanX = 0
         let leanY = 0
+        let tried = false
         const draw = (now: number) => {
           frame = 0
           if (gone || !gl || gl.isContextLost()) return
+          const s = live.current
+          if (s.asleep) {
+            // Out of sight: keep its last frame, draw nothing, and don't count the pause as a slow machine.
+            if (!tried) drawn = 0
+            if (!document.hidden) frame = requestAnimationFrame(draw)
+            return
+          }
           // Too slow on this machine (measured once, after the first frames): the still picture takes over.
+          if (!tried && s.busy) drawn = 0
           drawn++
           if (drawn === 5) trialFrom = now
-          if (minFps > 0 && drawn === 5 + TRIAL && (TRIAL * 1000) / (now - trialFrom) < minFps) return fail()
+          if (!tried && drawn === 5 + TRIAL) {
+            tried = true
+            if (minFps > 0 && (TRIAL * 1000) / (now - trialFrom) < minFps) return fail()
+          }
           size()
-          const s = live.current
           const t = (now - began) / 1000
           leanX += (s.leanX - leanX) * 0.06
           leanY += (s.leanY - leanY) * 0.06
@@ -240,7 +255,7 @@ export function LivingPlate({
         }
         const wake = () => {
           // A hidden tab draws nothing: its pause is not a slow machine.
-          drawn = 0
+          if (!tried) drawn = 0
           if (!document.hidden && !frame && !gone) frame = requestAnimationFrame(draw)
         }
         document.addEventListener('visibilitychange', wake)

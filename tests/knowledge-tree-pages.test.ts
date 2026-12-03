@@ -5,11 +5,16 @@ import type { View } from '../app/lib/knowledge-tree/camera'
 import { syntheticDetail } from '../app/lib/knowledge-tree/fixtures'
 import {
   BRANCH_PLATE,
+  closeFits,
+  closeFocus,
   closeShot,
   CLOSE_PUSH,
+  coverOrigin,
+  nameShift,
   nameSide,
   OLIVE_PLATE,
   onScreen,
+  openNameSide,
   pageItems,
   pageOf,
   pageRange,
@@ -234,8 +239,8 @@ describe('where a node is on the wood', () => {
 
 describe('the camera on the close-up', () => {
   const view = (width: number, height: number, panel = true): View => ({ width, height, insets: { top: 104, bottom: 84, left: 26, right: panel ? 404 : 26 } })
-  // The scene on a 14-inch screen with the sidebar open and as a rail, on a 16-inch one, on a 1080p projector.
-  const SCREENS: [number, number][] = [[1264, 982], [1440, 982], [1480, 1117], [1672, 1080]]
+  // The scene on a 14-inch screen with the sidebar open (280) and as a rail (76), on a 16-inch one, on a 1080p projector.
+  const SCREENS: [number, number][] = [[1232, 982], [1436, 982], [1448, 1117], [1640, 1080]]
 
   test('the picture always covers the scene, a little closer than covering it', () => {
     for (const [w, h] of [...SCREENS, [744, 640], [900, 1300], [2280, 1200]] as [number, number][])
@@ -265,14 +270,131 @@ describe('the camera on the close-up', () => {
     }
   })
 
+  test('where every seat fits beside the inspector it never moves, whatever is being looked at', () => {
+    for (const [w, h] of SCREENS) {
+      const v = view(w, h)
+      assert.ok(closeFits(close, v), `${w}×${h} shows all six`)
+      const rest = closeShot(close, v)
+      for (const seat of close.seats) for (const p of [seat, ...seat.beads]) assert.deepEqual(closeShot(close, v, p), rest)
+    }
+  })
+
+  test('in a window too small for them all, it shows the stretch around what is looked at, clear of the inspector and the edges', () => {
+    // A small laptop; a window beside another; a tall narrow one; a wide, short one (there it is the height that is short).
+    for (const [w, h] of [[744, 768], [920, 982], [700, 1100], [1232, 500]] as [number, number][]) {
+      const v = view(w, h)
+      assert.ok(!closeFits(close, v), `${w}×${h} can't show all six`)
+      for (const seat of close.seats)
+        for (const p of [seat, ...seat.beads]) {
+          const c = closeShot(close, v, p)
+          const at = onScreen(c, v, p)
+          const r = (p.size * c.k) / 2
+          assert.ok(at.x - r >= v.insets.left - 1 && at.x + r <= w - v.insets.right + 1, `${w}×${h}: beside the inspector (${Math.round(at.x - r)}…${Math.round(at.x + r)})`)
+          assert.ok(at.y - r >= v.insets.top - 1 && at.y + r <= h - v.insets.bottom + 1, `${w}×${h}: under the heading and above the controls (${Math.round(at.y - r)}…${Math.round(at.y + r)})`)
+          // The picture is no smaller for it, and still covers the scene.
+          assert.equal(c.k, closeShot(close, v).k)
+          const a = onScreen(c, v, { x: 0, y: 0 })
+          const b = onScreen(c, v, { x: close.size.width, y: close.size.height })
+          assert.ok(a.x <= 0.5 && a.y <= 0.5 && b.x >= w - 0.5 && b.y >= h - 0.5, `${w}×${h}: no edge of the picture inside the scene`)
+        }
+      // It goes no further than it must: looking at the outermost seats, the seats' own edge is at the edge of what is free.
+      const first = [...close.seats].sort((p, q) => p.x - q.x)[0]
+      const last = [...close.seats].sort((p, q) => q.x - p.x)[0]
+      if (close.frame.width * closeShot(close, v).k > w - v.insets.left - v.insets.right) {
+        assert.ok(Math.abs(onScreen(closeShot(close, v, first), v, { x: close.frame.x, y: 0 }).x - v.insets.left) < 1)
+        assert.ok(Math.abs(onScreen(closeShot(close, v, last), v, { x: close.frame.x + close.frame.width, y: 0 }).x - (w - v.insets.right)) < 1)
+      }
+    }
+  })
+
+  test('what it looks at: the part the keyboard is on; else the open part and its skills, as one; else the selected part', () => {
+    const s = fixture('areas')
+    const area = partsOf(s, s.root)[1]
+    const [first, second] = partsOf(s, area)
+    const skills = partsOf(s, second)
+    const seat = (sc: PlateScene, id: string) => close.seats[sc.parts!.items.find((i) => i.node === id)!.place]
+    // A branch just opened: nothing in particular.
+    assert.equal(closeFocus(scene(s, area), close, null, area), null)
+    // A concept open: it and the skills beside it, together. The same whichever of them is selected or has the keyboard.
+    const open = scene(s, second)
+    const group = closeFocus(open, close, null, second)!
+    const xs = [seat(open, second), ...open.beads!.items.map((i) => seat(open, second).beads[i.place])].map((p) => p.x)
+    assert.ok(group.x > Math.min(...xs) && group.x < Math.max(...xs), 'between the concept and its furthest skill')
+    assert.deepEqual(closeFocus(scene(s, skills[0]), close, null, skills[0]), group)
+    assert.deepEqual(closeFocus(scene(s, skills[1]), close, skills[1], skills[1]), group)
+    assert.deepEqual(closeFocus(open, close, second, second), group)
+    // The keyboard on another concept: that one, so that what has the focus is never under the inspector.
+    assert.deepEqual(closeFocus(open, close, first, second), { x: seat(open, first).x, y: seat(open, first).y })
+    // What isn't on the wood now (the keyboard on a medallion of the whole tree, or elsewhere) doesn't move it.
+    assert.deepEqual(closeFocus(open, close, area, second), group)
+    assert.deepEqual(closeFocus(open, close, 'lecture:nowhere', second), group)
+    // By lectures a branch's parts are its skills: the one selected.
+    const byLecture = fixture('lectures')
+    const lecture = partsOf(byLecture, byLecture.root)[2]
+    const skill = partsOf(byLecture, lecture)[1]
+    const on = scene(byLecture, skill)
+    assert.deepEqual(closeFocus(on, close, null, skill), { x: seat(on, skill).x, y: seat(on, skill).y })
+    // The whole tree has no close-up to aim.
+    assert.equal(closeFocus(scene(s, null), close, null, null), null)
+  })
+
+  test('it arrives by growing from just covering the scene, about a point that keeps every edge of the picture outside', () => {
+    for (const [w, h] of [...SCREENS, [744, 640], [900, 1300], [2280, 1200]] as [number, number][])
+      for (const panel of [true, false]) {
+        const v = view(w, h, panel)
+        const rest = closeShot(close, v)
+        const o = coverOrigin(rest, v, close.size)
+        assert.ok(o.x >= 0 && o.x <= 1 && o.y >= 0 && o.y <= 1)
+        // Shrunk about that point to where it starts from (1 / CLOSE_PUSH), the picture still covers the scene.
+        const s = 1 / CLOSE_PUSH
+        const shrunk = (p: { x: number; y: number }) => ({ x: o.x * w + (p.x - o.x * w) * s, y: o.y * h + (p.y - o.y * h) * s })
+        const a = shrunk(onScreen(rest, v, { x: 0, y: 0 }))
+        const b = shrunk(onScreen(rest, v, { x: close.size.width, y: close.size.height }))
+        assert.ok(a.x <= 0.5 && a.y <= 0.5 && b.x >= w - 0.5 && b.y >= h - 0.5, `${w}×${h}: covered from its first frame`)
+      }
+  })
+
+  test('the name of the part that is open covers none of the skills beside it, and stays clear of the inspector', () => {
+    for (const [w, h] of SCREENS) {
+      const v = view(w, h)
+      const c = closeShot(close, v)
+      for (const [i, seat] of close.seats.entries()) {
+        const side = openNameSide(seat, seat.beads, c, v)
+        const at = onScreen(c, v, seat)
+        const half = (seat.size * c.k) / 2
+        const mid = at.x + nameShift(seat, side, c, v)
+        const box =
+          side === 'above'
+            ? { x: mid - 89, y: at.y - half - 53, width: 178, height: 46 }
+            : side === 'below'
+              ? { x: mid - 89, y: at.y + half + 7, width: 178, height: 46 }
+              : side === 'right'
+                ? { x: at.x + half - 13, y: at.y - 23, width: 178, height: 46 }
+                : { x: at.x - half - 165, y: at.y - 23, width: 178, height: 46 }
+        assert.ok(box.x + box.width <= w - v.insets.right, `${w}×${h}, place ${i}: its name is clear of the inspector at its ${side}`)
+        for (const b of seat.beads) {
+          const p = onScreen(c, v, b)
+          const nx = Math.min(Math.max(p.x, box.x), box.x + box.width)
+          const ny = Math.min(Math.max(p.y, box.y), box.y + box.height)
+          assert.ok(Math.hypot(p.x - nx, p.y - ny) > (b.size * c.k) / 2, `${w}×${h}, place ${i}: its name at its ${side} covers no skill`)
+        }
+      }
+    }
+  })
+
   test('a name goes at its seat’s right where there is room, and above or below it where the inspector leaves none', () => {
-    const narrow = view(1264, 982)
+    const narrow = view(1232, 982)
     const wide = view(2280, 1200)
     const far = close.seats.reduce((a, b) => (b.x > a.x ? b : a))
     const near = close.seats.reduce((a, b) => (b.x < a.x ? b : a))
     assert.equal(nameSide(near, closeShot(close, narrow), narrow), 'right')
     assert.equal(nameSide(far, closeShot(close, narrow), narrow), far.fallback)
     assert.equal(nameSide(far, closeShot(close, wide), wide), 'right')
+    // Below it, its name is moved sideways until it ends where the inspector begins.
+    const shifted = nameShift(far, far.fallback, closeShot(close, narrow), narrow)
+    assert.ok(shifted <= 0)
+    assert.ok(onScreen(closeShot(close, narrow), narrow, far).x + shifted + 89 <= 1232 - narrow.insets.right)
+    assert.equal(nameShift(near, 'right', closeShot(close, narrow), narrow), 0)
     // A place with no other side to fall back to keeps its own.
     assert.equal(nameSide(course.limbs[0].anchor, closeShot(close, narrow), narrow), course.limbs[0].anchor.label)
   })

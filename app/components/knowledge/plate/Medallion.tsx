@@ -69,7 +69,8 @@ export function medallionFinish(node: TreeNode, tally: Tally | null, waiting: bo
 function Engraving({ node, number, size }: { node: TreeNode; number: number | null; size: number }) {
   if (node.icon && PICTOGRAMS[node.icon]) return <Pictogram name={node.icon} size={Math.round(size * 0.46)} />
   if (node.ref.kind === 'lecture' && number !== null) return <span className="tok-plate-medal-number">{number}</span>
-  if (node.kind === 'leaf') return <SprigGlyph size={Math.round(size * 0.46)} />
+  // A skill's medallion is small: its sprig takes more of the face, so it still reads.
+  if (node.kind === 'leaf') return <SprigGlyph size={Math.round(size * (size < 50 ? 0.62 : 0.5))} />
   if (node.ref.kind === 'topic') return <TempleGlyph size={Math.round(size * 0.46)} />
   if (node.ref.kind === 'concept') return <LeafGlyph size={Math.round(size * 0.44)} />
   return <GroupGlyph size={Math.round(size * 0.42)} />
@@ -88,7 +89,7 @@ export function Medallion({
   fresh = false,
   index = 0,
   light = null,
-  waiting = false,
+  held = 0,
   expandable,
   onPress,
   onHot,
@@ -109,18 +110,22 @@ export function Medallion({
   fresh?: boolean
   /** Its turn among those that come out together. */
   index?: number
-  /** A light is running to it: when it arrives (ms), and how many of its skills were just confirmed. */
-  light?: { run: number; count: number } | null
-  waiting?: boolean
+  /** A light is running to it: when it arrives (ms). */
+  light?: { run: number } | null
+  /**
+   * How many skills it holds (itself, if it is one) were just confirmed and wait for that light: until it arrives,
+   * the medallion keeps the look it had before, and so does every medallion above it.
+   */
+  held?: number
   /** Pressing it opens or closes something (a branch), rather than selecting it (a skill). */
   expandable: boolean
   onPress: () => void
   /** The pointer or the keyboard is on it (true) or has left it (false). */
   onHot?: (hot: boolean) => void
 }) {
-  const finish = medallionFinish(node, tally, waiting)
+  const finish = medallionFinish(node, tally, held > 0)
   const share = tally && tally.skills > 0 ? tally : null
-  const confirmedShown = share ? Math.max(0, share.counts.confirmed - (waiting && light ? light.count : 0)) : 0
+  const confirmedShown = share ? Math.max(0, share.counts.confirmed - held) : 0
   return (
     <div
       className={`tok-plate-node${open ? ' is-open' : ''}${selected ? ' is-selected' : ''}${dim ? ' is-dim' : ''}${light ? ' is-lighting' : ''}${fresh ? ' is-new' : ''}`}
@@ -177,18 +182,28 @@ export function Plaque({
   golden = false,
   quiet = false,
   limit = 44,
+  shift = 0,
 }: {
   node: TreeNode
   seat: PlateSeat
   side: LabelSide
   rank: MedallionRank
+  /** Above or below its medallion: how far it is moved sideways (screen pixels) to stay clear of what covers the scene. */
+  shift?: number
   golden?: boolean
   /** Not shown: its medallion has stepped back, or is a skill nobody points at. */
   quiet?: boolean
   limit?: number
 }) {
   return (
-    <div className={`tok-plate-name${quiet ? ' is-quiet' : ''}`} style={seatVars(seat)} data-side={side} data-rank={rank} data-name-of={node.id} aria-hidden="true">
+    <div
+      className={`tok-plate-name${quiet ? ' is-quiet' : ''}`}
+      style={shift ? ({ ...seatVars(seat), '--shift': `${shift}px` } as React.CSSProperties) : seatVars(seat)}
+      data-side={side}
+      data-rank={rank}
+      data-name-of={node.id}
+      aria-hidden="true"
+    >
       <span>
         <b>{node.label.length > limit ? `${node.label.slice(0, limit - 1).trimEnd()}…` : node.label}</b>
         {golden && <CheckGlyph className="tok-check" />}

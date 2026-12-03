@@ -6,24 +6,24 @@ import { academicFromDetail } from '../app/lib/knowledge-tree/academic'
 import { visibleCentre, type View } from '../app/lib/knowledge-tree/camera'
 import { syntheticDetail } from '../app/lib/knowledge-tree/fixtures'
 import {
+  BRANCH_PLATE,
   clampToPlate,
   inscribe,
   limbShot,
   matrix3d,
   OLIVE_PLATE,
   pastRightEdge,
-  placeOnPlate,
   plateOverview,
+  plateScene,
   plateTransform,
   pushIn,
   quadMatrix,
-  seatOf,
   throughQuad,
   type PlateSeat,
 } from '../app/lib/knowledge-tree/plate'
 import { plateFixtures } from '../app/lib/knowledge-tree/plate-fixtures'
 import { academicRelations } from '../app/lib/knowledge-tree/relations'
-import { lectureStructure, OTHER_GROUP } from '../app/lib/knowledge-tree/structure'
+import { lectureStructure, OTHER_GROUP, type TreeStructure } from '../app/lib/knowledge-tree/structure'
 import { thematicStructure } from '../app/lib/knowledge-tree/thematic'
 import type { CourseDetail } from '../app/lib/academy'
 
@@ -117,47 +117,30 @@ describe('the picture as it was measured', () => {
 })
 
 describe('a course on the picture', () => {
+  const whole = (structure: TreeStructure, page = 0) => plateScene(structure, { selected: null, expanded: [] }, { [structure.root]: page }, plate, BRANCH_PLATE).limbs
+
   test('its branches take the limbs in the order they joined, and keep them when another joins', () => {
-    const four = placeOnPlate(areas('area-added', true).structure, plate)
-    const five = placeOnPlate(areas('area-added').structure, plate)
-    assert.equal(four.limbs.length, 4)
-    assert.equal(five.limbs.length, 5)
-    assert.deepEqual(five.limbs.slice(0, 4).map((l) => [l.limb.id, l.node]), four.limbs.map((l) => [l.limb.id, l.node]))
-    assert.deepEqual(five.limbs.map((l) => l.limb.id), plate.limbs.map((l) => l.id))
-    assert.deepEqual(five.unplaced, [])
-    // Each area's first three concepts are on the three places of its limb, in order; a fourth is counted.
-    for (const l of five.limbs) {
-      assert.equal(l.slots.length, 3)
-      assert.equal(l.slots.length + l.more, areas('area-added').structure.nodes[l.node].children.length)
-      assert.deepEqual(l.slots.map((s) => s.seat), l.limb.slots)
-    }
+    const four = whole(areas('area-added', true).structure)
+    const five = whole(areas('area-added').structure)
+    assert.equal(four.items.length, 4)
+    assert.equal(five.items.length, 5)
+    assert.deepEqual(five.items.slice(0, 4), four.items)
+    assert.deepEqual(five.items.map((i) => plate.limbs[i.place].id), plate.limbs.map((l) => l.id))
+    assert.equal(five.pages, 1)
   })
 
-  test('what the picture has no wood for is counted, never dropped or squeezed in', () => {
+  test('what one page of the tree has no limb for is on the next, never dropped or squeezed in', () => {
     const { structure } = lectures(syntheticDetail({ lectures: 10, assignment: true }))
-    const p = placeOnPlate(structure, plate)
-    assert.equal(p.limbs.length, 5)
-    // Ten lectures and the group of other ideas: six branches have no limb.
-    assert.equal(p.unplaced.length, 6)
-    assert.ok(p.unplaced.includes(OTHER_GROUP), 'the lectures come first; the other ideas wait with the rest')
-    assert.deepEqual(p.limbs.map((l) => l.node), ['lecture:700000', 'lecture:700001', 'lecture:700002', 'lecture:700003', 'lecture:700004'])
-    for (const l of p.limbs) assert.equal(l.slots.length + l.more, structure.nodes[l.node].children.length)
-    assert.equal(placeOnPlate(lectures(syntheticDetail({ lectures: 0 })).structure, plate).limbs.length, 0)
-  })
-
-  test('a skill is found on the medallion that holds it: its concept’s while the area is open, the area’s otherwise', () => {
-    const { structure, outline } = areas()
-    const p = placeOnPlate(structure, plate)
-    const skill = `skill:${outline[1].concepts[1].skills[0]}`
-    const closed = seatOf(structure, p, skill, null)
-    assert.equal(closed?.node, 'topic:time')
-    assert.equal(closed?.seat, p.limbs[1].limb.anchor)
-    const open = seatOf(structure, p, skill, 'topic:time')
-    assert.equal(open?.node, `concept:${outline[1].concepts[1].id}`)
-    assert.equal(open?.seat, p.limbs[1].limb.slots[1])
-    // Another area open: still the area's own medallion.
-    assert.equal(seatOf(structure, p, skill, 'topic:modeling')?.node, 'topic:time')
-    assert.equal(seatOf(structure, p, 'skill:1', null), null)
+    const first = whole(structure)
+    // Ten lectures and the group of other ideas: three pages of five limbs.
+    assert.equal(first.total, 11)
+    assert.equal(first.pages, 3)
+    assert.deepEqual(first.items.map((i) => i.node), ['lecture:700000', 'lecture:700001', 'lecture:700002', 'lecture:700003', 'lecture:700004'])
+    const every = [0, 1, 2].flatMap((p) => whole(structure, p).items.map((i) => i.node))
+    assert.equal(new Set(every).size, 11)
+    assert.equal(every[every.length - 1], OTHER_GROUP, 'the lectures come first; the other ideas after them')
+    for (const p of [0, 1, 2]) assert.ok(whole(structure, p).items.length <= plate.limbs.length)
+    assert.equal(whole(lectures(syntheticDetail({ lectures: 0 })).structure).items.length, 0)
   })
 })
 

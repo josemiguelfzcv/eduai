@@ -9,7 +9,7 @@ import { TreeOfKnowledge } from '../../app/components/knowledge/TreeOfKnowledge'
 import { academicFromDetail, type AcademicCourse } from '../../app/lib/knowledge-tree/academic'
 import { syntheticDetail } from '../../app/lib/knowledge-tree/fixtures'
 import { initialUI, type TreeUI } from '../../app/lib/knowledge-tree/interaction'
-import { OLIVE_PLATE } from '../../app/lib/knowledge-tree/plate'
+import { BRANCH_PLATE, OLIVE_PLATE } from '../../app/lib/knowledge-tree/plate'
 import { plateFixtures } from '../../app/lib/knowledge-tree/plate-fixtures'
 import { academicRelations } from '../../app/lib/knowledge-tree/relations'
 import { NO_CHANGES } from '../../app/lib/knowledge-tree/snapshot'
@@ -42,6 +42,14 @@ const byLecture = (n: number) => {
   const course = academicFromDetail(syntheticDetail({ lectures: n, assignment: n >= 10 }))
   return model(course, lectureStructure(course, academicRelations(course)))
 }
+/** The two pictures of a drawn scene, each from its own opening tag: the whole tree, then the close-up. */
+const stages = (html: string): [string, string] => {
+  const whole = html.indexOf('<div class="tok-plate-stage" data-stage-of="course"')
+  const near = html.indexOf('<div class="tok-plate-stage" data-stage-of="close"')
+  const end = html.indexOf('class="tok-plate-vignette"')
+  assert.ok(whole >= 0 && near > whole && end > near)
+  return [html.slice(whole + 4, near), html.slice(near + 4, end)]
+}
 const scene = (m: ReturnType<typeof model>, ui: TreeUI = initialUI, extra: Partial<Parameters<typeof PlateScene>[0]> = {}) =>
   renderToStaticMarkup(
     <PlateScene course={m.course} structure={m.structure} tallies={m.tallies} ui={ui} act={() => {}} panelOpen={!!ui.selected} reducedMotion={false} fill={false} changes={NO_CHANGES} {...extra} />,
@@ -52,6 +60,7 @@ describe('the tree on the approved picture', () => {
     const html = scene(byArea())
     assert.match(html, /data-plate="lyceum-olive-v1"/)
     assert.match(html, /<img class="tok-plate-img" src="\/images\/lyceo\/tree\/olive\/plate\.webp" width="1672" height="941" alt=""/)
+    assert.match(html, /<img class="tok-plate-img" src="\/images\/lyceo\/tree\/branch\/plate\.webp" width="1672" height="941" alt=""/)
     assert.match(html, /role="group" aria-label="Tree of Knowledge: Synthetic Control Systems"/)
     // Carved text, not part of the picture: any course's name, in the face's own perspective.
     assert.match(html, /class="tok-plate-inscription" style="[^"]*transform:matrix3d\([^)]+\)[^"]*"[^>]*aria-hidden="true"/)
@@ -77,22 +86,47 @@ describe('the tree on the approved picture', () => {
     assert.ok(!/prerequisite|unlock|locked/i.test(text), 'no prerequisites or locks')
   })
 
-  test('a limb explored shows its three parts along it, and the other limbs step back', () => {
+  test('a branch opened is shown in the close-up: its parts on the seats there, the whole tree set aside', () => {
     const m = byArea()
     const html = scene(m, { view: 'tree', selected: 'topic:time', expanded: ['topic:time'] })
-    assert.equal(count(html, /<button type="button" class="tok-plate-medal"/g), 8)
-    assert.equal(count(html, /class="tok-plate-node[^"]*"[^>]*data-rank="part"/g), 3)
-    assert.equal(count(html, /tok-plate-node[^"]* is-dim/g), 4)
-    assert.match(html, /class="tok-plate-node is-open is-selected"[^>]*data-node="topic:time"/)
-    assert.match(html, /aria-label="Time response: First-order response\. 3 of 3 skills confirmed\."/)
-    // A skill of a concept is not on the picture: the concept that holds it is the one marked.
-    const skill = `skill:${m.outline[1].concepts[1].skills[0]}`
-    const deep = scene(m, { view: 'tree', selected: skill, expanded: ['topic:time', `concept:${m.outline[1].concepts[1].id}`] })
-    assert.match(deep, new RegExp(`class="tok-plate-node is-open is-selected"[^>]*data-node="concept:${m.outline[1].concepts[1].id}" data-rank="part"`))
-    // Some of its places are partly behind the picture's own leaves: those, and only those, are cut by them.
-    const masked = count(html, /class="tok-plate-occlude" data-masked=""/g)
-    assert.ok(masked >= 1 && masked <= 3, `${masked} of its places are behind foliage`)
-    assert.equal(count(scene(m), /data-masked/g), 0, 'no limb’s own medallion is')
+    assert.match(html, /data-stage="close"/)
+    assert.match(html, /role="group" aria-label="Tree of Knowledge: Synthetic Control Systems\. Time response, seen from close"/)
+    const [whole, near] = stages(html)
+    // The whole tree is still drawn under it for the way back, but nobody can reach into it.
+    assert.match(whole, /^[^>]*inert=""[^>]*aria-hidden="true"/)
+    assert.ok(!/^[^>]*inert/.test(near))
+    assert.match(near, /^[^>]*data-plate="lyceum-branch-v1"/)
+    assert.match(near, /<img class="tok-plate-img" src="\/images\/lyceo\/tree\/branch\/plate\.webp" width="1672" height="941" alt=""/)
+    assert.equal(count(near, /<button type="button" class="tok-plate-medal"/g), 3)
+    assert.equal(count(near, /data-rank="part"/g), 3 + 3, 'three medallions and their three names')
+    assert.match(near, /aria-label="Time response: First-order response\. 3 of 3 skills confirmed\."/)
+    assert.equal(count(near, /aria-expanded="false"/g), 3, 'each concept can be opened')
+    // Where the student is, in the words the inspector uses.
+    const title = words(html.slice(html.indexOf('class="tok-plate-title"')))
+    assert.match(title, /SYN 210 · Area 2 of 5 Time response 3 concepts 7 of 9 skills confirmed/)
+    assert.match(html, /aria-label="Back to the whole tree of Synthetic Control Systems"/)
+    assert.equal(count(scene(m), /class="tok-plate-title"[^>]*data-on/g), 0, 'no such title over the whole tree')
+  })
+
+  test('a concept opened shows its skills as smaller medallions beside it; its neighbours step back', () => {
+    const m = byArea()
+    const concept = `concept:${m.outline[1].concepts[1].id}`
+    const [, near] = stages(scene(m, { view: 'tree', selected: concept, expanded: ['topic:time', concept] }))
+    assert.equal(count(near, /<button type="button" class="tok-plate-medal"/g), 3 + 4)
+    assert.match(near, new RegExp(`class="tok-plate-node is-open is-selected"[^>]*data-node="${concept}" data-rank="part"`))
+    assert.equal(count(near, /class="tok-plate-node is-dim"[^>]*data-rank="part"/g), 2)
+    const skills = [...near.matchAll(/data-node="(skill:\d+)" data-rank="skill"/g)].map((x) => x[1])
+    assert.deepEqual(skills, m.outline[1].concepts[1].skills.map((id) => `skill:${id}`))
+    assert.equal(count(near, /class="tok-plate-medal"[^>]*aria-pressed="false"/g), 4, 'a skill is selected, not opened')
+    // A skill is named in words on its button; its plaque shows only while it is pointed at or selected.
+    assert.equal(count(near, /class="tok-plate-name is-quiet"[^>]*data-rank="skill"/g), 4)
+    const picked = stages(scene(m, { view: 'tree', selected: skills[2], expanded: ['topic:time', concept] }))[1]
+    assert.match(picked, new RegExp(`class="tok-plate-node is-selected"[^>]*data-node="${skills[2]}" data-rank="skill"`))
+    assert.equal(count(picked, /class="tok-plate-name is-quiet"[^>]*data-rank="skill"/g), 3)
+    assert.match(picked, new RegExp(`class="tok-plate-name"[^>]*data-rank="skill" data-name-of="${skills[2]}"`))
+    // Where a leaf of the close-up's own picture hangs in front of a place, it is cut by that leaf; elsewhere not.
+    const beads = BRANCH_PLATE.seats[1].beads
+    assert.equal(count(near, /class="tok-plate-occlude" data-masked=""/g), [BRANCH_PLATE.seats[0], BRANCH_PLATE.seats[1], BRANCH_PLATE.seats[2], ...beads].filter((p) => p.hidden > 0.002).length)
   })
 
   test('every medallion is the one approved picture; its material, its rim and its engraving are laid on it by the page', () => {
@@ -101,6 +135,8 @@ describe('the tree on the approved picture', () => {
     assert.ok(!/<img[^>]*medallion/.test(html), 'no picture per medallion in the page')
     assert.equal(count(html, /class="tok-plate-medal-face"/g), 5)
     assert.equal(count(html, /class="tok-plate-medal-rim"/g), 5, 'a branch’s rim carries its share')
+    assert.match(html, /data-stage="course"/)
+    assert.equal(count(stages(html)[1], /class="tok-plate-medal"/g), 0, 'the close-up holds nothing until a branch is opened')
     // The synthetic outline names a pictogram for each area: five different engravings.
     const engraved = [...html.matchAll(/class="tok-plate-medal-glyph">(<svg[\s\S]*?<\/svg>)/g)].map((m) => m[1])
     assert.equal(new Set(engraved).size, 5)
@@ -108,32 +144,61 @@ describe('the tree on the approved picture', () => {
     const m = byLecture(5)
     const lectures = scene(m, { view: 'tree', selected: 'lecture:700002', expanded: ['lecture:700002'] })
     assert.deepEqual([...lectures.matchAll(/class="tok-plate-medal-number">(\d+)</g)].map((x) => x[1]), ['1', '2', '3', '4', '5'])
-    assert.ok(count(lectures, /data-rank="part"/g) >= 1)
+    assert.ok(count(stages(lectures)[1], /<svg viewBox="0 0 32 32"[^>]*><path d="M9 25c3\.4-4\.6/g) >= 1, 'a sprig on each skill')
     // Names are plaques for the eye; the buttons carry them for everyone else.
     assert.equal(count(html, /class="tok-plate-name[^"]*"[^>]*aria-hidden="true"/g), 5)
   })
 
-  test('the hierarchy the records hold today works the same: lectures on the limbs, their skills along them', () => {
+  test('the hierarchy the records hold today works the same: lectures on the limbs, their skills in the close-up', () => {
     const m = byLecture(5)
     const html = scene(m, { view: 'tree', selected: 'lecture:700002', expanded: ['lecture:700002'] })
-    assert.match(html, /aria-label="Lecture 3 of 5: Transfer functions\. \d of \d skills confirmed[^"]*\."/)
-    assert.equal(count(html, /class="tok-plate-medal"[^>]*aria-pressed="false"/g), Math.min(3, m.structure.nodes['lecture:700002'].children.length))
+    const [whole, near] = stages(html)
+    assert.match(whole, /aria-label="Lecture 3 of 5: Transfer functions\. \d of \d skills confirmed[^"]*\."/)
+    const skills = m.structure.nodes['lecture:700002'].children.length
+    assert.equal(count(near, /class="tok-plate-medal"[^>]*aria-pressed="false"/g), Math.min(6, skills))
+    assert.equal(count(near, /data-rank="skill"/g), 0, 'a lecture’s skills take the seats themselves')
+    assert.match(words(html.slice(html.indexOf('class="tok-plate-title"'))), /Lecture 3 of 5 Transfer functions \d of \d skills confirmed/)
   })
 
-  test('what the picture has no wood for is said in words', () => {
-    const html = scene(byLecture(10))
+  test('what one page has no place for is a press away, on the wood: nothing is left to the list alone', () => {
+    const ten = byLecture(10)
+    const html = scene(ten)
     assert.equal(count(html, /<button type="button" class="tok-plate-medal"/g), 5)
-    assert.match(words(html), /6 more branches are in the list view: the picture has 5 limbs\./)
-    const one = byLecture(10)
-    const open = scene(one, { view: 'tree', selected: 'lecture:700000', expanded: ['lecture:700000'] })
-    const extra = one.structure.nodes['lecture:700000'].children.length - 3
-    if (extra > 0) assert.match(words(open), new RegExp(`${extra} more parts? of this branch (is|are) in the panel`))
-    assert.ok(!/more branch/.test(words(scene(byArea()))))
+    // Ten lectures and the ideas no lecture teaches: three pages, each a button that says what it holds.
+    assert.match(html, /class="tok-plate-pager" role="group" aria-label="Branches: 3 pages"/)
+    assert.deepEqual([...html.matchAll(/aria-label="(Branches [\d–]+ of 11)"/g)].map((x) => x[1]), ['Branches 1–5 of 11', 'Branches 6–10 of 11', 'Branches 11 of 11'])
+    assert.equal(count(html, /aria-current="true" aria-label="Branches 1–5 of 11"/g), 1)
+    assert.ok(!/in the list view|in the panel/.test(words(html)), 'the first prototype’s "the rest is in the list" is gone')
+    // A course that fits has no pager at all.
+    assert.ok(!/tok-plate-pager/.test(scene(byArea())))
+    // A lecture with more skills than the close-up has places turns pages there too.
+    const course = academicFromDetail(fixture('lectures-thirty').detail)
+    const thirty = model(course, lectureStructure(course, academicRelations(course)))
+    assert.match(scene(thirty), /aria-label="Lectures: 7 pages"/)
+    const big = Object.values(thirty.structure.nodes).find((n) => n.kind === 'branch' && n.children.length > 6)!
+    const open = scene(thirty, { view: 'tree', selected: big.id, expanded: [big.id] })
+    assert.match(open, new RegExp(`aria-label="Skills: 2 pages" data-pager="${big.id}"`))
+    assert.ok(!/aria-label="Lectures: 7 pages"/.test(open), 'one level’s pages at a time: the close-up shows its own')
   })
 
-  test('the picture moves only where motion is wanted: no living picture and no dust with reduced motion', () => {
+  test('a course with more pages than fit as buttons turns them one at a time, and says where it stands', () => {
+    // Forty-seven lectures are ten pages of five; a row of ten buttons would not fit beside the Tree and List switch.
+    const course = academicFromDetail(syntheticDetail({ lectures: 47 }))
+    const long = model(course, lectureStructure(course, academicRelations(course)))
+    const html = scene(long)
+    const pager = html.slice(html.indexOf('class="tok-plate-pager"'), html.indexOf('</div>', html.indexOf('class="tok-plate-pager"')))
+    assert.match(pager, /role="group" aria-label="Lectures: 10 pages"/)
+    assert.equal(count(pager, /<button /g), 2, 'back and forward, not a button per page')
+    assert.match(pager, /<button type="button" disabled="" aria-label="Previous lectures">/)
+    assert.match(pager, /<span class="tok-plate-pager-now" aria-live="polite">1–5 of 47<\/span>/)
+    assert.match(pager, /<button type="button" aria-label="Next lectures">/)
+    // The limbs still hold five lectures, the first five; the other forty-two are a press of "next" away.
+    assert.equal(count(stages(html)[0], /<button type="button" class="tok-plate-medal"/g), 5)
+  })
+
+  test('the pictures move only where motion is wanted: no living picture and no dust with reduced motion', () => {
     const live = scene(byArea())
-    assert.match(live, /<canvas class="tok-plate-live"/)
+    assert.equal(count(live, /<canvas class="tok-plate-live"/g), 2, 'one for each picture')
     assert.match(live, /<canvas class="tok-plate-motes"/)
     const still = scene(byArea(), initialUI, { reducedMotion: true })
     assert.ok(!/<canvas/.test(still))
@@ -144,13 +209,17 @@ describe('the tree on the approved picture', () => {
 
   test('nothing is celebrated on arrival: the light at rest is the share of skills confirmed, and no flare is drawn', () => {
     const html = scene(byArea())
-    assert.ok(!/tok-plate-flare|tok-plate-bloom|is-lighting/.test(html))
+    assert.ok(!/tok-plate-flare|tok-plate-bloom|is-lighting|tok-plate-veil/.test(html))
     // Each limb's light at rest: brighter the larger its share; none where nothing is confirmed.
     const rest = [...html.matchAll(/energy-([a-z-]+)\.webp"[^>]*style="opacity:([\d.]+)"/g)].map((m) => [m[1], Number(m[2])] as const)
     const of = Object.fromEntries(rest)
     assert.ok(of['crown'] > of['east-high'] && of['east-high'] > of['west'] && of['west'] > 0)
     assert.equal(of['east'], 0)
     assert.equal(of['west-low'], 0)
+    // Opening a branch celebrates nothing either: the close-up's limbs rest at that branch's own share.
+    const open = scene(byArea(), { view: 'tree', selected: 'topic:design', expanded: ['topic:design'] })
+    assert.ok(!/tok-plate-flare|tok-plate-bloom|is-lighting/.test(open))
+    assert.deepEqual([...stages(open)[1].matchAll(/energy-(high|low)\.webp"[^>]*style="opacity:([\d.]+)"/g)].map((m) => Number(m[2])), [0, 0])
   })
 })
 

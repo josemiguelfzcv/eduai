@@ -137,61 +137,6 @@ export const FROND = {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Which part of a course sits where
-// ---------------------------------------------------------------------------------------------------------------
-
-export type PlatePlacement = {
-  limbs: {
-    limb: PlateLimb
-    /** The branch that took this limb. */
-    node: string
-    /** Its first parts, on the places along the limb. */
-    slots: { seat: PlateSeat; node: string }[]
-    /** Parts of the branch the limb has no place for: they are in the inspector and the list. */
-    more: number
-  }[]
-  /** Branches the picture has no limb for. */
-  unplaced: string[]
-}
-
-/**
- * The course's branches on the picture's limbs, in the order they joined the course: a branch keeps its limb when
- * others join, and the parts of a branch keep their places along it.
- */
-export function placeOnPlate(structure: TreeStructure, plate: Plate): PlatePlacement {
-  const root = structure.nodes[structure.root]
-  const branches = root ? inGrowthOrder(structure, root.children) : []
-  const out: PlatePlacement = { limbs: [], unplaced: branches.slice(plate.limbs.length) }
-  branches.slice(0, plate.limbs.length).forEach((id, i) => {
-    const limb = plate.limbs[i]
-    const kids = inGrowthOrder(structure, structure.nodes[id].children)
-    out.limbs.push({
-      limb,
-      node: id,
-      slots: kids.slice(0, limb.slots.length).map((node, j) => ({ seat: limb.slots[j], node })),
-      more: Math.max(0, kids.length - limb.slots.length),
-    })
-  })
-  return out
-}
-
-/** The seat a node is shown on, if it is on the picture: its own, or the nearest part above it that has one. */
-export function seatOf(structure: TreeStructure, placement: PlatePlacement, id: string, open: string | null) {
-  let at: string | null = id
-  for (let guard = 0; at && guard < 16; guard++) {
-    for (const l of placement.limbs) {
-      if (l.node === at) return { limb: l.limb, seat: l.limb.anchor, node: at }
-      if (l.node === open) {
-        const slot = l.slots.find((s) => s.node === at)
-        if (slot) return { limb: l.limb, seat: slot.seat, node: at }
-      }
-    }
-    at = structure.nodes[at]?.parent ?? null
-  }
-  return null
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // Pages: every part of a course on the wood, a page at a time, each part always on the same page and at the same
 // place. The part that joined i-th is on page ⌊i / places⌋, at place i mod places: it keeps both when others join.
 // ---------------------------------------------------------------------------------------------------------------
@@ -310,7 +255,7 @@ export function whereShown(structure: TreeStructure, s: PlateScene, id: string, 
  * Keeps the picture over the scene: no edge of it may come inside. `past` lets its right edge come in by that many
  * screen pixels, for the part of the scene the inspector covers (the scene continues the picture there, mirrored).
  */
-export function clampToPlate(cam: Camera, size: Plate['size'], view: View, past = 0): Camera {
+export function clampToPlate(cam: Camera, size: PlateBase['size'], view: View, past = 0): Camera {
   const k = Math.max(cam.k, view.width / size.width, view.height / size.height)
   const hw = view.width / 2 / k
   const hh = view.height / 2 / k
@@ -348,16 +293,75 @@ export function limbShot(limb: PlateLimb, size: Plate['size'], view: View, overv
  */
 export const CLOSE_PUSH = 1.03
 
+const closeScale = (plate: ClosePlate, view: View) => Math.max(view.width / plate.size.width, view.height / plate.size.height) * CLOSE_PUSH
+/** The part of the scene nothing covers, in pixels of a picture drawn at scale k. */
+const roomIn = (view: View, k: number) => ({ width: (view.width - view.insets.left - view.insets.right) / k, height: (view.height - view.insets.top - view.insets.bottom) / k })
+
 /**
- * The camera on the close-up: the picture covering the scene, its seats in the part nothing covers. It doesn't move
- * while the close-up is explored: this picture is already near.
+ * Whether the scene shows all the close-up's seats at once, beside whatever covers part of it. A picture can't be
+ * drawn smaller than covering the scene, so a narrow window beside the inspector may not.
  */
-export function closeShot(plate: ClosePlate, view: View): Camera {
-  const k = Math.max(view.width / plate.size.width, view.height / plate.size.height) * CLOSE_PUSH
+export function closeFits(plate: ClosePlate, view: View): boolean {
+  const room = roomIn(view, closeScale(plate, view))
+  return plate.frame.width <= room.width && plate.frame.height <= room.height
+}
+
+/**
+ * The camera on the close-up: the picture covering the scene, its seats in the part nothing covers. Where they all
+ * fit there it doesn't move while the close-up is explored: this picture is already near. Where they don't (a small
+ * window), it shows the stretch of them around `focus`, what is being looked at, and no more of what lies past the
+ * outermost seat than it must; with nothing looked at, their middle.
+ */
+export function closeShot(plate: ClosePlate, view: View, focus: Point | null = null): Camera {
+  const k = closeScale(plate, view)
   const c = visibleCentre(view)
-  const fx = plate.frame.x + plate.frame.width / 2
-  const fy = plate.frame.y + plate.frame.height / 2
+  const room = roomIn(view, k)
+  const along = (from: number, length: number, space: number, at: number | undefined) =>
+    length <= space || at === undefined ? from + length / 2 : clamp(at, from + space / 2, from + length - space / 2)
+  const fx = along(plate.frame.x, plate.frame.width, room.width, focus?.x)
+  const fy = along(plate.frame.y, plate.frame.height, room.height, focus?.y)
   return clampToPlate({ x: fx + (view.width / 2 - c.x) / k, y: fy + (view.height / 2 - c.y) / k, k }, plate.size, view)
+}
+
+/**
+ * What the close-up's camera keeps in sight in a scene too small for all its seats: the part the keyboard is on;
+ * else the part that is open, together with the skills beside it (so the camera stays put from one skill to the
+ * next); else the part that is selected. Null when nothing in particular is looked at. In the picture's pixels.
+ */
+export function closeFocus(s: PlateScene, close: ClosePlate, focused: string | null, selected: string | null): Point | null {
+  const parts = s.parts
+  if (!parts) return null
+  const seatOf = (id: string | null) => {
+    const part = id ? parts.items.find((i) => i.node === id) : undefined
+    return part ? close.seats[part.place] : null
+  }
+  const open = s.openPlace !== null ? close.seats[s.openPlace] : null
+  const beads = open && s.beads ? s.beads.items : []
+  const ofOpen = (id: string | null) => !!id && !!open && (id === s.open || beads.some((i) => i.node === id))
+  const on = ofOpen(focused) ? null : seatOf(focused)
+  if (on) return { x: on.x, y: on.y }
+  if (open) {
+    const all = [open, ...beads.map((i) => open.beads[i.place])]
+    const xs = all.map((p) => p.x)
+    const ys = all.map((p) => p.y)
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+  }
+  const chosen = seatOf(selected)
+  return chosen ? { x: chosen.x, y: chosen.y } : null
+}
+
+/**
+ * The point of the scene a picture can be shrunk about, down to just covering it, without an edge of it coming
+ * inside: the one that splits the scene as the picture's overhang is split between its two sides. As shares of the
+ * scene's width and height. The close-up arrives by growing from there (see CLOSE_PUSH).
+ */
+export function coverOrigin(cam: Camera, view: View, size: PlateBase['size']): Point {
+  const left = cam.x * cam.k - view.width / 2
+  const right = (size.width - cam.x) * cam.k - view.width / 2
+  const top = cam.y * cam.k - view.height / 2
+  const bottom = (size.height - cam.y) * cam.k - view.height / 2
+  const split = (a: number, b: number) => (a + b > 1e-6 ? clamp(a / (a + b), 0, 1) : 0.5)
+  return { x: split(left, right), y: split(top, bottom) }
 }
 
 /** Where a point of a picture is on screen under a camera given as the point at the scene's middle. */
@@ -371,6 +375,51 @@ export function nameSide(seat: PlateSeat & { fallback?: LabelSide }, cam: Camera
   if (seat.label !== 'right' || !seat.fallback) return seat.label
   const edge = onScreen(cam, view, seat).x + (seat.size * cam.k) / 2 + 8 + room
   return edge <= view.width - view.insets.right - 6 ? 'right' : seat.fallback
+}
+
+/** The room a name takes on screen at a side of its medallion (pixels; a name is at most this large). */
+const NAME = { width: 178, height: 46, gap: 7 }
+
+/**
+ * How far a name above or below its medallion is moved sideways (screen pixels) so it stays in the part of the scene
+ * nothing covers: a medallion right beside the inspector has its name end where the inspector begins.
+ */
+export function nameShift(seat: PlateSeat, side: LabelSide, cam: Camera, view: View): number {
+  if (side !== 'above' && side !== 'below') return 0
+  const x = onScreen(cam, view, seat).x
+  const max = view.width - view.insets.right - 6 - NAME.width / 2
+  const min = Math.min(max, view.insets.left - 14 + NAME.width / 2)
+  return Math.round(clamp(x, min, max) - x)
+}
+
+/**
+ * The side the name of the part that is open goes on, now that its skills sit beside it: the first of above, below,
+ * right and left where the name covers none of them and stays in the part of the scene nothing covers.
+ */
+export function openNameSide(seat: PlateSeat, beside: PlateSeat[], cam: Camera, view: View): LabelSide {
+  const at = onScreen(cam, view, seat)
+  const half = (seat.size * cam.k) / 2
+  const mid = at.x + nameShift(seat, 'above', cam, view)
+  const boxes: Record<LabelSide, Rect> = {
+    above: { x: mid - NAME.width / 2, y: at.y - half - NAME.gap - NAME.height, width: NAME.width, height: NAME.height },
+    below: { x: mid - NAME.width / 2, y: at.y + half + NAME.gap, width: NAME.width, height: NAME.height },
+    right: { x: at.x + half - 13, y: at.y - NAME.height / 2, width: NAME.width, height: NAME.height },
+    left: { x: at.x - half + 13 - NAME.width, y: at.y - NAME.height / 2, width: NAME.width, height: NAME.height },
+  }
+  const clear = (box: Rect) =>
+    box.x >= view.insets.left - 14 &&
+    box.x + box.width <= view.width - view.insets.right &&
+    box.y >= 64 &&
+    box.y + box.height <= view.height - view.insets.bottom + 40 &&
+    beside.every((b) => {
+      const c = onScreen(cam, view, b)
+      const r = (b.size * cam.k) / 2 + 3
+      // The nearest point of the box to the small medallion's middle is farther than its radius.
+      const nx = clamp(c.x, box.x, box.x + box.width)
+      const ny = clamp(c.y, box.y, box.y + box.height)
+      return Math.hypot(c.x - nx, c.y - ny) > r
+    })
+  return (['above', 'below', 'right', 'left'] as LabelSide[]).find((side) => clear(boxes[side])) ?? 'above'
 }
 
 /** How far the camera has pushed in from the overview, 0 … 1 (drives depth of field and the parallax of the push). */

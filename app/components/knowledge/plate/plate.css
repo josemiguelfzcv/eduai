@@ -18,7 +18,9 @@
   --tok-py: 0;
   position: absolute;
   inset: -64px 0 0 0;
+  /* Clipped, and never scrolled: a browser bringing a focused medallion "into view" must not shift the picture. */
   overflow: hidden;
+  overflow: clip;
   outline: none;
   user-select: none;
   -webkit-user-select: none;
@@ -54,6 +56,91 @@
 
 .tok-plate-scene:focus-visible {
   box-shadow: inset 0 0 0 3px var(--tok-gold);
+}
+
+/* ---------- the two pictures: the whole tree, and the close-up that comes in over it ---------- */
+
+.tok-plate-stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* The whole tree stays under the close-up while that comes in, and rests once it is covered. */
+.tok-plate-scene[data-stage='close'] .tok-plate-stage[data-stage-of='course'] {
+  visibility: hidden;
+  transition: visibility 0s linear 1100ms;
+}
+
+/* The close-up arrives as the camera nears the limb: it comes in over the whole tree while that is still moving,
+   and keeps moving the same way until it rests (it grows by a few hundredths: --tok-enter). Leaving, it draws back
+   and clears, and the whole tree is there underneath, already gliding out. */
+.tok-plate-stage[data-stage-of='close'] {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(var(--tok-enter, 0.97));
+  transition:
+    opacity 420ms ease-in,
+    transform 520ms ease-in,
+    visibility 0s linear 520ms;
+}
+
+.tok-plate-scene[data-stage='close'] .tok-plate-stage[data-stage-of='close'] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 560ms cubic-bezier(0.3, 0.1, 0.3, 1) 320ms,
+    transform 1300ms cubic-bezier(0.16, 0.72, 0.24, 1) 320ms,
+    visibility 0s;
+}
+
+/* In a window too small to show all the close-up's seats beside the inspector, its camera follows what is being
+   looked at (the scene marks its picture for that): it glides there. Where they all fit, it never moves. */
+.tok-plate-stage[data-stage-of='close'] .tok-plate-world[data-pans] {
+  transition: transform 620ms var(--tok-ease);
+}
+
+/* With reduced motion one picture simply takes the other's place: no wait either. */
+.tok-on-plate[data-motion='reduced'] .tok-plate-stage,
+.tok-on-plate[data-motion='reduced'] .tok-plate-title,
+.tok-on-plate[data-motion='reduced'] .tok-head {
+  transition-delay: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tok-on-plate .tok-plate-stage,
+  .tok-on-plate .tok-plate-title,
+  .tok-on-plate .tok-head {
+    transition-delay: 0s !important;
+  }
+}
+
+/* Between the two, light: the camera passes under the canopy toward the low sun. */
+.tok-plate-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0;
+  background: radial-gradient(ellipse 74% 84% at var(--fx, 50%) var(--fy, 50%), rgba(255, 238, 186, 0.9) 0%, rgba(250, 210, 124, 0.5) 40%, rgba(240, 190, 96, 0) 80%);
+  animation: tok-plate-veil 1100ms ease-in-out 140ms both;
+}
+
+.tok-plate-veil[data-to='course'] {
+  animation-duration: 760ms;
+  animation-delay: 0ms;
+}
+
+@keyframes tok-plate-veil {
+  0% {
+    opacity: 0;
+  }
+  44% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 /* While the camera glides, the scene sets will-change on the world, and takes it off when the glide ends: the
@@ -152,8 +239,10 @@
   mix-blend-mode: screen;
 }
 
-/* At rest: as bright as the share of the limb's skills that are confirmed. It breathes, slowly. */
+/* At rest: as bright as the share of the limb's skills that are confirmed. It breathes, slowly: the whole drawing
+   fades a little and back, which a browser does without drawing it again. */
 .tok-plate-rest {
+  will-change: opacity;
   animation: tok-plate-breathe 7s ease-in-out infinite;
 }
 
@@ -324,7 +413,7 @@
 
 /* While something else has the student's attention, a medallion steps back: darker and quieter. */
 .tok-plate-node.is-dim .tok-plate-occlude {
-  filter: brightness(0.66) saturate(0.6);
+  filter: brightness(0.84) saturate(0.72);
   transition: filter 500ms var(--tok-ease);
 }
 
@@ -555,8 +644,8 @@
 
 /* Gilt: confirmed. Gold leaf on the stone, and the only finish with a little light of its own. */
 .tok-plate-medal[data-finish='gold'] {
-  --tint: radial-gradient(circle at 36% 28%, #fdeeb4 0%, #f3cb62 38%, #d29c36 80%, #ac7a22 100%);
-  --tint-a: 0.97;
+  --tint: radial-gradient(circle at 36% 28%, #fbeab0 0%, #edc463 36%, #cd9a3c 78%, #a87a28 100%);
+  --tint-a: 0.93;
   --ink: #62400e;
   --ink-lip: rgba(255, 246, 206, 0.7);
   --gloss: 0.3;
@@ -586,10 +675,10 @@
 
 /* Bronze: needs practice. A warm, quiet metal; never a warning colour. */
 .tok-plate-medal[data-finish='bronze'] {
-  --tint: radial-gradient(circle at 36% 28%, #f6d3ae 0%, #d39a66 40%, #a9683a 80%, #84491f 100%);
-  --tint-a: 0.96;
-  --ink: #40260f;
-  --ink-lip: rgba(250, 226, 190, 0.5);
+  --tint: radial-gradient(circle at 36% 28%, #eab887 0%, #c17d47 38%, #96572a 78%, #74401c 100%);
+  --tint-a: 0.97;
+  --ink: #2f1a08;
+  --ink-lip: rgba(250, 226, 190, 0.45);
   --gloss: 0.22;
   --glint: 0.3;
 }
@@ -686,14 +775,14 @@
 .tok-plate-name[data-side='below'] > span {
   left: 0;
   top: calc(var(--half) + 7px);
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% + var(--shift, 0px)));
   text-align: center;
 }
 
 .tok-plate-name[data-side='above'] > span {
   left: 0;
   bottom: calc(var(--half) + 7px);
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% + var(--shift, 0px)));
   text-align: center;
 }
 
@@ -744,20 +833,174 @@
   pointer-events: none;
 }
 
-/* What the picture has no room for, said in words. */
-.tok-plate-note {
+/* ---------- over the close-up: where the student is, as approved (forest green on a haze of light) ---------- */
+
+.tok-plate-title {
   position: absolute;
-  left: 22px;
-  bottom: 80px;
-  z-index: 9;
-  max-width: 330px;
-  padding: 7px 13px;
-  border-radius: 14px;
-  background: rgba(19, 45, 31, 0.86);
-  border: 1px solid rgba(201, 167, 98, 0.55);
+  left: 44px;
+  top: 12px;
+  z-index: 3;
+  max-width: 460px;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    opacity 300ms ease,
+    transform 300ms ease;
+}
+
+.tok.tok-on-plate[data-view='tree']:not(.tok-fill) .tok-plate-title {
+  top: 78px;
+}
+
+.tok-plate-title[data-on] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 520ms ease 700ms,
+    transform 520ms ease 700ms;
+}
+
+.tok-plate-title::before {
+  content: '';
+  position: absolute;
+  inset: -70px -120px -54px -90px;
+  z-index: -1;
+  background: radial-gradient(ellipse 60% 62% at 38% 46%, rgba(252, 248, 236, 0.84), rgba(252, 248, 236, 0.6) 46%, rgba(252, 248, 236, 0) 82%);
+}
+
+.tok-plate-title-kicker {
+  font: 600 12px/1.4 var(--font-sans);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #4a5a4c;
+}
+
+.tok-plate-title-kicker button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #8a6c28;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tok-plate-title-kicker button:hover {
+  background: rgba(195, 163, 100, 0.2);
+}
+
+.tok-plate-title-kicker button:focus-visible {
+  outline: 2px solid var(--tok-forest);
+  outline-offset: 1px;
+}
+
+.tok-plate-title-name {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.06;
+  letter-spacing: -0.018em;
+  color: var(--tok-forest);
+  text-wrap: balance;
+}
+
+.tok-plate-title-tally {
+  margin-top: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: #2f4337;
+}
+
+.tok-plate-title-tally span + span::before {
+  content: '·';
+  margin: 0 9px;
+  color: #8a7a52;
+}
+
+/* ---------- pages: the parts the wood has no place for right now, a press away ---------- */
+
+.tok-plate-pagers {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.tok-plate-pager {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 6px 5px 14px;
+  border-radius: 999px;
+  background: rgba(252, 249, 242, 0.94);
+  border: 1px solid rgba(201, 180, 140, 0.55);
+  box-shadow: 0 14px 30px -18px rgba(40, 30, 10, 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.tok-plate-pager-label {
+  margin-right: 7px;
+  font: 600 11px/1 var(--font-sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #6a6a54;
+}
+
+.tok-plate-pager-now {
+  padding: 0 8px;
+  font: 600 13px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: #2a4234;
+}
+
+.tok-plate-pager button {
+  height: 32px;
+  min-width: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #2a4234;
+  font: 600 13px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.tok-plate-pager button:hover {
+  background: rgba(195, 163, 100, 0.18);
+}
+
+.tok-plate-pager button[aria-current='true'] {
+  background: var(--tok-forest);
   color: var(--tok-ivory);
-  font-size: 12.5px;
-  line-height: 1.4;
+}
+
+.tok-plate-pager button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tok-plate-pager button:focus-visible {
+  outline: 2px solid var(--tok-forest);
+  outline-offset: 2px;
 }
 
 /* ---------- the page's heading, under the canopy: ivory on the shade of the leaves ---------- */
@@ -778,11 +1021,13 @@
 /* While a branch is explored, the inspector says where the student is and what the counts are: the heading steps
    out of the picture (it stays the page's heading for a screen reader) and leaves the limb in sight. */
 .tok-on-plate[data-view='tree'] .tok-head {
-  transition: opacity 400ms var(--tok-ease);
+  /* It comes back once the close-up's own title has cleared. */
+  transition: opacity 400ms var(--tok-ease) 260ms;
 }
 
 .tok-on-plate[data-view='tree']:has(.tok-panel) .tok-head {
   opacity: 0;
+  transition-delay: 0s;
 }
 
 .tok-on-plate[data-view='tree'] .tok-lede {

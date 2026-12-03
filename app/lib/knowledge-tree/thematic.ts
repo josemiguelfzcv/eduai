@@ -13,7 +13,9 @@ import { OTHER_GROUP, type TreeNode, type TreeStructure } from './structure'
 export type ThematicOutline = {
   id: string
   label: string
-  concepts: { id: string; label: string; skills: number[] }[]
+  /** The key of a pictogram for the area's medallion, if the outline's author chose one. */
+  icon?: string
+  concepts: { id: string; label: string; icon?: string; skills: number[] }[]
 }[]
 
 /**
@@ -65,11 +67,12 @@ export function thematicStructure(course: AcademicCourse, outline: ThematicOutli
       caption: `Area ${i + 1} of ${outline.length}`,
       parent: root,
       growth: i,
+      ...(area.icon ? { icon: area.icon } : {}),
     })
     nodes[root].children.push(topic)
     area.concepts.forEach((c, j) => {
       const concept = nodeId('concept', c.id)
-      nodes[concept] = node({ id: concept, kind: 'branch', ref: { kind: 'concept', id: c.id }, label: c.label, caption: area.label, parent: topic, growth: j })
+      nodes[concept] = node({ id: concept, kind: 'branch', ref: { kind: 'concept', id: c.id }, label: c.label, caption: area.label, parent: topic, growth: j, ...(c.icon ? { icon: c.icon } : {}) })
       nodes[topic].children.push(concept)
       for (const id of c.skills) addSkill(id, concept)
     })

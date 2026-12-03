@@ -27,6 +27,11 @@ export type TreeNode = {
   state: SkillStateName | null
   /** Other parts that also hold it (membership only: never drawn as a relation). */
   alsoIn: string[]
+  /**
+   * The key of a pictogram for its medallion, where whoever made the structure knows one. The records hold none, so
+   * a course read from them never sets it: its medallions show what kind of part each is, and a lecture's number.
+   */
+  icon?: string
 }
 
 export type TreeStructure = {

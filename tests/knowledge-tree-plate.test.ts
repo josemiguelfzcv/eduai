@@ -125,10 +125,10 @@ describe('a course on the picture', () => {
     assert.deepEqual(five.limbs.slice(0, 4).map((l) => [l.limb.id, l.node]), four.limbs.map((l) => [l.limb.id, l.node]))
     assert.deepEqual(five.limbs.map((l) => l.limb.id), plate.limbs.map((l) => l.id))
     assert.deepEqual(five.unplaced, [])
-    // Each area's three concepts are on the three places of its limb, in order.
+    // Each area's first three concepts are on the three places of its limb, in order; a fourth is counted.
     for (const l of five.limbs) {
       assert.equal(l.slots.length, 3)
-      assert.equal(l.more, 0)
+      assert.equal(l.slots.length + l.more, areas('area-added').structure.nodes[l.node].children.length)
       assert.deepEqual(l.slots.map((s) => s.seat), l.limb.slots)
     }
   })

@@ -65,7 +65,7 @@ describe('the tree on the approved picture', () => {
     const html = scene(byArea())
     assert.equal(count(html, /<button type="button" class="tok-plate-coin"/g), 5)
     assert.equal(count(html, /aria-expanded="false"/g), 5)
-    assert.match(html, /aria-label="Area 1 of 5: Modeling\. 8 of 9 skills confirmed, 1 due for review\."/)
+    assert.match(html, /aria-label="Area 1 of 5: Modeling\. 10 of 11 skills confirmed, 1 due for review\."/)
     assert.match(html, /aria-label="Area 5 of 5: Control design\. 0 of 9 skills confirmed\."/)
     assert.deepEqual([...html.matchAll(/data-limb="([a-z-]+)"/g)].map((m) => m[1]), OLIVE_PLATE.limbs.map((l) => l.id))
     // The states are the policy's own, shown as finishes; the rim says the share in gold.
@@ -157,7 +157,7 @@ describe('the tree’s own page, with the picture as its scene', () => {
     assert.match(html, /class="tok tok-on-plate"[^>]*data-view="tree" data-art="plate"/)
     const text = words(html)
     assert.match(text, /Tree of Knowledge Synthetic/)
-    assert.match(text, /16 of 45 skills confirmed/)
+    assert.match(text, /18 of 50 skills confirmed/)
     assert.match(text, /Every area of the course is a limb\./)
     assert.ok(!/\d+ lectures?\b/.test(text), 'by area, the heading does not count lectures')
     assert.match(html, /role="group" aria-label="View"/)

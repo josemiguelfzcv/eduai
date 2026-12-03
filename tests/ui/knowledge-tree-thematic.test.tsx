@@ -71,7 +71,7 @@ describe('the inspector and the list, on a hierarchy by area', () => {
     assert.equal(count(html, /<section /g), 5)
     assert.equal(count(html, /Show in tree/g), m.course.skills.length)
     const text = words(html)
-    assert.match(text, /Modeling 8 of 9 skills confirmed SIGNALS AND SYSTEMS|Modeling 8 of 9 skills confirmed Signals and systems/i)
+    assert.match(text, /Modeling 10 of 11 skills confirmed SIGNALS AND SYSTEMS|Modeling 10 of 11 skills confirmed Signals and systems/i)
     for (const area of m.outline) for (const c of area.concepts) assert.ok(text.includes(c.label), c.label)
   })
 
@@ -93,7 +93,7 @@ describe('the tree’s page, given another hierarchy', () => {
       <TreeOfKnowledge detail={m.detail} actions={noop} memory={null} structureOf={(course) => thematicStructure(course, m.outline)} lede="Every area of the course is a branch." />,
     )
     const text = words(html)
-    assert.match(text, /16 of 45 skills confirmed/)
+    assert.match(text, /18 of 50 skills confirmed/)
     assert.match(text, /Every area of the course is a branch\./)
     assert.ok(!/\d+ lectures?\b/.test(text), 'by area, the heading does not count lectures')
     assert.equal(count(html, /<button type="button" class="tok-medallion"/g), 5, 'five areas, five branches of the painted tree')

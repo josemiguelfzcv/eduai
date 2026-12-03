@@ -5,14 +5,16 @@
 // repainted.
 //
 // A picture's wood doesn't grow: the whole tree offers five limbs, the close-up six places along its two limbs and
-// three or four smaller places beside each.
+// three or four smaller places beside each. So the parts of a course take those places a page at a time (see
+// "Pages" below): every part can be reached on the wood itself, and no more than a page is on it at once.
 
 import closeUp from './plate/branch.json'
 import scene from './plate/olive.json'
 import { fitRect, visibleCentre, type Camera, type View } from './camera'
 import { clamp, type Point, type Rect } from './geometry'
+import type { TreeUI } from './interaction'
 import type { LabelSide } from './labels'
-import { inGrowthOrder, type TreeStructure } from './structure'
+import { inGrowthOrder, pathTo, type TreeStructure } from './structure'
 
 /** A place on the bark where a medallion sits. Pixels of the picture. */
 export type PlateSeat = {
@@ -190,6 +192,115 @@ export function seatOf(structure: TreeStructure, placement: PlatePlacement, id: 
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Pages: every part of a course on the wood, a page at a time, each part always on the same page and at the same
+// place. The part that joined i-th is on page ⌊i / places⌋, at place i mod places: it keeps both when others join.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The page a part is on, by the order it joined its parent in. */
+export const pageOf = (index: number, per: number) => (per > 0 ? Math.floor(index / per) : 0)
+
+export type Page = {
+  /** Whose parts these are. */
+  parent: string
+  page: number
+  pages: number
+  /** How many places a page has. */
+  per: number
+  total: number
+  /** The parts on this page, each at its place (0 … per - 1). */
+  items: { node: string; place: number }[]
+}
+
+/** One page of a parent's parts (given in the order they joined). A page that doesn't exist becomes the nearest. */
+export function pageItems(parent: string, parts: string[], per: number, page: number): Page {
+  const places = Math.max(1, per)
+  const pages = Math.max(1, Math.ceil(parts.length / places))
+  const at = clamp(Math.round(page) || 0, 0, pages - 1)
+  return { parent, page: at, pages, per: places, total: parts.length, items: parts.slice(at * places, (at + 1) * places).map((node, place) => ({ node, place })) }
+}
+
+/** What a page holds, in words: "1–5" or "7". */
+export const pageRange = (page: number, per: number, total: number) => {
+  const from = page * per + 1
+  const to = Math.min(total, (page + 1) * per)
+  return from === to ? `${from}` : `${from}–${to}`
+}
+
+export type PlateScene = {
+  /** The whole tree, or the close-up of one main branch. */
+  stage: 'course' | 'close'
+  /** The course's main branches on the limbs of the whole tree. */
+  limbs: Page
+  /** The main branch the close-up shows, and its parts on the close-up's seats. */
+  branch: string | null
+  parts: Page | null
+  /** The part that is open in the close-up (one with parts of its own), the place it is at, and those parts beside it. */
+  open: string | null
+  openPlace: number | null
+  beads: Page | null
+}
+
+/**
+ * What is on the wood, from what the student has open. The page of each level follows the selection (the page that
+ * holds what is open or selected); where nothing of a level is selected, it is the page the student turned to.
+ */
+export function plateScene(
+  structure: TreeStructure,
+  ui: Pick<TreeUI, 'selected' | 'expanded'>,
+  turned: Record<string, number>,
+  course: Plate,
+  close: ClosePlate,
+): PlateScene {
+  const nodes = structure.nodes
+  const on = new Set<string>([...ui.expanded, ...(ui.selected ? pathTo(structure, ui.selected) : [])])
+  const page = (parent: string, per: number) => {
+    const parts = inGrowthOrder(structure, nodes[parent]?.children ?? [])
+    const held = parts.findIndex((p) => on.has(p))
+    return pageItems(parent, parts, per, held >= 0 ? pageOf(held, per) : (turned[parent] ?? 0))
+  }
+  const limbs = page(structure.root, course.limbs.length)
+  const first = ui.expanded[0]
+  const branch = first && nodes[first]?.kind === 'branch' && nodes[first].parent === structure.root ? first : null
+  if (!branch) return { stage: 'course', limbs, branch: null, parts: null, open: null, openPlace: null, beads: null }
+  const parts = page(branch, close.seats.length)
+  const second = ui.expanded[1]
+  const at = second ? parts.items.find((i) => i.node === second) : undefined
+  const open = at && nodes[at.node]?.kind === 'branch' ? at.node : null
+  const openPlace = open && at ? at.place : null
+  const places = openPlace === null ? 0 : close.seats[openPlace].beads.length
+  return { stage: 'close', limbs, branch, parts, open, openPlace, beads: open && places > 0 ? page(open, places) : null }
+}
+
+export type Shown = { stage: 'course' | 'close'; node: string; seat: PlateSeat; energy: PlateSprite | null }
+
+/**
+ * Where a node is on the wood right now: its own medallion, or that of the nearest part above it that has one on the
+ * page shown. Null when none is (it is on another page, or the close-up shows another branch).
+ */
+export function whereShown(structure: TreeStructure, s: PlateScene, id: string, course: Plate, close: ClosePlate): Shown | null {
+  let at: string | null = id
+  for (let guard = 0; at && guard < 16; guard++) {
+    if (s.stage === 'close') {
+      const bead = s.beads?.items.find((i) => i.node === at)
+      if (bead && s.openPlace !== null) {
+        const seat = close.seats[s.openPlace]
+        return { stage: 'close', node: at, seat: seat.beads[bead.place], energy: close.limbs.find((l) => l.id === seat.limb)?.energy ?? null }
+      }
+      const part = s.parts?.items.find((i) => i.node === at)
+      if (part) {
+        const seat = close.seats[part.place]
+        return { stage: 'close', node: at, seat, energy: close.limbs.find((l) => l.id === seat.limb)?.energy ?? null }
+      }
+    } else {
+      const limb = s.limbs.items.find((i) => i.node === at)
+      if (limb) return { stage: 'course', node: at, seat: course.limbs[limb.place].anchor, energy: course.limbs[limb.place].energy }
+    }
+    at = structure.nodes[at]?.parent ?? null
+  }
+  return null
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The camera: on rails. The whole picture, or one limb; never a free orbit.
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -229,6 +340,37 @@ export function limbShot(limb: PlateLimb, size: Plate['size'], view: View, overv
   // A limb at the picture's right edge can only be brought clear of the inspector by letting that edge come in
   // under it.
   return clampToPlate(middle, size, view, pastRightEdge(view))
+}
+
+/**
+ * How much closer than "the picture covers the scene" the close-up rests: it arrives still pushing in, by this much,
+ * so the move toward the limb carries through the change of picture.
+ */
+export const CLOSE_PUSH = 1.03
+
+/**
+ * The camera on the close-up: the picture covering the scene, its seats in the part nothing covers. It doesn't move
+ * while the close-up is explored: this picture is already near.
+ */
+export function closeShot(plate: ClosePlate, view: View): Camera {
+  const k = Math.max(view.width / plate.size.width, view.height / plate.size.height) * CLOSE_PUSH
+  const c = visibleCentre(view)
+  const fx = plate.frame.x + plate.frame.width / 2
+  const fy = plate.frame.y + plate.frame.height / 2
+  return clampToPlate({ x: fx + (view.width / 2 - c.x) / k, y: fy + (view.height / 2 - c.y) / k, k }, plate.size, view)
+}
+
+/** Where a point of a picture is on screen under a camera given as the point at the scene's middle. */
+export const onScreen = (cam: Camera, view: View, p: Point): Point => ({ x: (p.x - cam.x) * cam.k + view.width / 2, y: (p.y - cam.y) * cam.k + view.height / 2 })
+
+/**
+ * The side a seat's name goes on: its usual side while the name stays clear of the inspector there, its other side
+ * otherwise. `room` is the widest a name is, in screen pixels.
+ */
+export function nameSide(seat: PlateSeat & { fallback?: LabelSide }, cam: Camera, view: View, room = 190): LabelSide {
+  if (seat.label !== 'right' || !seat.fallback) return seat.label
+  const edge = onScreen(cam, view, seat).x + (seat.size * cam.k) / 2 + 8 + room
+  return edge <= view.width - view.insets.right - 6 ? 'right' : seat.fallback
 }
 
 /** How far the camera has pushed in from the overview, 0 … 1 (drives depth of field and the parallax of the push). */

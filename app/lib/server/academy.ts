@@ -18,6 +18,7 @@ import { HttpError } from './auth'
 import { computeLearner, summarizeLearner, type EventRow, type ProfileRow } from './learner'
 import { STATE_LABEL } from '../mastery'
 import { learningActions, materialInfos, sessionAnswers, summaryOf, type Learning } from './learning-data'
+import { treeFieldsFor } from './knowledge-tree'
 import type { DatedDeadline, IdeaSummary, LastSession, MaterialSummary } from '../academy'
 
 export const SETUP_MESSAGE =
@@ -205,7 +206,17 @@ export function buildSnapshot(data: AcademyData, today: string, loop?: Loop): Ac
   }
 }
 
-export function buildCourseDetail(data: AcademyData, courseId: number, today: string, loop?: Loop): CourseDetail {
+/**
+ * One course's details. `options.tree` (LYCEO_KNOWLEDGE_TREE): each idea also carries what the Tree of Knowledge reads
+ * of it (IdeaTreeFields). Without it the details are exactly what they always were.
+ */
+export function buildCourseDetail(
+  data: AcademyData,
+  courseId: number,
+  today: string,
+  loop?: Loop,
+  options: { tree?: boolean } = {},
+): CourseDetail {
   const { lessons, deadlines, courses } = derive(data, today)
   const course = courses.find((c) => c.id === courseId)
   if (!course) throw new HttpError(404, 'That course does not exist or is not yours.')
@@ -216,6 +227,7 @@ export function buildCourseDetail(data: AcademyData, courseId: number, today: st
   let materials: MaterialSummary[] | undefined
   if (loop) {
     const l = loop.learning
+    const treeFields = options.tree ? treeFieldsFor(l, courseId) : null
     const firstAnswer = new Map<number, string>()
     for (const a of l.answers) {
       if (a.verdict === 'unclear' || a.needsReview) continue
@@ -238,6 +250,7 @@ export function buildCourseDetail(data: AcademyData, courseId: number, today: st
           lastAnswerDay: st.lastAnswerDay,
           confirmedOn: st.confirmedOn,
           reviewDueOn: st.reviewDueOn,
+          ...(treeFields?.has(s.id) ? { tree: treeFields.get(s.id) } : {}),
         }
       })
     const counts = new Map(materialInfos(l).map((m) => [m.id, m.skillIds.length]))

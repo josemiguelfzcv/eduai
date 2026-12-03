@@ -1,5 +1,10 @@
 /** Which parts of Lyceo this deployment runs for the signed-in student. */
-export type Features = { learningLoop: boolean; accountDeletion?: boolean }
+export type Features = {
+  learningLoop: boolean
+  accountDeletion?: boolean
+  /** LYCEO_KNOWLEDGE_TREE: a course's Knowledge Map opens as the Tree of Knowledge. Off, it's the list. */
+  knowledgeTree?: boolean
+}
 
 /**
  * What the app knows once it has asked. `signedOut`: the server refuses the session this device holds, so nothing

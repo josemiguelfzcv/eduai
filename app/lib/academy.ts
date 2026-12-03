@@ -4,7 +4,7 @@
 
 import { normalizeLesson, type LearnerSummary } from './lesson'
 
-import type { SkillStateName } from './mastery'
+import type { Facet, Help, SkillStateName } from './mastery'
 import type { SessionSummary } from './study'
 
 export type DeadlineKind = 'exam' | 'quiz' | 'assignment' | 'project' | 'other'
@@ -123,6 +123,35 @@ export type IdeaSummary = {
   lastAnswerDay?: string | null
   confirmedOn?: string | null
   reviewDueOn?: string | null
+  /** Only where the Tree of Knowledge is on (LYCEO_KNOWLEDGE_TREE): see IdeaTreeFields. */
+  tree?: IdeaTreeFields
+}
+
+/**
+ * What the Tree of Knowledge reads of a skill beyond its state, from the same records: where the course teaches it,
+ * the kinds of understanding it involves, and what its answers show so far. Nothing here is a second verdict on the
+ * skill; the state stays the mastery policy's.
+ */
+export type IdeaTreeFields = {
+  /** The course's materials that teach it (any role), as the skill map recorded them. */
+  materialIds: number[]
+  facets: Facet[]
+  /**
+   * Its facets with at least one answer that counts as proof under the mastery policy: given on the student's own,
+   * graded by a rule or by two gradings that agreed, and right.
+   */
+  shownFacets: Facet[]
+  evidence: {
+    /** Graded answers (an unclear one, or one whose grading is uncertain, is left out, as the policy leaves it). */
+    answers: number
+    /** Of those, the ones that count as proof. */
+    onOwn: number
+    /** Different days with a proof. */
+    days: number
+    /** Answers left out because their grading was uncertain. */
+    uncertain: number
+    lastHelp: Help | null
+  }
 }
 
 export type MaterialSummary = {

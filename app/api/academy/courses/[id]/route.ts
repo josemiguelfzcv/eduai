@@ -10,6 +10,7 @@ import {
   toCourse,
 } from '../../../../lib/server/academy'
 import { syncSoon } from '../../../../lib/server/calendar-sync'
+import { knowledgeTreeEnabled } from '../../../../lib/server/knowledge-tree'
 import { learningLoopEnabled, loadLearning } from '../../../../lib/server/learning-data'
 import { courseMaterials } from '../../../../lib/server/lessons'
 import { deleteMaterialFiles } from '../../../../lib/server/materials'
@@ -33,7 +34,9 @@ export async function GET(req: NextRequest, { params }: Context) {
       loop ? courseMaterials(db, id) : undefined,
     ])
     return NextResponse.json({
-      ...buildCourseDetail(data, id, today, learning ? { learning, now: new Date() } : undefined),
+      ...buildCourseDetail(data, id, today, learning ? { learning, now: new Date() } : undefined, {
+        tree: knowledgeTreeEnabled(),
+      }),
       lectures,
     })
   } catch (err) {

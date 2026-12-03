@@ -1,0 +1,325 @@
+/* Learning Identity. Everything here is under .li (the section's frame) or .li-dialog, and named li-. */
+
+.li-page {
+  container-type: inline-size;
+}
+
+/* ---- the stage a figure stands on: deep green, a picture at one end, words at the other ---- */
+
+.li-hero {
+  --stage-a: #1f4d2d;
+  --stage-b: #163d22;
+  --stage-c: #0f2e18;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  overflow: hidden;
+  /* As tall as the design draws it; taller only where a narrow page makes its words wrap. */
+  --stage-h: clamp(288px, 23.6cqw, 322px);
+  --statue-h: calc(clamp(288px, 23.6cqw, 322px) * 2.46);
+  min-height: var(--stage-h);
+  border-radius: 20px;
+  background: linear-gradient(115deg, var(--stage-a), var(--stage-b) 52%, var(--stage-c));
+  color: var(--color-ivory);
+  box-shadow:
+    0 18px 36px -22px rgba(18, 44, 22, 0.85),
+    inset 0 0 0 1px rgba(227, 198, 117, 0.22);
+}
+
+/* The Overview's stage is lower than the profile's, and a family's is a band: as the designs draw them. On the band
+   the figure is drawn smaller, so that its head and shoulders still stand inside. */
+.li-hero[data-stage='summary'] {
+  --stage-h: clamp(252px, 20.6cqw, 282px);
+}
+.li-hero[data-stage='family'] {
+  --stage-h: clamp(200px, 16.4cqw, 226px);
+  --statue-h: calc(clamp(288px, 23.6cqw, 322px) * 1.96);
+}
+
+/* The colonnade behind the figure: a picture Lyceo already had, dimmed into the stage. */
+.li-hero-scene {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -2;
+  width: 60%;
+  /* It fades into the stage, whatever the stage's own colour is there. */
+  mask-image: linear-gradient(to right, #000 52%, transparent 98%);
+}
+.li-hero-scene[data-side='right'] {
+  inset: 0 0 0 auto;
+  mask-image: linear-gradient(to left, #000 52%, transparent 98%);
+}
+.li-hero-scene img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 8% 32%;
+  filter: saturate(1.05) brightness(0.78) sepia(0.12);
+}
+.li-hero-scene[data-side='right'] img {
+  transform: scaleX(-1);
+}
+.li-hero-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(22, 61, 34, 0.3) 0%, rgba(22, 61, 34, 0.42) 46%, var(--stage-b) 94%),
+    linear-gradient(0deg, rgba(15, 46, 24, 0.66), transparent 46%);
+}
+.li-hero-scene[data-side='right']::after {
+  background:
+    linear-gradient(270deg, rgba(22, 61, 34, 0.3) 0%, rgba(22, 61, 34, 0.42) 46%, var(--stage-b) 94%),
+    linear-gradient(0deg, rgba(15, 46, 24, 0.66), transparent 46%);
+}
+
+/* The figure: its head near the top of the stage, cut at the lap by the stage's lower edge. */
+.li-hero-statue {
+  position: absolute;
+  top: 5px;
+  left: 29.5%;
+  z-index: -1;
+  height: var(--statue-h);
+  width: auto;
+  max-width: none;
+  transform: translateX(-49%);
+  filter: drop-shadow(0 18px 22px rgba(8, 26, 12, 0.55));
+  user-select: none;
+  pointer-events: none;
+}
+.li-hero-statue[data-side='right'] {
+  left: 69%;
+}
+
+@container (width < 56rem) {
+  .li-hero-statue:not([data-side='right']) {
+    left: 21%;
+  }
+}
+
+/* Where the figure can't be drawn: its emblem, large and faint. */
+.li-hero-emblem {
+  position: absolute;
+  top: 50%;
+  left: 27%;
+  z-index: -1;
+  transform: translate(-50%, -50%);
+  opacity: 0.9;
+}
+.li-hero-emblem[data-side='right'] {
+  left: 76%;
+}
+
+.li-hero-frond {
+  position: absolute;
+  top: -96px;
+  right: -74px;
+  z-index: -1;
+  width: 214px;
+  transform: rotate(-16deg);
+  opacity: 0.92;
+  filter: saturate(0.92) brightness(0.92);
+  user-select: none;
+  pointer-events: none;
+}
+
+/* A thin gold line just inside the stage's edge. */
+.li-hero-frame {
+  position: absolute;
+  inset: 11px;
+  z-index: -1;
+  border: 1px solid rgba(227, 198, 117, 0.42);
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.li-kicker {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: #e3c675;
+  white-space: nowrap;
+}
+
+.li-gold {
+  background: linear-gradient(180deg, #efd48f, #d6b262);
+  color: #2a2311;
+  box-shadow:
+    0 8px 18px -10px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.li-gold:hover {
+  background: linear-gradient(180deg, #f4dc9f, #dcb96b);
+}
+
+/* A medal is as large as it is told to be, and no larger than its column allows where it is allowed to give. */
+.li-medal {
+  width: var(--medal);
+  height: var(--medal);
+}
+.li-medal[data-fluid] {
+  width: clamp(68px, 6.9cqw, var(--medal));
+  height: clamp(68px, 6.9cqw, var(--medal));
+}
+
+/* ---- dialogs ---- */
+
+.li-dialog::backdrop {
+  background: rgba(16, 28, 19, 0.5);
+  backdrop-filter: blur(2px);
+}
+
+/* ---- the reveal: one room that never changes, and the figure appearing in it ---- */
+
+.li-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #10301a;
+  color: var(--color-ivory);
+  box-shadow:
+    0 18px 36px -22px rgba(18, 44, 22, 0.85),
+    inset 0 0 0 1px rgba(227, 198, 117, 0.22);
+}
+
+.li-hall {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 2.1;
+  width: 100%;
+  background: #163d22;
+}
+/* The room's picture at its own shape, a little of its top out of sight. Everything in it is placed by shares of it. */
+.li-hall-plate {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 1672 / 941;
+  transform: translateY(-5.9%);
+}
+.li-hall-room {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.li-hall-statue {
+  position: absolute;
+  opacity: 0;
+  transform: translateY(1.6%);
+  filter: drop-shadow(0 10px 14px rgba(60, 40, 10, 0.35));
+  transition:
+    opacity 1300ms ease,
+    transform 1500ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  user-select: none;
+}
+.li-hall-shade {
+  position: absolute;
+  left: 41.6%;
+  top: 67.4%;
+  width: 16.8%;
+  height: 3.4%;
+  border-radius: 50%;
+  background: rgba(70, 45, 10, 0.5);
+  filter: blur(7px);
+  opacity: 0;
+  transition: opacity 1300ms ease;
+}
+.li-stage[data-step='figure'] .li-hall-statue,
+.li-stage[data-step='name'] .li-hall-statue {
+  opacity: 1;
+  transform: none;
+}
+.li-stage[data-step='figure'] .li-hall-shade,
+.li-stage[data-step='name'] .li-hall-shade {
+  opacity: 1;
+}
+/* The room dims a little while nothing stands in it yet, and comes up as the figure does. */
+.li-hall::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 58%, rgba(16, 48, 26, 0) 30%, rgba(16, 48, 26, 0.42) 100%);
+  transition: opacity 1400ms ease;
+  pointer-events: none;
+}
+.li-stage[data-step='figure'] .li-hall::after,
+.li-stage[data-step='name'] .li-hall::after {
+  opacity: 0.45;
+}
+
+/* Where the room can't be drawn: a plain stage, and the family's emblem in it. */
+.li-plain {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2.1;
+  width: 100%;
+  background: radial-gradient(ellipse at 50% 60%, #235534, #10301a 78%);
+}
+
+.li-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 28px;
+  min-height: 112px;
+  padding: 18px 30px 20px;
+  background: linear-gradient(180deg, #17402a, #10301a);
+  border-top: 1px solid rgba(227, 198, 117, 0.3);
+}
+
+/* What the reveal says, a line at a time. */
+.li-appear {
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 700ms ease,
+    transform 800ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.li-appear[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+/* The profile arriving after the reveal. */
+.li-arrive {
+  animation: li-arrive 700ms ease both;
+}
+@keyframes li-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* With motion reduced, nothing moves or eases: each state is simply there. */
+.li[data-calm] .li-hall-statue,
+.li[data-calm] .li-hall-shade,
+.li[data-calm] .li-hall::after,
+.li[data-calm] .li-appear,
+.li-dialog[data-calm] .li-hall-statue,
+.li-dialog[data-calm] .li-hall-shade,
+.li-dialog[data-calm] .li-hall::after,
+.li-dialog[data-calm] .li-appear {
+  transition: none;
+  transform: none;
+}
+.li[data-calm] .li-arrive {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .li-hall-statue,
+  .li-hall-shade,
+  .li-hall::after,
+  .li-appear {
+    transition: none;
+    transform: none;
+  }
+  .li-arrive {
+    animation: none;
+  }
+}

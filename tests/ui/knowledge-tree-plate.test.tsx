@@ -326,6 +326,22 @@ describe('where the prototype is kept', () => {
     assert.match(academy, /user: null, courses, details, problems: \{\}, loadCourse: nothing, loadAll: nothing, reloadCourses: nothing/)
   })
 
+  test('the gallery’s two experiments stay in the gallery: left out, the scene is as it was, and nothing else passes them', () => {
+    // Left out, the whole tree is framed as it was and the wind is on: the scene the Knowledge Map would be given.
+    assert.match(readSource('app/components/knowledge/plate/PlateScene.tsx'), /\n {2}framing = 1,\n {2}wind = true,\n {2}onFramed,\n/)
+    const html = scene(byArea())
+    assert.ok(!html.includes('tok-plate-past'), 'no stand-in above the picture')
+    // They move where the camera rests and still the picture's pixels: what the scene says is the same with them.
+    assert.equal(scene(byArea(), initialUI, { framing: 0.8, wind: false }), html)
+    // The gallery passes them from one place, to every scene it offers; the product's pages never do.
+    const gallery = readSource('app/dev/tree/cinematic/Gallery.tsx')
+    assert.equal(count(gallery, /<PlateScene /g), 1)
+    assert.match(gallery, /<PlateScene \{\.\.\.p\} framing=\{e\.framing\} wind=\{e\.wind\} onFramed=\{e\.onFramed\} \/>/)
+    assert.match(gallery, /createContext<Experiment>\(\{ framing: 1, wind: true \}\)/)
+    for (const path of ['app/courses/[id]/knowledge-map/page.tsx', 'app/components/knowledge/TreeOfKnowledge.tsx', 'app/components/knowledge/TreeScene.tsx'])
+      assert.ok(!/framing|onFramed|\bwind\b|calm/i.test(readSource(path)), path)
+  })
+
   test('the living picture only moves the picture’s own pixels, and gives way when it can’t keep up', () => {
     const source = readSource('app/components/knowledge/plate/LivingPlate.tsx')
     // One program, three textures (the picture, its maps, its thread); no library.

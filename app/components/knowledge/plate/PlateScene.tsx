@@ -40,6 +40,7 @@ import {
   onScreen,
   openNameSide,
   pageRange,
+  plateFraming,
   plateOverview,
   plateScene,
   plateTransform,
@@ -49,6 +50,7 @@ import {
   threadsOn,
   whereShown,
   type ClosePlate,
+  type LooseFraming,
   type Page,
   type Plate,
   type PlateBase,
@@ -201,6 +203,9 @@ export function PlateScene({
   living = true,
   minFps,
   foliage = true,
+  framing = 1,
+  wind = true,
+  onFramed,
 }: TreeSceneProps & {
   plate?: Plate
   close?: ClosePlate
@@ -210,6 +215,17 @@ export function PlateScene({
   minFps?: number
   /** The approved hanging foliage in front of the close-up and between the pictures. Off: the two pictures alone. */
   foliage?: boolean
+  /**
+   * Experiments of the development gallery; nothing else passes them, and left out the scene is as it was.
+   * `framing`: the whole tree drawn at this size against the overview, under 1. The overview is already the smallest
+   * the picture covers the scene at, so the picture then stops short of the scene's top (plateFraming), and the
+   * scene shows it again there, mirrored at its own edge and out of focus: a stand-in for a taller picture, to judge
+   * the framing by. `wind`: off, the pictures' pixels hold still unless the viewer or the camera moves them;
+   * the thread, the light and everything else carry on. `onFramed` is told what a framing came to in this scene.
+   */
+  framing?: number
+  wind?: boolean
+  onFramed?: (framing: LooseFraming | null) => void
 }) {
   const sceneRef = useRef<HTMLDivElement | null>(null)
   const worldRef = useRef<HTMLDivElement | null>(null)
@@ -254,11 +270,16 @@ export function PlateScene({
     [size, panelOpen, fill],
   )
   const overview = useMemo(() => (view ? plateOverview(plate.size, view) : null), [view, plate])
+  // The gallery's experiment: the whole tree at rest, drawn smaller than the overview. Only the resting camera
+  // changes; a limb is still approached to the same shot, measured from the overview as before.
+  const loose = useMemo(() => (view ? plateFraming(plate.size, view, framing) : null), [view, plate, framing])
+  const rest = loose && loose.short > 0 ? loose.camera : overview
+  useEffect(() => onFramed?.(loose), [onFramed, loose])
   const focus = useMemo(() => {
     const at = scene.branch ? scene.limbs.items.find((i) => i.node === scene.branch) : undefined
     return at ? plate.limbs[at.place] : null
   }, [scene, plate])
-  const target = useMemo<Camera | null>(() => (view && overview ? (focus ? limbShot(focus, plate.size, view, overview.k) : overview) : null), [view, overview, focus, plate])
+  const target = useMemo<Camera | null>(() => (view && overview ? (focus ? limbShot(focus, plate.size, view, overview.k) : rest) : null), [view, overview, rest, focus, plate])
   // The close-up's camera doesn't move while all its seats fit beside the inspector: its picture is already near,
   // and it only settles as it arrives (in the styles). In a smaller window it follows what is being looked at: the
   // medallion the keyboard is on, the concept that is open with its skills, the skill that is selected.
@@ -283,7 +304,9 @@ export function PlateScene({
       const push = pushIn(c.k, baseK)
       if (el) {
         el.style.setProperty('--tok-k', c.k.toFixed(4))
-        el.style.setProperty('--tok-ns', Math.pow(c.k / baseK, -0.42).toFixed(4))
+        // Medallions grow less than the picture as the camera pushes in. Drawn smaller than the overview (the
+        // gallery's framing experiment) they shrink with it: the same scene, smaller.
+        el.style.setProperty('--tok-ns', Math.pow(Math.max(1, c.k / baseK), -0.42).toFixed(4))
         el.style.setProperty('--tok-push', push.toFixed(3))
         // The depth of field is only worked out while the camera is pushed in.
         if (push > 0.004) el.dataset.pushed = ''
@@ -319,6 +342,10 @@ export function PlateScene({
     gliding.current = requestAnimationFrame(step)
   }, [targetKey, target, view, overview, reducedMotion, focusDepth, put])
   useEffect(() => () => cancelAnimationFrame(gliding.current), [])
+  useEffect(() => {
+    courseLive.current.calm = !wind
+    closeLive.current.calm = !wind
+  }, [wind])
 
   // ---- between the two pictures: both are drawn while one comes in over the other, then the covered one rests ----
   useEffect(() => {
@@ -517,6 +544,8 @@ export function PlateScene({
   const focusAt = view && centre ? { '--fx': `${((centre.x / view.width) * 100).toFixed(1)}%`, '--fy': `${((centre.y / view.height) * 100).toFixed(1)}%` } : {}
   const origin = view && closeCam ? coverOrigin(closeCam, view, close.size) : { x: 0.5, y: 0.5 }
   const uid = `tokp${course.id}`
+  // How far above the picture's top edge the scene shows while framed loosely, in the picture's pixels.
+  const past = loose && loose.short > 0 ? Math.ceil(loose.short / loose.camera.k) + 2 : 0
   const worldOf = (p: PlateBase) =>
     ({ width: p.size.width, height: p.size.height, '--pw': p.size.width, '--ph': p.size.height, '--occlusion': `url(${plateUrl(p, p.occlusion)})`, '--light-map': `url(${plateUrl(p, p.light)})` }) as React.CSSProperties
   const maskOf = (p: PlateBase) => ({ WebkitMaskImage: `url(${plateUrl(p, p.surface)})`, maskImage: `url(${plateUrl(p, p.surface)})` })
@@ -612,6 +641,18 @@ export function PlateScene({
                 l.stage === 'course' && (
                   <i key={`${lighting.key}:${l.node}`} className="tok-plate-bloom" style={{ ...seatVars(l.seat), '--delay': `${l.run - 70}ms` } as React.CSSProperties} aria-hidden="true" />
                 ),
+            )}
+
+            {/* The gallery's framing experiment: above the picture's top edge there is no picture. It is shown again
+                there, mirrored at that edge and out of focus, and goes out of focus a little below the edge too, over
+                the picture and the light on its bark alike, so no line shows where it ends. */}
+            {past > 0 && (
+              <div className="tok-plate-past" style={{ '--past': `${past}px`, '--plate': `url(${plateUrl(plate, plate.plate)})` } as React.CSSProperties} aria-hidden="true">
+                <span>
+                  <i />
+                  <i />
+                </span>
+              </div>
             )}
 
             <div

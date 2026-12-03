@@ -13,6 +13,7 @@ import {
   matrix3d,
   OLIVE_PLATE,
   pastRightEdge,
+  plateFraming,
   plateOverview,
   plateScene,
   plateTransform,
@@ -194,6 +195,48 @@ describe('the camera on the picture', () => {
     assert.equal(pushIn(3, 1), 1)
     assert.equal(pushIn(0.5, 1), 0)
     assert.ok(visibleCentre(view(1190, 860, true)).x < 1190 / 2)
+  })
+
+  test('an experiment of the gallery: framed looser, the picture stands on the scene’s bottom edge, and what it leaves above is said', () => {
+    // The scene beside the open sidebar on a 14-inch screen: taller than the picture's own shape, as every scene there is.
+    const v = view(1232, 982)
+    const over = plateOverview(plate.size, v)
+    // Nothing asked: the overview itself. It is already the smallest the picture covers the scene at.
+    const whole = plateFraming(plate.size, v, 1)
+    assert.deepEqual(whole.camera, over)
+    assert.deepEqual([whole.reached, whole.short, whole.upright], [1, 0, 1])
+    assert.ok(Math.abs(whole.across - v.width / over.k / W) < 1e-9 && whole.across < 0.72, 'beside the sidebar, less than three quarters of its width is in sight')
+    for (const level of [0.9, 0.85, 0.8]) {
+      const f = plateFraming(plate.size, v, level)
+      assert.ok(Math.abs(f.camera.k - over.k * level) < 1e-9 && Math.abs(f.reached - level) < 1e-9, `${level}: drawn at that size against the overview`)
+      const left = v.width / 2 - f.camera.x * f.camera.k
+      const top = v.height / 2 - f.camera.y * f.camera.k
+      // Its sides are still outside the scene; its bottom edge is the scene's, where the pedestal is; it stops short above.
+      assert.ok(left <= 0.5 && left + W * f.camera.k >= v.width - 0.5, `${level}: the scene's whole width has picture`)
+      assert.ok(Math.abs(top + H * f.camera.k - v.height) < 1e-6, `${level}: it stands on the scene's bottom edge`)
+      assert.ok(Math.abs(top - f.short) < 1e-6 && Math.abs(f.short - (1 - level) * v.height) < 1e-6, `${level}: ${f.short.toFixed(0)} px of the scene above it have no picture`)
+      // The same part of the tree stays in the middle, and more of the picture's width comes into sight.
+      assert.ok(Math.abs(f.camera.x - over.x) < 1e-9)
+      assert.ok(f.across > whole.across && Math.abs(f.across - whole.across / level) < 1e-9)
+    }
+    // It is never drawn narrower than the scene. Without the sidebar the same window is wider: 80% stops where the
+    // picture's whole width is in sight.
+    const wide = view(1512, 982)
+    const stopped = plateFraming(plate.size, wide, 0.8)
+    assert.ok(Math.abs(stopped.camera.k - wide.width / W) < 1e-9 && stopped.across === 1)
+    assert.ok(stopped.reached > 0.86 && stopped.reached < 0.87, 'about 87% there, not the 80% asked')
+    assert.ok(Math.abs(stopped.camera.x - W / 2) < 1e-6)
+    // In a scene of the picture's own shape, or wider, nothing under 1 is reached at all.
+    for (const [w, h] of [[1672, 941], [1920, 1000], [2400, 1000]] as [number, number][]) {
+      const f = plateFraming(plate.size, view(w, h), 0.8)
+      assert.deepEqual([f.reached, f.short, f.across], [1, 0, 1], `${w}×${h}`)
+      assert.deepEqual(f.camera, plateOverview(plate.size, view(w, h)))
+      // There it is the picture's height that is cut, not its width.
+      assert.ok(w / h > W / H + 0.01 ? f.upright < 1 : f.upright > 0.999, `${w}×${h}`)
+    }
+    // What is asked is held between half and the whole: an absurd level can't turn the picture inside out.
+    assert.ok(Math.abs(plateFraming(plate.size, v, 0.01).reached - v.width / W / over.k) < 1e-9, 'no smaller than the picture as wide as the scene')
+    assert.equal(plateFraming(plate.size, v, 3).reached, 1)
   })
 })
 

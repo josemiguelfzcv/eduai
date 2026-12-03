@@ -287,6 +287,39 @@ export function plateOverview(size: Plate['size'], view: View, focusX = 0.545): 
   return clampToPlate({ x: size.width * focusX, y: size.height / 2, k }, size, view)
 }
 
+/** What a looser framing of the whole tree comes to in a scene (see plateFraming). */
+export type LooseFraming = {
+  camera: Camera
+  /** The size reached against the overview: the one asked for, or more where the picture's width stopped it. */
+  reached: number
+  /** Screen pixels of the scene's height the picture doesn't reach, all of them above it. 0: it covers. */
+  short: number
+  /** How much of the picture's width is in sight, 0 … 1, and how much of its height. */
+  across: number
+  upright: number
+}
+
+/**
+ * An experiment of the development gallery, not a framing the product uses: the whole tree drawn smaller than the
+ * overview, to judge a looser framing. `level` is the size asked for against the overview (1: the overview itself).
+ *
+ * The overview is already the smallest the picture can be drawn and still cover the scene, so anything under 1 leaves
+ * part of the scene with no picture behind it. Which part depends on the scene's shape. Narrower than the picture
+ * (every scene beside the sidebar is), it is the height that falls short: the picture keeps standing on the scene's
+ * bottom edge, where its pedestal is, and `short` says how many screen pixels of the scene it leaves above itself.
+ * It is never drawn narrower than the scene: there the level reached stops short of the one asked, and in a scene
+ * wider than the picture nothing under 1 is reached at all.
+ */
+export function plateFraming(size: Plate['size'], view: View, level: number, focusX = 0.545): LooseFraming {
+  const overview = plateOverview(size, view, focusX)
+  const k = Math.max(overview.k * clamp(level, 0.5, 1), view.width / size.width)
+  const hw = view.width / 2 / k
+  const short = Math.max(0, view.height - size.height * k)
+  // Still covering (nothing asked, or nothing possible): the overview itself, as the product frames it.
+  if (short < 0.5) return { camera: overview, reached: 1, short: 0, across: Math.min(1, view.width / overview.k / size.width), upright: Math.min(1, view.height / overview.k / size.height) }
+  return { camera: { k, x: clamp(size.width * focusX, hw, size.width - hw), y: size.height - view.height / 2 / k }, reached: k / overview.k, short, across: Math.min(1, (hw * 2) / size.width), upright: 1 }
+}
+
 /**
  * The camera on one limb: close enough to read its medallions, in the part of the scene nothing covers. Given as the
  * point of the picture at the middle of the scene, like the overview, so the two can be glided between.

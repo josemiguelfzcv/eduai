@@ -35,6 +35,11 @@ export type PlateLive = {
   busy?: boolean
   /** The golden thread of each limb, by the limb's number in the thread map: 0 none, 1 its ambient flow. */
   threads?: number[]
+  /**
+   * An experiment of the development gallery: the picture's pixels hold still unless the viewer or the camera moves
+   * them. No wind in its foliage and no slow drift of its own; its light still breathes and its thread still flows.
+   */
+  calm?: boolean
 }
 
 const VERTEX = `
@@ -64,6 +69,7 @@ uniform float uThreadSpan;
 uniform float uLevel[8];
 uniform vec2 uLean;
 uniform float uTime;
+uniform float uWind;
 uniform float uPush;
 uniform vec2 uFocus;
 uniform float uFocusDepth;
@@ -92,7 +98,7 @@ void main() {
   float breeze = 0.30 + 0.70 * gust;
   float a = uTime * 0.95 + src.x * 21.0 + gust * 5.0;
   float b = uTime * 0.60 + src.y * 15.0 + gust * 3.0;
-  vec2 sway = vec2(sin(a) + 0.35 * sin(a * 2.3 + 1.7), 0.5 * cos(b)) * maps.g * breeze;
+  vec2 sway = vec2(sin(a) + 0.35 * sin(a * 2.3 + 1.7), 0.5 * cos(b)) * maps.g * breeze * uWind;
   vec3 col = texture2D(uPlate, src + sway * vec2(0.0013, 0.0021)).rgb;
 
   // The light shafts breathe as the leaves above them move.
@@ -239,6 +245,7 @@ export function LivingPlate({
         gl.uniform1f(u('uTreeDepth'), plate.depth.tree)
         const uLean = u('uLean')
         const uTime = u('uTime')
+        const uWind = u('uWind')
         const uPush = u('uPush')
         const uFocus = u('uFocus')
         const uFocusDepth = u('uFocusDepth')
@@ -260,6 +267,8 @@ export function LivingPlate({
         // The eased lean: the picture follows the pointer a little behind it, as a head does.
         let leanX = 0
         let leanY = 0
+        // How much the picture moves by itself, 0 … 1: it settles and picks up over a moment, not at once.
+        let wind = live.current.calm ? 0 : 1
         let tried = false
         const draw = (now: number) => {
           frame = 0
@@ -283,9 +292,12 @@ export function LivingPlate({
           const t = (now - began) / 1000
           leanX += (s.leanX - leanX) * 0.06
           leanY += (s.leanY - leanY) * 0.06
+          wind += ((s.calm ? 0 : 1) - wind) * 0.08
+          if (Math.abs((s.calm ? 0 : 1) - wind) < 0.002) wind = s.calm ? 0 : 1
           // A slow drift of its own, so the picture is never quite still even when nobody moves.
-          gl.uniform2f(uLean, leanX + 0.22 * Math.sin(t * 0.13), leanY + 0.18 * Math.cos(t * 0.11))
+          gl.uniform2f(uLean, leanX + 0.22 * wind * Math.sin(t * 0.13), leanY + 0.18 * wind * Math.cos(t * 0.11))
           gl.uniform1f(uTime, t)
+          gl.uniform1f(uWind, wind)
           gl.uniform1f(uPush, s.push)
           gl.uniform2f(uFocus, s.focusX / plate.size.width, s.focusY / plate.size.height)
           gl.uniform1f(uFocusDepth, s.focusDepth)

@@ -292,6 +292,50 @@
   transform: scaleX(-1);
 }
 
+/* An experiment of the development gallery: the whole tree framed looser than the picture allows. Above the picture's
+   top edge the scene has no picture to show, so it shows the picture again, mirrored at that edge and out of focus;
+   a little below the edge the picture itself goes out of focus, so no line shows where it ends. A stand-in for a
+   taller picture, to judge the framing by; the product never draws it. It is two strips of the picture (its own
+   rows under the edge, and those rows mirrored above it) blurred as one, so the blur has picture on both sides. */
+.tok-plate-past {
+  --feather: 96px;
+  --strip: calc(var(--past) + var(--feather) + 64px);
+  position: absolute;
+  left: 0;
+  top: calc(var(--past) * -1);
+  width: 100%;
+  height: calc(var(--past) + var(--feather));
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 var(--past), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 var(--past), transparent 100%);
+}
+
+/* The middle of the two strips is the picture's own edge. */
+.tok-plate-past > span {
+  position: absolute;
+  left: 0;
+  top: calc(var(--past) - var(--strip));
+  width: 100%;
+  height: calc(var(--strip) * 2);
+  filter: blur(16px);
+}
+
+.tok-plate-past i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: var(--strip);
+  background: var(--plate) no-repeat 0 0 / 100% auto;
+  transform: scaleY(-1);
+}
+
+.tok-plate-past i + i {
+  top: var(--strip);
+  transform: none;
+}
+
 /* The living picture fades in over the still one once its first frame is drawn. */
 .tok-plate-live {
   opacity: 0;

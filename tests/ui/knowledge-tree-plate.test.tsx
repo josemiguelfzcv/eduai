@@ -292,9 +292,19 @@ describe('where the prototype is kept', () => {
     assert.match(readSource('app/components/knowledge/plate/PlateScene.tsx'), /^import '\.\/plate\.css'$/m)
   })
 
-  test('the product’s pages don’t use it', () => {
-    for (const path of ['app/courses/[id]/knowledge-map/page.tsx', 'app/components/knowledge/TreeOfKnowledge.tsx', 'app/components/knowledge/TreeScene.tsx', 'app/layout.tsx'])
+  test('the product’s pages don’t use it, but for the Knowledge Map behind a flag of its own that is off', () => {
+    for (const path of ['app/components/knowledge/TreeOfKnowledge.tsx', 'app/components/knowledge/TreeScene.tsx', 'app/layout.tsx'])
       assert.ok(!/PlateScene|plate\.css|plate-fixtures|thematicStructure|StaticAcademy/.test(readSource(path)), path)
+    const page = readSource('app/courses/[id]/knowledge-map/page.tsx')
+    // Never the synthetic courses, the outline by area or the made-up academy.
+    assert.ok(!/plate-fixtures|thematicStructure|StaticAcademy|structureOf|demo=/.test(page))
+    // The scene is not part of the page's own code: it is fetched when, and only when, the flag is on.
+    assert.ok(!/^import [^\n]*plate\//m.test(page), 'no static import of the scene')
+    assert.equal(count(page, /dynamic\(\(\) => import\('\.\.\/\.\.\/\.\.\/components\/knowledge\/plate\/PlateScene'\)/g), 2)
+    assert.match(page, /\{\.\.\.\(cinematic\s+\? \{ Scene: CinematicScene, backdrop: <CinematicBackdrop \/>, lede: [^}]+\}\s+: \{\}\)\}/)
+    assert.match(page, /<TreeOfKnowledgePage cinematic=\{!!features\.knowledgeTreeCinematic\} \/>/)
+    // Off, the tree's page is given exactly what it was given before: the painted tree.
+    assert.match(readSource('app/lib/server/knowledge-tree.ts'), /export function cinematicTreeEnabled\([^)]*\): boolean \{\n {2}return \['on', '1', 'true'\]\.includes\(\(env\.LYCEO_TREE_CINEMATIC \?\? ''\)/)
   })
 
   test('only the development gallery shows it: on synthetic courses, in the app’s shell around a made-up academy, with no request', () => {

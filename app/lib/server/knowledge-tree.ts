@@ -11,6 +11,16 @@ export function knowledgeTreeEnabled(env: Record<string, string | undefined> = p
   return ['on', '1', 'true'].includes((env.LYCEO_KNOWLEDGE_TREE ?? '').trim().toLowerCase())
 }
 
+/**
+ * LYCEO_TREE_CINEMATIC: whether the Tree of Knowledge is shown on the approved pictures (the whole tree, and the
+ * close-up a branch opens in) instead of the painted tree. Off unless it says on, 1 or true; and it does nothing
+ * unless LYCEO_KNOWLEDGE_TREE is on as well. It changes how the tree looks and nothing it knows: the same course
+ * details, the same states from the same policy, the same list view. Nothing is written, and no model is asked.
+ */
+export function cinematicTreeEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return ['on', '1', 'true'].includes((env.LYCEO_TREE_CINEMATIC ?? '').trim().toLowerCase())
+}
+
 const FACET_ORDER: Facet[] = ['conceptual', 'procedural', 'application']
 
 /**

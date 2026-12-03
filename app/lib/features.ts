@@ -4,6 +4,8 @@ export type Features = {
   accountDeletion?: boolean
   /** LYCEO_KNOWLEDGE_TREE: a course's Knowledge Map opens as the Tree of Knowledge. Off, it's the list. */
   knowledgeTree?: boolean
+  /** LYCEO_TREE_CINEMATIC (with the one above): that tree is shown on the approved pictures. Off, it's the painted tree. */
+  knowledgeTreeCinematic?: boolean
 }
 
 /**

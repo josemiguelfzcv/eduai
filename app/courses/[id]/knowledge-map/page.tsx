@@ -1,5 +1,6 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useParams, useRouter } from 'next/navigation'
 import { useMemo } from 'react'
 import { KnowledgeMapList } from '../../../components/knowledge/KnowledgeMapList'
@@ -10,17 +11,24 @@ import { lectureHref } from '../../../components/shell/Sidebar'
 import { startQuickCheck, useFeatures } from '../../../components/study/client'
 import { browserStore, snapshotKey } from '../../../lib/knowledge-tree/snapshot'
 
+// The tree on the approved pictures (the cinematic scene). Fetched only where LYCEO_TREE_CINEMATIC is on: a
+// deployment without that flag sends none of it to this page, and shows the painted tree exactly as before.
+const CinematicScene = dynamic(() => import('../../../components/knowledge/plate/PlateScene').then((m) => m.PlateScene), { ssr: false })
+const CinematicBackdrop = dynamic(() => import('../../../components/knowledge/plate/PlateScene').then((m) => m.PlateBackdrop), { ssr: false })
+
 /**
  * The course's Knowledge Map. Where LYCEO_KNOWLEDGE_TREE is on, it opens as the Tree of Knowledge (with the list a
- * click away); everywhere else it is the list it has always been.
+ * click away); everywhere else it is the list it has always been. LYCEO_TREE_CINEMATIC then decides how that tree
+ * is drawn: on the approved pictures, or painted. What it shows is the same either way: the course as the records
+ * hold it, by lecture.
  */
 export default function KnowledgeMapPage() {
   const features = useFeatures()
-  if (features?.knowledgeTree) return <TreeOfKnowledgePage />
+  if (features?.knowledgeTree) return <TreeOfKnowledgePage cinematic={!!features.knowledgeTreeCinematic} />
   return <KnowledgeMapList />
 }
 
-function TreeOfKnowledgePage() {
+function TreeOfKnowledgePage({ cinematic }: { cinematic: boolean }) {
   const courseId = Number(useParams<{ id: string }>().id)
   const router = useRouter()
   const workspace = useCourseWorkspace()
@@ -49,6 +57,9 @@ function TreeOfKnowledgePage() {
       onRetry={workspace.reload}
       actions={actions}
       memory={memory}
+      {...(cinematic
+        ? { Scene: CinematicScene, backdrop: <CinematicBackdrop />, lede: 'Every lecture takes a limb of the tree. Every skill your answers confirm turns to gold.' }
+        : {})}
     />
   )
 }

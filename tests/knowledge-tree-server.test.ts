@@ -1,6 +1,8 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { knowledgeTreeEnabled, treeFieldsFor } from '../app/lib/server/knowledge-tree'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { cinematicTreeEnabled, knowledgeTreeEnabled, treeFieldsFor } from '../app/lib/server/knowledge-tree'
 import { loadLearning } from '../app/lib/server/learning-data'
 import { memoryDb } from './helpers/fakes'
 
@@ -98,5 +100,16 @@ describe('the flag', () => {
   test('off unless it says on, 1 or true', () => {
     for (const v of [undefined, '', '0', 'off', 'false', 'yes please']) assert.equal(knowledgeTreeEnabled({ LYCEO_KNOWLEDGE_TREE: v }), false, String(v))
     for (const v of ['on', '1', 'true', ' TRUE ', 'On']) assert.equal(knowledgeTreeEnabled({ LYCEO_KNOWLEDGE_TREE: v }), true, v)
+  })
+
+  test('the scene on the approved pictures has a flag of its own, off unless it says so, and needs the tree’s as well', () => {
+    for (const v of [undefined, '', '0', 'off', 'false', 'cinematic']) assert.equal(cinematicTreeEnabled({ LYCEO_TREE_CINEMATIC: v }), false, String(v))
+    for (const v of ['on', '1', 'true', ' On ']) assert.equal(cinematicTreeEnabled({ LYCEO_TREE_CINEMATIC: v }), true, v)
+    // Each flag reads its own variable: turning the tree on does not turn the scene on.
+    assert.equal(cinematicTreeEnabled({ LYCEO_KNOWLEDGE_TREE: 'on' }), false)
+    const route = readFileSync(join(import.meta.dirname, '..', 'app/api/features/route.ts'), 'utf8')
+    assert.match(route, /knowledgeTreeCinematic: learningLoop && knowledgeTreeEnabled\(\) && cinematicTreeEnabled\(\)/)
+    // It is documented where the other flags are, and left unset there.
+    assert.match(readFileSync(join(import.meta.dirname, '..', '.env.example'), 'utf8'), /^LYCEO_TREE_CINEMATIC=$/m)
   })
 })

@@ -172,7 +172,7 @@ describe('the list view', () => {
 describe('the page', () => {
   test('the flag decides: on, the tree; off, the list exactly as it was', () => {
     const page = readSource('app/courses/[id]/knowledge-map/page.tsx')
-    assert.match(page, /if \(features\?\.knowledgeTree\) return <TreeOfKnowledgePage \/>\n {2}return <KnowledgeMapList \/>/)
+    assert.match(page, /if \(features\?\.knowledgeTree\) return <TreeOfKnowledgePage cinematic=\{!!features\.knowledgeTreeCinematic\} \/>\n {2}return <KnowledgeMapList \/>/)
     const list = readSource('app/components/knowledge/KnowledgeMapList.tsx')
     assert.match(list, /title="Knowledge Map"/)
     assert.match(list, /An idea is confirmed after two right answers on different days, at least one of them a harder question\./)

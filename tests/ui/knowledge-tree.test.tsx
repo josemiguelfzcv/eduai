@@ -178,4 +178,12 @@ describe('the page', () => {
     assert.match(list, /An idea is confirmed after two right answers on different days, at least one of them a harder question\./)
   })
 
+  test('the gallery is closed in production, like the figures gallery, and asks nothing of a server or a model', () => {
+    const gallery = readSource('app/dev/tree/page.tsx')
+    assert.match(gallery, /await connection\(\)\n {2}if \(!devGalleryOpen\(\)\) notFound\(\)/)
+    const source = readSource('app/dev/tree/Gallery.tsx') + readSource('app/lib/knowledge-tree/fixtures.ts')
+    assert.ok(!/\bfetch\(|postJSON|putJSON|deleteJSON|getJSON|\/api\//.test(source), 'no request of its own')
+    assert.ok(!/localStorage|browserStore/.test(source), 'its memory of a visit lasts the tab')
+    assert.match(source, /SYNTHETIC/)
+  })
 })

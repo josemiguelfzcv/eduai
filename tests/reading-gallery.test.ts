@@ -272,7 +272,7 @@ describe('the development galleries', () => {
     const pages = readdirSync(join(ROOT, 'app/dev'), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => `app/dev/${d.name}/page.tsx`)
-    assert.deepEqual(pages.sort(), ['app/dev/figures/page.tsx', 'app/dev/reading/page.tsx'])
+    assert.deepEqual(pages.sort(), ['app/dev/figures/page.tsx', 'app/dev/reading/page.tsx', 'app/dev/tree/page.tsx'])
     for (const path of pages) {
       const source = read(path)
       assert.match(source, /await connection\(\)\s+if \(!devGalleryOpen\(\)\) notFound\(\)/, path)

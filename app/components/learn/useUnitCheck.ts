@@ -169,7 +169,7 @@ export function useUnitCheck(o: {
   }, [close])
 
   // Leaving the page (another lecture, another part of Lyceo) with every question answered closes the session too:
-  // nothing is left to come back to, and a session left open is offered again from My Academy.
+  // nothing is left to come back to. (My Academy offers a session again only while it has questions left to answer.)
   useEffect(
     () => () => {
       const s = now.current

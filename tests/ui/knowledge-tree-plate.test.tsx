@@ -207,6 +207,25 @@ describe('the tree on the approved picture', () => {
     assert.ok(!/<canvas class="tok-plate-live"/.test(scene(byArea(), initialUI, { living: false })))
   })
 
+  test('the approved foliage hangs in front of the close-up only, takes no pointer, and can be left out', () => {
+    const whole = scene(byArea())
+    assert.match(whole, /<div class="tok-plate-fronds" aria-hidden="true">/)
+    assert.ok(!/class="tok-plate-fronds" data-on/.test(whole), 'not over the whole tree: that picture is left as approved')
+    const near = scene(byArea(), { view: 'tree', selected: 'topic:time', expanded: ['topic:time'] })
+    assert.match(near, /<div class="tok-plate-fronds" data-on="" aria-hidden="true">/)
+    assert.equal(count(near, /class="tok-plate-frond" data-at="(top|left)"/g), 2)
+    assert.match(near, /data-at="top" style="background-image:url\(\/images\/lyceo\/tree\/props\/frond\.webp\)"/)
+    assert.match(near, /data-at="left" style="background-image:url\(\/images\/lyceo\/tree\/props\/frond-soft\.webp\)"/)
+    // Nothing has changed pictures yet: no leaves pass.
+    assert.ok(!/tok-plate-passage/.test(near))
+    assert.ok(!/tok-plate-frond/.test(scene(byArea(), { view: 'tree', selected: 'topic:time', expanded: ['topic:time'] }, { foliage: false })))
+    // Pictures moved by the styles: no canvas, no script per frame; and nothing behind them is harder to press.
+    const source = readSource('app/components/knowledge/plate/Fronds.tsx')
+    assert.ok(!/canvas|requestAnimationFrame|useEffect/.test(source.replace(/\/\/.*$/gm, '')))
+    const css = readSource('app/components/knowledge/plate/plate.css')
+    for (const rule of ['.tok-plate-fronds {', '.tok-plate-frond {', '.tok-plate-passage {']) assert.match(css.slice(css.indexOf(rule), css.indexOf('}', css.indexOf(rule))), /pointer-events: none/, rule)
+  })
+
   test('nothing is celebrated on arrival: the light at rest is the share of skills confirmed, and no flare is drawn', () => {
     const html = scene(byArea())
     assert.ok(!/tok-plate-flare|tok-plate-bloom|is-lighting|tok-plate-veil/.test(html))
@@ -281,6 +300,10 @@ describe('where the prototype is kept', () => {
   test('only the development gallery shows it: on synthetic courses, in the app’s shell around a made-up academy, with no request', () => {
     const gallery = readSource('app/dev/tree/cinematic/Gallery.tsx')
     assert.match(gallery, /Prototype · synthetic data/)
+    // It offers the courses that show the capacity: by area, thirty-two lectures, and one large area.
+    const ids = plateFixtures().map((f) => f.id)
+    for (const id of ['areas', 'mastery', 'dense', 'lectures-thirty']) assert.ok(ids.includes(id), id)
+    assert.ok((fixture('lectures-thirty').detail.lectures ?? []).filter((l) => l.role === 'lecture').length >= 30)
     assert.ok(!/\bfetch\(|postJSON|putJSON|deleteJSON|getJSON|\/api\//.test(gallery), 'no request of its own')
     assert.match(gallery, /<StaticAcademy courses=\{courses\} details=\{details\}>/)
     assert.match(gallery, /<AcademyShell>\{tree\}<\/AcademyShell>/)

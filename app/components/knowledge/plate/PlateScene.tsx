@@ -60,6 +60,7 @@ import { pathTo, type TreeNode } from '../../../lib/knowledge-tree/structure'
 import { confirmedLine, confirmedShare } from '../../../lib/knowledge-tree/summary'
 import { ChevronLeft, FrameIcon } from '../glyphs'
 import type { TreeSceneProps } from '../TreeOfKnowledge'
+import { Fronds, Passage } from './Fronds'
 import { LivingPlate, type PlateLive } from './LivingPlate'
 import { Medallion, MEDALLION_VARS, medallionFinish, Plaque, seatVars } from './Medallion'
 import { Motes, type Bloom } from './Motes'
@@ -199,6 +200,7 @@ export function PlateScene({
   close = BRANCH_PLATE,
   living = true,
   minFps,
+  foliage = true,
 }: TreeSceneProps & {
   plate?: Plate
   close?: ClosePlate
@@ -206,6 +208,8 @@ export function PlateScene({
   living?: boolean
   /** See LivingPlate: the frame rate under which a living picture gives way to the still one. */
   minFps?: number
+  /** The approved hanging foliage in front of the close-up and between the pictures. Off: the two pictures alone. */
+  foliage?: boolean
 }) {
   const sceneRef = useRef<HTMLDivElement | null>(null)
   const worldRef = useRef<HTMLDivElement | null>(null)
@@ -710,6 +714,8 @@ export function PlateScene({
           </div>
         </div>
 
+        {foliage && <Fronds on={stage === 'close'} />}
+        {foliage && move.n > 0 && !reducedMotion && <Passage n={move.n} to={stage} />}
         {move.n > 0 && !reducedMotion && <i key={move.n} className="tok-plate-veil" data-to={stage} aria-hidden="true" />}
         <div className="tok-plate-vignette" data-layer="lighting" />
         {!reducedMotion && <Motes live={stage === 'close' ? closeLive : courseLive} bloom={bloom} />}

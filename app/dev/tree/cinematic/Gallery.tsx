@@ -1,9 +1,10 @@
 'use client'
 
-// A feasibility prototype, not the product: the Tree of Knowledge on the approved picture, inside Lyceo's real shell
-// (its sidebar and top bar, around a made-up academy), on SYNTHETIC courses. Nothing here is a student's data, no
-// request is made, and no model is called. What is simulated is said on the page: the data, the outline by area,
-// and the confirmation that sets off the golden light.
+// A feasibility prototype, not the product: the Tree of Knowledge on the two approved pictures (the whole tree, and
+// the close-up a branch opens in), inside Lyceo's real shell (its sidebar and top bar, around a made-up academy), on
+// SYNTHETIC courses. Nothing here is a student's data, no request is made, and no model is called. What is
+// simulated is said on the page: the data, the outline by area and its pictograms, and the confirmation that sets
+// off the golden light.
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { PlateBackdrop, PlateScene } from '../../../components/knowledge/plate/PlateScene'
@@ -25,11 +26,17 @@ const memoryStore = (): SnapshotStore => {
 
 const subscribeToNothing = () => () => {}
 
-// The scene with its picture alive, and with it still: the same medallions, light and inscription either way.
-// "Forced" keeps the picture alive however slowly the machine draws it (?force), to look at it without a graphics card.
-const LivingScene = (p: TreeSceneProps) => <PlateScene {...p} living />
-const ForcedScene = (p: TreeSceneProps) => <PlateScene {...p} living minFps={0} />
-const StillScene = (p: TreeSceneProps) => <PlateScene {...p} living={false} />
+// The scene with its pictures alive, and with them still: the same medallions, light and inscription either way.
+// "Forced" keeps them alive however slowly the machine draws them (?force), to look at them without a graphics card.
+// Each also without the hanging foliage in front (the two pictures alone), to judge what the foliage adds.
+const SCENES: Record<string, React.ComponentType<TreeSceneProps>> = {
+  'living|foliage': (p) => <PlateScene {...p} living />,
+  'living|bare': (p) => <PlateScene {...p} living foliage={false} />,
+  'forced|foliage': (p) => <PlateScene {...p} living minFps={0} />,
+  'forced|bare': (p) => <PlateScene {...p} living minFps={0} foliage={false} />,
+  'still|foliage': (p) => <PlateScene {...p} living={false} />,
+  'still|bare': (p) => <PlateScene {...p} living={false} foliage={false} />,
+}
 
 export function CinematicGallery() {
   const fixtures = useMemo(() => plateFixtures(), [])
@@ -43,6 +50,7 @@ export function CinematicGallery() {
   const force = useSyncExternalStore(subscribeToNothing, () => new URLSearchParams(window.location.search).has('force'), () => false)
   const [livingChoice, setLiving] = useState<boolean | null>(null)
   const living = livingChoice ?? !still
+  const [foliage, setFoliage] = useState(true)
   const [name, setName] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [hidden, setHidden] = useState(false)
@@ -89,9 +97,9 @@ export function CinematicGallery() {
       fill={bare}
       reducedMotion={reduced ? true : undefined}
       structureOf={structureOf}
-      Scene={living ? (force ? ForcedScene : LivingScene) : StillScene}
+      Scene={SCENES[`${living ? (force ? 'forced' : 'living') : 'still'}|${foliage ? 'foliage' : 'bare'}`]}
       backdrop={<PlateBackdrop fill={bare} />}
-      lede={outline ? 'Every area of the course is a limb. Every skill your answers confirm turns to gold.' : 'Every lecture takes a limb. Every skill your answers confirm turns to gold.'}
+      lede={outline ? 'Every area of the course is a limb. Open one to see its concepts and skills from close.' : 'Every lecture takes a limb. Open one to see its skills from close.'}
     />
   )
 
@@ -132,7 +140,10 @@ export function CinematicGallery() {
             <input value={name ?? stage.detail.course.name} onChange={(e) => setName(e.target.value)} className="w-[220px] rounded-md border border-[#d9cdb9] bg-white px-2 py-1" />
           </label>
           <label className="flex items-center gap-1.5">
-            <input type="checkbox" checked={living} onChange={(e) => setLiving(e.target.checked)} /> Living picture
+            <input type="checkbox" checked={living} onChange={(e) => setLiving(e.target.checked)} /> Living pictures
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={foliage} onChange={(e) => setFoliage(e.target.checked)} /> Hanging foliage
           </label>
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={reduced} onChange={(e) => setReduced(e.target.checked)} /> Reduced motion

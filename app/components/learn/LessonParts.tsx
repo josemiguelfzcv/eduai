@@ -3,9 +3,11 @@
 import './workspace.css'
 import { Breadcrumbs } from '../shell/Breadcrumbs'
 import type { TechnicalDepth } from '../../lib/depth'
+import { knowledgeParts, type LessonProgress as Progress } from '../../lib/lesson-progress'
 import { DepthSwitch } from './DepthControl'
 import { ClockIcon } from './icons'
 import { AskMark } from './LessonDocument'
+import { STATE_HEX } from './progress'
 
 // The pieces of a lesson's page in the Learning Workspace: the sheet it is read on, its header, a section, and what
 // stands at its end. They hold no state and ask for nothing, so the lecture page (LessonView) and the development
@@ -66,13 +68,13 @@ export function LessonHeader({
   )
 }
 
-/** The unit being studied, for the lesson's header (the learning loop): its place, its own length, and what comes after it. */
-export type UnitNow = { number: number; minutes: number; next: string | null }
-
 /**
- * How far the lesson has been read, how long is left, and the depth the next sections are written at. With `unit`
- * (the learning loop) the time shown is the unit's own, not the whole lecture's, with where the unit sits and what
- * comes after it: the student has one short unit in front of them, not the lecture.
+ * How far the lesson has been read, how long is left, and the depth the next sections are written at.
+ *
+ * With `progress` (the learning loop) the header tells three things apart, each under its own name
+ * (lib/lesson-progress.ts): where the student is reading (the unit on screen, its own length and what comes after
+ * it), how much of the lesson is read and how much is written, and what their answers show about its skills. The
+ * time shown is the unit's, not the whole lecture's.
  */
 export function LessonProgress({
   done,
@@ -81,7 +83,7 @@ export function LessonProgress({
   depth,
   onDepth,
   note,
-  unit,
+  progress,
 }: {
   done: number
   total: number
@@ -90,33 +92,55 @@ export function LessonProgress({
   onDepth: (depth: TechnicalDepth) => void
   /** What changing the depth did, said once it has changed. */
   note?: string | null
-  unit?: UnitNow | null
+  progress?: Progress | null
 }) {
+  const p = progress ?? null
   return (
     <>
       <div className="mt-[18px] flex flex-wrap items-center gap-x-5 gap-y-3">
-        <div
-          className="lw-progress min-w-[6rem] flex-1"
-          role="progressbar"
-          aria-label="Lesson progress"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={done}
-          aria-valuetext={unit ? `${done} of ${total} units studied` : `${done} of ${total} sections read`}
-        >
-          <div style={{ width: `${(done / total) * 100}%` }} />
-        </div>
-        {unit ? (
+        {p ? (
+          // One bar, two lengths: what is read, and behind it what is written. They differ whenever Lyceo has
+          // written further than the student has read, and a lesson read before is full of both.
+          <div
+            className="lw-progress lw-progress-two min-w-[6rem] flex-1"
+            role="progressbar"
+            aria-label="Units read"
+            aria-valuemin={0}
+            aria-valuemax={p.units}
+            aria-valuenow={p.reading.read}
+            aria-valuetext={`${p.reading.read} of ${p.units} units read, ${p.generation.written} written`}
+          >
+            <span style={{ width: `${(p.generation.written / p.units) * 100}%` }} />
+            <div style={{ width: `${(p.reading.read / p.units) * 100}%` }} />
+          </div>
+        ) : (
+          <div
+            className="lw-progress min-w-[6rem] flex-1"
+            role="progressbar"
+            aria-label="Lesson progress"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={done}
+            aria-valuetext={`${done} of ${total} sections read`}
+          >
+            <div style={{ width: `${(done / total) * 100}%` }} />
+          </div>
+        )}
+        {p ? (
           <p className="flex shrink-0 items-center gap-1.5 text-[14.5px] font-semibold text-ws-ink">
             <span>
-              Unit {unit.number} of {total}
+              Unit {p.reading.unit} of {p.units}
             </span>
-            <span aria-hidden="true" className="text-ws-soft">
-              ·
-            </span>
-            <ClockIcon size={17} />
-            About {unit.minutes} min
-            <span className="sr-only"> for this unit</span>
+            {p.reading.minutes > 0 && (
+              <>
+                <span aria-hidden="true" className="text-ws-soft">
+                  ·
+                </span>
+                <ClockIcon size={17} />
+                About {p.reading.minutes} min
+                <span className="sr-only"> for this unit</span>
+              </>
+            )}
           </p>
         ) : (
           <p className="flex shrink-0 items-center gap-1.5 text-[14.5px] font-semibold text-ws-ink">
@@ -127,8 +151,37 @@ export function LessonProgress({
         )}
         <DepthSwitch value={depth} onChange={onDepth} />
       </div>
-      {unit && (
-        <p className="mt-2 text-[14px] leading-normal text-ws-soft">{unit.next ? `Next: ${unit.next}` : 'This is the last unit of the lecture.'}</p>
+      {p && (
+        <>
+          <p className="mt-2 text-[14px] leading-normal text-ws-soft">{p.reading.next ? `Next: ${p.reading.next}` : 'This is the last unit of the lecture.'}</p>
+          <dl className="lw-three mt-2.5">
+            <div>
+              <dt>Read</dt>
+              <dd>
+                {p.reading.read} of {p.units}
+              </dd>
+            </div>
+            <div>
+              <dt>Written</dt>
+              <dd>
+                {p.generation.written} of {p.units}
+              </dd>
+            </div>
+            {p.knowledge.skills > 0 && (
+              <div>
+                <dt>Skills</dt>
+                <dd>
+                  {knowledgeParts(p.knowledge.counts).map((k) => (
+                    <span key={k.state} className="lw-three-state">
+                      <i aria-hidden="true" style={{ background: STATE_HEX[k.state] }} />
+                      {k.count} {k.label}
+                    </span>
+                  ))}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </>
       )}
       {note && (
         <p className="mt-2 text-[14px] leading-normal text-ws-soft" aria-live="polite">
@@ -151,12 +204,15 @@ export function LessonSections({ children }: { children: React.ReactNode }) {
 export function LessonSection({
   id,
   title,
+  kicker,
   onAsk,
   fill = false,
   children,
 }: {
   id: string
   title: string
+  /** A line above the title. Under the learning loop: which unit this is, and how long it takes. */
+  kicker?: string
   /** Asks Lyceo about the section. Absent while the section has no text to ask about. */
   onAsk?: () => void
   /**
@@ -172,6 +228,7 @@ export function LessonSection({
       className="group/box"
       style={fill ? { minHeight: 'calc(100dvh - 15rem)' } : undefined}
     >
+      {kicker && <p className="lw-measure lw-kicker mb-1.5">{kicker}</p>}
       <div className="lw-measure flex items-baseline justify-between gap-3">
         <h2 id={`${id}-title`} data-block={`${id}-title`} data-section={id} className="lw-h2">
           {title}

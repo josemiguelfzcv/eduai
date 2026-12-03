@@ -26,6 +26,7 @@ import { HEADER } from '../shell/Shell'
 import type { StreamState } from '../../lib/stream-events'
 import { answersSettled } from '../../lib/answers-in-flight'
 import { sectionToRequest } from '../../lib/lesson-loop'
+import { lessonProgress, unitLine } from '../../lib/lesson-progress'
 import { postEvents, putKeepalive, WritingFailed } from './stream'
 import { useReadingPosition } from './useReadingPosition'
 
@@ -73,6 +74,10 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
   const [problem, setProblem] = useState<string | null>(null)
   const [completed, setCompleted] = useState<string[]>(lesson?.completed ?? [])
   const [current, setCurrent] = useState<string | null>(lesson?.currentSection ?? lesson?.outline[0]?.id ?? null)
+  // The unit on screen, as the reading position reports it (the learning loop). `current` is how far the lesson has
+  // got: what is drawn, and what going on moves. A lecture read to its end and opened again is at its last unit by
+  // that count while the student reads its first.
+  const [readingId, setReadingId] = useState<string | null>(lesson?.position?.section ?? null)
   const [practicing, setPracticing] = useState(false)
   // A unit's Quick Check being started (its questions take a while to write), and what went wrong if it couldn't be.
   const [checking, setChecking] = useState(false)
@@ -208,6 +213,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
     saved: lesson?.position ?? null,
     ready: !!lesson && shown.every((s) => !!texts[s.id] || writing(s.id)),
     onSave: (position) => save({ position }),
+    onSection: looping ? setReadingId : undefined,
   })
 
   const goOn = () => {
@@ -279,6 +285,10 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
   }
 
   const total = outline.length
+  // Under the learning loop: reading, generation and knowledge, each counted on its own (lib/lesson-progress.ts).
+  const progress = loop
+    ? lessonProgress({ outline, readingId, fallback: current, completed, written: finished, skills: view.skills })
+    : null
   const doneCount = completed.filter((id) => outline.some((s) => s.id === id)).length
   const minutesLeft = outline.filter((s) => !completed.includes(s.id)).reduce((n, s) => n + s.minutes, 0)
   const courseId = view.lecture.courseId
@@ -377,7 +387,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
             depth={depth}
             onDepth={changeDepth}
             note={depthNote}
-            unit={loop && section ? { number: index + 1, minutes: section.minutes, next: next?.title ?? null } : null}
+            progress={progress}
           />
         )}
       </LessonHeader>
@@ -424,6 +434,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
                   key={s.id}
                   id={s.id}
                   title={s.title}
+                  kicker={loop ? unitLine(i + 1, total, s.minutes) : undefined}
                   onAsk={texts[s.id] ? () => onAsk({ sectionId: s.id }) : undefined}
                   fill={i === shown.length - 1 && shown.length > 1}
                 >

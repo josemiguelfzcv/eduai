@@ -7,9 +7,10 @@ import { EARLIER } from '../../app/dev/reading/earlier'
 import type { SessionSummary } from '../../app/lib/study'
 import type { LectureView, SessionView } from '../../app/lib/views'
 
-// The learning loop on the page (LYCEO_LOOP): the lesson is one unit at a time. Its header says where the unit sits
-// and how long the unit is, the end of a unit offers its Quick Check and going on without it, and a Quick Check that
-// came from a lesson goes back to it. Without the loop, the page is the one it was.
+// The learning loop on the page (LYCEO_LOOP): the lesson is one unit at a time. Each unit says which one it is and
+// how long it takes; the header tells reading, writing and knowledge apart, and follows where the student is
+// reading; the end of a unit offers its Quick Check and going on without it, and a Quick Check that came from a
+// lesson goes back to it. Without the loop, the page is the one it was.
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 const count = (html: string, pattern: RegExp) => (html.match(pattern) ?? []).length
@@ -28,7 +29,7 @@ describe('a lesson taught one unit at a time', () => {
   })
 
   /** A lecture whose first unit is written and being read; its units take 4, 6 and 3 minutes. */
-  const lecture = (loop: LectureView['loop'], over: Partial<NonNullable<LectureView['lesson']>> = {}): LectureView => ({
+  const lecture = (loop: LectureView['loop'], over: Partial<NonNullable<LectureView['lesson']>> = {}, skills: LectureView['skills'] = [{ id: 1, name: 'A skill', state: 'new', label: 'Not checked yet', reason: '' }]): LectureView => ({
     depth: 'medium',
     lecture: { id: 7, title: L.title, role: 'lecture', status: 'mapped', policy: 'study', failure: null, pageCount: 12, courseId: 1, courseName: 'Probability', lectureDate: null },
     number: L.number,
@@ -45,7 +46,7 @@ describe('a lesson taught one unit at a time', () => {
       ...over,
     },
     messages: [],
-    skills: [{ id: 1, name: 'A skill', state: 'new', label: 'New', reason: '' }],
+    skills,
     ...(loop ? { loop } : {}),
   })
   const page = (view: LectureView, onCheck: ((id: string) => Promise<void>) | undefined = async () => {}) =>
@@ -53,18 +54,62 @@ describe('a lesson taught one unit at a time', () => {
       <LessonView view={view} setView={() => {}} scrollRef={{ current: null }} onAsk={() => {}} onPractice={async () => {}} onCheck={onCheck} onProgress={() => {}} onDeleted={() => {}} />,
     )
   const ALL = { checkable: L.sections.map((s) => s.id), checks: {} }
+  const WHOLE = Object.fromEntries(L.sections.map((s) => [s.id, s.text]))
+  const header = (html: string) => html.slice(html.indexOf('<header'), html.indexOf('</header>'))
 
-  test('the header is about the unit: where it sits, how long it is, and what comes next', () => {
-    const html = page(lecture(ALL))
-    assert.ok(html.includes('Unit 1 of 3'))
-    assert.ok(html.includes('About 4 min') && html.includes('<span class="sr-only"> for this unit</span>'))
-    assert.ok(html.includes(`Next: ${second.title}`))
-    assert.match(html, /aria-valuetext="0 of 3 units studied"/)
-    // The lecture's whole length is no longer what the header counts down.
-    assert.ok(!html.includes('left in this lecture') && !/>13 min</.test(html))
-    // The last unit says so.
-    const end = page(lecture(ALL, { sections: Object.fromEntries(L.sections.map((s) => [s.id, s.text])), currentSection: last.id, completed: [first.id, second.id] }))
+  test('each unit says which one it is and how long it takes, above its own title', () => {
+    const html = page(lecture(ALL, { sections: WHOLE, currentSection: last.id, completed: [first.id, second.id] }))
+    for (const [i, s] of L.sections.entries())
+      assert.ok(html.includes(`<p class="lw-measure lw-kicker mb-1.5">Unit ${i + 1} of 3 · About ${[4, 6, 3][i]} min</p><div class="lw-measure flex items-baseline justify-between gap-3"><h2 id="${s.id}-title"`), s.id)
+    // The line is not a place of its own on the page: the reading position still starts at the title.
+    assert.equal(count(html, /lw-kicker mb-1\.5" data-block/g), 0)
+  })
+
+  test('the header follows where the student is reading, not how far the lesson has got', () => {
+    // A lecture read to its end before, opened again at its first unit.
+    const reread = lecture(ALL, { sections: WHOLE, currentSection: last.id, completed: L.sections.map((s) => s.id), position: { section: first.id, block: `${first.id}-title`, offset: 0 } })
+    const top = header(page(reread))
+    assert.ok(top.includes('Unit 1 of 3') && top.includes('About 4 min') && top.includes('<span class="sr-only"> for this unit</span>'))
+    assert.ok(top.includes(`Next: ${second.title}`))
+    assert.ok(!top.includes('Unit 3 of 3') && !top.includes('This is the last unit of the lecture.'))
+    // Half way through it, the header is about the second unit; at its last, it says so.
+    const middle = header(page({ ...reread, lesson: { ...reread.lesson!, position: { section: second.id, block: `${second.id}-title`, offset: 0 } } }))
+    assert.ok(middle.includes('Unit 2 of 3') && middle.includes('About 6 min') && middle.includes(`Next: ${last.title}`))
+    const end = header(page({ ...reread, lesson: { ...reread.lesson!, position: { section: last.id, block: `${last.id}-title`, offset: 0 } } }))
     assert.ok(end.includes('Unit 3 of 3') && end.includes('About 3 min') && end.includes('This is the last unit of the lecture.'))
+    // The lecture's whole length is not what the header counts down.
+    assert.ok(!top.includes('left in this lecture') && !/>13 min</.test(top))
+  })
+
+  test('the page takes the unit on screen from the reading position, and only under the loop', () => {
+    const view = read('app/components/learn/LessonView.tsx')
+    assert.match(view, /onSection: looping \? setReadingId : undefined,/)
+    assert.match(view, /lessonProgress\(\{ outline, readingId, fallback: current, completed, written: finished, skills: view\.skills \}\)/)
+    const hook = read('app/components/learn/useReadingPosition.ts')
+    assert.match(hook, /if \(a\?\.section && a\.section !== reading\.current\) \{\s+reading\.current = a\.section\s+onSectionRef\.current\?\.\(a\.section\)/)
+  })
+
+  test('reading, writing and knowledge are three counts, each under its own name', () => {
+    // A lesson just begun: nothing read yet, one unit written, nothing checked.
+    const begun = header(page(lecture(ALL)))
+    assert.match(begun, /aria-label="Units read" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" aria-valuetext="0 of 3 units read, 1 written"/)
+    assert.ok(begun.includes('<dt>Read</dt><dd>0 of 3</dd>') && begun.includes('<dt>Written</dt><dd>1 of 3</dd>'))
+    assert.match(begun, /<dt>Skills<\/dt><dd><span class="lw-three-state"><i aria-hidden="true" style="background:#[0-9a-f]{6}"><\/i>1 not checked yet<\/span><\/dd>/)
+    // Two units read, three written (the old look-ahead wrote one more than was read), and skills in several states.
+    const skills: LectureView['skills'] = [
+      { id: 1, name: 'A', state: 'learning', label: 'Learning', reason: '' },
+      { id: 2, name: 'B', state: 'confirmed', label: 'Confirmed', reason: '' },
+      { id: 3, name: 'C', state: 'new', label: 'Not checked yet', reason: '' },
+      { id: 4, name: 'D', state: 'learning', label: 'Learning', reason: '' },
+      { id: 5, name: 'E', state: 'needs_practice', label: 'Needs practice', reason: '' },
+    ]
+    const further = header(page(lecture(ALL, { sections: WHOLE, currentSection: last.id, completed: [first.id, second.id] }, skills)))
+    assert.match(further, /aria-valuenow="2" aria-valuetext="2 of 3 units read, 3 written"/)
+    assert.match(further, /<span style="width:100%"><\/span><div style="width:66\.6\d+%"><\/div>/)
+    assert.ok(further.includes('<dt>Read</dt><dd>2 of 3</dd>') && further.includes('<dt>Written</dt><dd>3 of 3</dd>'))
+    assert.deepEqual([...further.matchAll(/<\/i>(\d [a-z ]+)<\/span>/g)].map((m) => m[1]), ['1 confirmed', '2 learning', '1 needs practice', '1 not checked yet'])
+    // A lecture with no skill of its own says nothing about skills.
+    assert.ok(!header(page(lecture(ALL, {}, []))).includes('<dt>Skills</dt>'))
   })
 
   test('a unit ends with its Quick Check first, and going on without it second', () => {
@@ -118,14 +163,14 @@ describe('a lesson taught one unit at a time', () => {
 
   test('without the loop the page is the one it was: the lecture’s minutes, sections, and the practice it offered', () => {
     const html = page(lecture(undefined))
-    assert.match(html, /aria-valuetext="0 of 3 sections read"/)
+    assert.match(html, /aria-label="Lesson progress" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" aria-valuetext="0 of 3 sections read"/)
     assert.ok(html.includes(' left in this lecture') && html.includes('13 min'))
     assert.ok(html.includes(`Continue: ${second.title}`) && html.includes('Practice this section'))
-    assert.ok(!/Unit 1 of 3|Quick Check ·|without checking|Next: /.test(html))
-    // The header's own part, given no unit, draws exactly what it drew.
+    assert.ok(!/Unit 1 of 3|Quick Check ·|without checking|Next: |lw-kicker mb-1\.5|lw-three|lw-progress-two|<dt>/.test(html))
+    // The header's own part, given no progress of the loop, draws exactly what it drew.
     const plain = renderToStaticMarkup(<LessonProgress done={2} total={5} minutesLeft={9} depth="medium" onDepth={() => {}} />)
-    assert.equal(renderToStaticMarkup(<LessonProgress done={2} total={5} minutesLeft={9} depth="medium" onDepth={() => {}} unit={null} />), plain)
-    assert.match(plain, /aria-valuetext="2 of 5 sections read"/)
+    assert.equal(renderToStaticMarkup(<LessonProgress done={2} total={5} minutesLeft={9} depth="medium" onDepth={() => {}} progress={null} />), plain)
+    assert.match(plain, /<div class="lw-progress min-w-\[6rem\] flex-1" role="progressbar" aria-label="Lesson progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="2" aria-valuetext="2 of 5 sections read"><div style="width:40%"><\/div><\/div>/)
   })
 
   test('the page starts a unit’s Quick Check once, and takes the student to it with the way back', () => {

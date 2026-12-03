@@ -74,6 +74,57 @@
   background: var(--color-grove-soft);
   transition: width 500ms;
 }
+/*
+  Under the learning loop the bar has two lengths: what is read (as above) and, behind it and lighter, what is
+  written. The numbers are said beside it, so the two tones never carry the difference alone.
+*/
+.lw-progress-two {
+  position: relative;
+}
+.lw-progress-two > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-grove-soft) 34%, #e9ebe5);
+  transition: width 500ms;
+}
+.lw-progress-two > div {
+  position: relative;
+}
+/* Three things a lesson says "how far" about, each under its own name: read, written, and what the answers show. */
+.lw-three {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lw-three > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+}
+.lw-three dt {
+  color: var(--color-ws-soft);
+}
+.lw-three dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-weight: 600;
+  color: var(--color-ws-ink);
+}
+.lw-three-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lw-three-state > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
 /* What stands where the lesson will be: Lyceo is still reading the material, or the student is choosing how deep it goes. */
 .lw-notice {
   padding: 26px 28px 28px;
@@ -594,6 +645,7 @@ ol.lw-list > li::marker {
 /* Nothing here moves on its own; what eases when the student acts stops easing for whoever asked for less motion. */
 @media (prefers-reduced-motion: reduce) {
   .lw-progress > div,
+  .lw-progress-two > span,
   .lw-round {
     transition: none;
   }

@@ -30,6 +30,11 @@ type Options = {
   ready: boolean
   /** Called (at most every few seconds) with the place to keep on the server. */
   onSave?: (anchor: ReadingAnchor) => void
+  /**
+   * Called with the section at the reading line, once when the place is first put back and then whenever the view
+   * moves into another section. This is where the student is reading, which is not how far the lesson has got.
+   */
+  onSection?: (sectionId: string) => void
 }
 
 /**
@@ -52,7 +57,7 @@ function measure(scroll: HTMLElement, content: HTMLElement): Measured[] {
   })
 }
 
-export function useReadingPosition({ scrollRef, contentRef, storageKey, saved, ready, onSave }: Options) {
+export function useReadingPosition({ scrollRef, contentRef, storageKey, saved, ready, onSave, onSection }: Options) {
   /** The place to remember. */
   const anchor = useRef<ReadingAnchor | null>(null)
   /**
@@ -70,6 +75,12 @@ export function useReadingPosition({ scrollRef, contentRef, storageKey, saved, r
   useEffect(() => {
     onSaveRef.current = onSave
   }, [onSave])
+  /** The section last reported as the one being read. */
+  const reading = useRef<string | null>(null)
+  const onSectionRef = useRef(onSection)
+  useEffect(() => {
+    onSectionRef.current = onSection
+  }, [onSection])
 
   /** Notes where the view is: the place to remember and the place to hold. Returns the place to remember. */
   const note = useCallback(() => {
@@ -81,6 +92,10 @@ export function useReadingPosition({ scrollRef, contentRef, storageKey, saved, r
     pin.current = first ? { id: first.id, top: first.top } : null
     const a = anchorAt(scroll.scrollTop + LINE, blocks)
     if (a) anchor.current = a
+    if (a?.section && a.section !== reading.current) {
+      reading.current = a.section
+      onSectionRef.current?.(a.section)
+    }
     return a
   }, [scrollRef, contentRef])
 

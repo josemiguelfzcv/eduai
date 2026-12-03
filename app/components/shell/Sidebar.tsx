@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { AcademyCourse } from '../../lib/academy'
 import type { LectureSummary } from '../../lib/views'
 import { CourseForm } from '../academy/CourseForm'
@@ -32,6 +32,9 @@ import { usePreference, usePreferenceSet } from './store'
 // The one navigation of Lyceo. Always the same three places, then the student's courses; each course opens into the
 // same five parts (Overview, Lectures, Assignments, Materials, Knowledge Map), and Lectures and Assignments open into
 // their lists. The course and the activity on screen are highlighted. Which courses and lists are open is remembered.
+//
+// A development gallery can add a place of its own after the three (SidebarPlaces), to show a section that is not open
+// to students yet where it would stand. No page a student opens adds one.
 
 type Icon = React.ComponentType<{ size?: number }>
 
@@ -43,11 +46,22 @@ export const COURSE_PARTS: { section: Section; label: string; icon: Icon; path: 
   { section: 'knowledge-map', label: 'Knowledge Map', icon: NetworkIcon, path: '/knowledge-map' },
 ]
 
-export const GLOBAL_PLACES: { href: string; label: string; icon: Icon; match: (path: string) => boolean }[] = [
+export type Place = { href: string; label: string; icon: Icon; match: (path: string) => boolean }
+
+export const GLOBAL_PLACES: Place[] = [
   { href: '/dashboard', label: 'My Academy', icon: HomeIcon, match: (p) => p === '/dashboard' },
   { href: '/study-plan', label: 'Study Plan', icon: CalendarIcon, match: (p) => p.startsWith('/study-plan') },
   { href: '/progress', label: 'Global Progress', icon: ChartIcon, match: (p) => p.startsWith('/progress') },
 ]
+
+const NO_MORE: Place[] = []
+const MorePlaces = createContext<Place[]>(NO_MORE)
+/** Places shown after the three, for whatever is drawn inside. Only the development galleries use it. */
+export const SidebarPlaces = MorePlaces.Provider
+function usePlaces(): Place[] {
+  const more = useContext(MorePlaces)
+  return more.length ? [...GLOBAL_PLACES, ...more] : GLOBAL_PLACES
+}
 
 export const lectureHref = (courseId: number, m: LectureSummary) =>
   m.status === 'mapped' ? `/courses/${courseId}/lectures/${m.id}` : `/materials/${m.id}`
@@ -93,6 +107,7 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
   }, [where.path])
 
   const courses = academy?.courses
+  const places = usePlaces()
   const [list, setList] = usePreference('lyceo.nav.courseList', 'open', ['open', 'closed'] as const)
   return (
     <div className="flex h-full flex-col">
@@ -120,7 +135,7 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin]">
         <p className="px-3 font-display text-[1.62rem] font-medium tracking-[-0.01em] text-ivory">My Academy</p>
         <ul className="mt-3 space-y-0.5">
-          {GLOBAL_PLACES.map((place) => {
+          {places.map((place) => {
             const active = place.match(where.path)
             const Icon = place.icon
             return (
@@ -402,6 +417,7 @@ function Dot() {
 export function SidebarRail({ onExpand }: { onExpand: () => void }) {
   const academy = useAcademy()
   const where = useLocation()
+  const places = usePlaces()
   const item = (active: boolean) =>
     `grid size-11 place-items-center rounded-xl transition-colors ${
       active ? 'bg-ivory/[0.18] text-ivory' : 'text-ivory/80 hover:bg-ivory/[0.08] hover:text-ivory'
@@ -422,7 +438,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       >
         <SidebarIcon size={19} />
       </button>
-      {GLOBAL_PLACES.map((place) => {
+      {places.map((place) => {
         const Icon = place.icon
         const active = place.match(where.path)
         return (

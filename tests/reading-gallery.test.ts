@@ -273,7 +273,19 @@ describe('the development galleries', () => {
     const pages = readdirSync(join(ROOT, 'app/dev'), { recursive: true, encoding: 'utf8' })
       .filter((f) => /(^|\/)page\.tsx$/.test(f))
       .map((f) => `app/dev/${f}`)
-    assert.deepEqual(pages.sort(), ['app/dev/figures/page.tsx', 'app/dev/reading/page.tsx', 'app/dev/tree/cinematic/page.tsx', 'app/dev/tree/page.tsx'])
+    assert.deepEqual(pages.sort(), [
+      'app/dev/figures/page.tsx',
+      'app/dev/identity/archetype/families/[family]/[archetype]/page.tsx',
+      'app/dev/identity/archetype/families/[family]/page.tsx',
+      'app/dev/identity/archetype/families/page.tsx',
+      'app/dev/identity/archetype/page.tsx',
+      'app/dev/identity/insights/page.tsx',
+      'app/dev/identity/page.tsx',
+      'app/dev/identity/performance/page.tsx',
+      'app/dev/reading/page.tsx',
+      'app/dev/tree/cinematic/page.tsx',
+      'app/dev/tree/page.tsx',
+    ])
     for (const path of pages) {
       const source = read(path)
       assert.match(source, /await connection\(\)\s+if \(!devGalleryOpen\(\)\) notFound\(\)/, path)

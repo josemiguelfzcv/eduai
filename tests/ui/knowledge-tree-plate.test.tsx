@@ -190,6 +190,21 @@ describe('where the prototype is kept', () => {
       assert.ok(!/PlateScene|plate\.css|plate-fixtures|thematicStructure|StaticAcademy/.test(readSource(path)), path)
   })
 
+  test('only the development gallery shows it: on synthetic courses, in the app’s shell around a made-up academy, with no request', () => {
+    const gallery = readSource('app/dev/tree/cinematic/Gallery.tsx')
+    assert.match(gallery, /Prototype · synthetic data/)
+    assert.ok(!/\bfetch\(|postJSON|putJSON|deleteJSON|getJSON|\/api\//.test(gallery), 'no request of its own')
+    assert.match(gallery, /<StaticAcademy courses=\{courses\} details=\{details\}>/)
+    assert.match(gallery, /<AcademyShell>\{tree\}<\/AcademyShell>/)
+    const page = readSource('app/dev/tree/cinematic/page.tsx')
+    assert.match(page, /await connection\(\)\s+if \(!devGalleryOpen\(\)\) notFound\(\)/)
+    assert.match(page, /robots: \{ index: false, follow: false \}/)
+    // The made-up academy signs nobody in and loads nothing.
+    const academy = readSource('app/components/shell/academy.tsx')
+    assert.match(academy, /export function StaticAcademy\(/)
+    assert.match(academy, /user: null, courses, details, problems: \{\}, loadCourse: nothing, loadAll: nothing, reloadCourses: nothing/)
+  })
+
   test('the living picture only moves the picture’s own pixels, and gives way when it can’t keep up', () => {
     const source = readSource('app/components/knowledge/plate/LivingPlate.tsx')
     // One program, two textures (the picture and its maps); no library.

@@ -122,6 +122,20 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   return <AcademyContext.Provider value={value}>{children}</AcademyContext.Provider>
 }
 
+const nothing = () => Promise.resolve()
+
+/**
+ * The shell around a made-up academy, for the development galleries: the courses and details it is handed, nothing
+ * loaded from an account and nobody signed in. Never used on a page a student opens.
+ */
+export function StaticAcademy({ courses, details, children }: { courses: AcademyCourse[]; details: Record<number, CourseDetail | undefined>; children: React.ReactNode }) {
+  const value = useMemo<Academy>(
+    () => ({ user: null, courses, details, problems: {}, loadCourse: nothing, loadAll: nothing, reloadCourses: nothing, snapshot: null, snapshotProblem: null, loadSnapshot: nothing }),
+    [courses, details],
+  )
+  return <AcademyContext.Provider value={value}>{children}</AcademyContext.Provider>
+}
+
 /**
  * The course of the page being shown (from its /courses/[id] address), loaded through the shared academy. Null
  * outside the learning environment.

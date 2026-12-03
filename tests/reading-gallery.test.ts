@@ -269,10 +269,11 @@ describe("the lecture's page and its preview", () => {
 
 describe('the development galleries', () => {
   test('are all decided when the page is asked for, and closed in production', () => {
-    const pages = readdirSync(join(ROOT, 'app/dev'), { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => `app/dev/${d.name}/page.tsx`)
-    assert.deepEqual(pages.sort(), ['app/dev/figures/page.tsx', 'app/dev/reading/page.tsx', 'app/dev/tree/page.tsx'])
+    // Every page under app/dev, at any depth: a gallery inside another is held to the same.
+    const pages = readdirSync(join(ROOT, 'app/dev'), { recursive: true, encoding: 'utf8' })
+      .filter((f) => /(^|\/)page\.tsx$/.test(f))
+      .map((f) => `app/dev/${f}`)
+    assert.deepEqual(pages.sort(), ['app/dev/figures/page.tsx', 'app/dev/reading/page.tsx', 'app/dev/tree/cinematic/page.tsx', 'app/dev/tree/page.tsx'])
     for (const path of pages) {
       const source = read(path)
       assert.match(source, /await connection\(\)\s+if \(!devGalleryOpen\(\)\) notFound\(\)/, path)

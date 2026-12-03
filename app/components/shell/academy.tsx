@@ -16,6 +16,8 @@ type Academy = {
   user: User | null
   courses: AcademyCourse[] | null
   details: Record<number, CourseDetail | undefined>
+  /** Why a course's details couldn't be loaded, until a load succeeds. */
+  problems: Record<number, string | undefined>
   /** Loads a course's details (once, unless `fresh`). */
   loadCourse: (id: number, fresh?: boolean) => Promise<void>
   /** Loads every course's details, for search and the progress pages. */
@@ -34,6 +36,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const user = useRequiredUser()
   const [courses, setCourses] = useState<AcademyCourse[] | null>(null)
   const [details, setDetails] = useState<Record<number, CourseDetail | undefined>>({})
+  // Why a course's details couldn't be loaded, for the pages that say so (the Tree of Knowledge).
+  const [problems, setProblems] = useState<Record<number, string | undefined>>({})
   const loading = useRef(new Map<number, Promise<void>>())
   const loaded = useRef(new Set<number>())
   const coursesRef = useRef<AcademyCourse[] | null>(null)
@@ -59,9 +63,11 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         (detail) => {
           loaded.current.add(id)
           setDetails((all) => ({ ...all, [id]: detail }))
+          setProblems((all) => (all[id] ? { ...all, [id]: undefined } : all))
         },
-        () => {
+        (e: unknown) => {
           // The page shows what went wrong; the navigation keeps what it had.
+          setProblems((all) => ({ ...all, [id]: e instanceof Error ? e.message : 'Could not load the course.' }))
         },
       )
       .finally(() => loading.current.delete(id))
@@ -110,8 +116,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   }, [user, reloadCourses])
 
   const value = useMemo(
-    () => ({ user, courses, details, loadCourse, loadAll, reloadCourses, snapshot, snapshotProblem, loadSnapshot }),
-    [user, courses, details, loadCourse, loadAll, reloadCourses, snapshot, snapshotProblem, loadSnapshot],
+    () => ({ user, courses, details, problems, loadCourse, loadAll, reloadCourses, snapshot, snapshotProblem, loadSnapshot }),
+    [user, courses, details, problems, loadCourse, loadAll, reloadCourses, snapshot, snapshotProblem, loadSnapshot],
   )
   return <AcademyContext.Provider value={value}>{children}</AcademyContext.Provider>
 }
@@ -134,7 +140,7 @@ export function useCourseWorkspace() {
     [loadCourse, id, valid],
   )
   if (!academy || !valid) return null
-  return { detail: academy.details[id] ?? null, reload }
+  return { detail: academy.details[id] ?? null, reload, problem: academy.problems[id] ?? null }
 }
 
 /** My Academy's snapshot, shared by the pages that show it (and the bell): loaded on first use. */

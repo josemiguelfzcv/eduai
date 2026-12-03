@@ -9,9 +9,7 @@ import {
   CHECK_RESUMABLE_MS,
   UNIT_CHECK_MAX,
   UNIT_CHECK_MIN,
-  checkAddress,
   checkedSkillIds,
-  lessonReturnPath,
   sameSkills,
   sectionToRequest,
   unitCheckOf,
@@ -185,16 +183,6 @@ describe('a request to start a unit’s Quick Check', () => {
     assert.deepEqual(unitCheckStart([session({ id: 9, questions: 0, startedAt: stale })], [3], at(60), NOW), { kind: 'write' })
     // One that failed was stopped by its own request: it holds nothing.
     assert.deepEqual(unitCheckStart([session({ id: 9, questions: 0, status: 'stopped' })], [3], written, NOW), { kind: 'write' })
-  })
-})
-
-describe('the way back from a unit’s Quick Check', () => {
-  test('is the lesson it came from, and nothing else', () => {
-    assert.equal(checkAddress(41, '/courses/3/lectures/7'), '/sessions/41?lesson=%2Fcourses%2F3%2Flectures%2F7')
-    assert.equal(lessonReturnPath(new URL(checkAddress(41, '/courses/3/lectures/7'), 'https://lyceo.test').search), '/courses/3/lectures/7')
-    assert.equal(lessonReturnPath('?lesson=/courses/3/assignments/12'), '/courses/3/assignments/12')
-    for (const bad of ['', '?lesson=', '?lesson=https://evil.test/courses/3/lectures/7', '?lesson=//evil.test', '?lesson=/dashboard', '?lesson=/courses/3/lectures/7/../../x', '?lesson=javascript:alert(1)', '?lesson=/courses/3/lectures/7?x=1'])
-      assert.equal(lessonReturnPath(bad), null, bad)
   })
 })
 

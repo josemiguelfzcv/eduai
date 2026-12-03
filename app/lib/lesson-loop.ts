@@ -125,17 +125,3 @@ export function unitCheckStart(
   const writing = mine.find((s) => s.status === 'active' && s.questions === 0 && now - (time(s.startedAt) ?? 0) < CHECK_BEING_WRITTEN_MS)
   return writing ? { kind: 'wait' } : { kind: 'write' }
 }
-
-/**
- * The lesson a Quick Check goes back to, from the page's own address ("?lesson=/courses/3/lectures/7"). Only a path
- * of a lecture or an assignment of a course is accepted: anything else is not a way back, and is ignored.
- */
-export function lessonReturnPath(search: string): string | null {
-  const raw = new URLSearchParams(search).get('lesson')
-  return raw && /^\/courses\/\d{1,12}\/(lectures|assignments)\/\d{1,12}$/.test(raw) ? raw : null
-}
-
-/** The address of a unit's Quick Check that knows its way back to the lesson. */
-export function checkAddress(sessionId: number, lessonPath: string): string {
-  return `/sessions/${sessionId}?lesson=${encodeURIComponent(lessonPath)}`
-}

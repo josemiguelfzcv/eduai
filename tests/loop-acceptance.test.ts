@@ -163,8 +163,9 @@ describe('1. opening and studying a unit does not generate the next one', () => 
     assert.doesNotMatch(view, /write\(next\.id/)
     assert.equal(view.match(/setCurrent\(next\.id\)/g)?.length, 1)
     assert.match(view, /const goOn = \(\) => \{[\s\S]{0,260}setCurrent\(next\.id\)/)
-    // The Quick Check of a unit takes the student to the session and back: it asks for no section.
-    assert.doesNotMatch(read('app/components/learn/LectureWorkspace.tsx').match(/const check = async[\s\S]*?\n  \}/)![0], /sections|write\(/)
+    // The Quick Check of a unit is taken where the unit ends, and asks for no section: only going on does.
+    for (const file of ['app/components/learn/useUnitCheck.ts', 'app/components/learn/UnitCheck.tsx', 'app/components/learn/UnitEnd.tsx'])
+      assert.doesNotMatch(read(file), /\/sections\/|writeSection|sectionToRequest/, file)
   })
 })
 
@@ -217,9 +218,9 @@ describe('2. completing a Quick Check updates the evidence before anything furth
     assert.ok(route.indexOf('await recordAttempt(') > 0 && route.indexOf('await recordAttempt(') < route.indexOf('NextResponse.json('))
     const view = read('app/components/learn/LessonView.tsx')
     assert.ok(view.indexOf('if (looping) await answersSettled()') > 0 && view.indexOf('if (looping) await answersSettled()') < view.indexOf('await postEvents('))
+    // Every answer is noted while it is on its way, whether it is given inside the lesson or on the Quick Check's own page.
+    assert.match(read('app/components/learn/useUnitCheck.ts'), /await trackAnswer\(\s+postJSON</)
     assert.match(read('app/sessions/[id]/page.tsx'), /await trackAnswer\(\s+postJSON</)
-    // The Quick Check's own closure is the way back, and it is only shown once the session is closed.
-    assert.match(read('app/components/study/QuickCheckView.tsx'), /p\.lesson \? \([\s\S]{0,260}Back to the lesson/)
   })
 
   test('if the student closes Lyceo after answering, nothing more of the lesson is written', async () => {

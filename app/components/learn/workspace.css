@@ -441,6 +441,218 @@ ol.lw-list > li::marker {
   border-radius: 14px;
   background: var(--color-ws-panel);
 }
+/*
+  A unit's Quick Check (the learning loop): a box of the lesson's own kind at the end of the unit, one question at a
+  time. It keeps the surface of a question to try, and the lesson's green for its name.
+*/
+.lw-box[data-box='check'] {
+  padding: 22px 26px 24px;
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 14px;
+  background: var(--color-ws-panel);
+}
+.lw-check:focus {
+  outline: none;
+}
+.lw-check-prompt {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--color-ws-ink);
+}
+.lw-check-prompt > p + p {
+  margin-top: 10px;
+}
+.lw-check-done {
+  font-size: 16px;
+  font-weight: 620;
+  line-height: 1.5;
+  color: var(--color-ws-green);
+}
+.lw-choices {
+  display: grid;
+  gap: 8px;
+}
+.lw-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 11px;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--color-ws-ink);
+}
+label.lw-choice {
+  cursor: pointer;
+  transition: border-color 150ms, background-color 150ms;
+}
+label.lw-choice:hover {
+  border-color: #b9bfb6;
+}
+.lw-choice > input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.lw-choice:has(input:checked) {
+  border-color: var(--color-grove);
+  background: color-mix(in srgb, var(--color-ws-green) 6%, #ffffff);
+}
+.lw-choice:has(input:focus-visible) {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+}
+.lw-choice-letter {
+  flex: none;
+  width: 1.1em;
+  font-weight: 650;
+  color: var(--color-ws-soft);
+}
+.lw-choice:has(input:checked) .lw-choice-letter {
+  color: var(--color-grove);
+}
+.lw-choice-text {
+  min-width: 0;
+}
+.lw-choice-yours {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ws-soft);
+}
+.lw-choice[data-picked='right'] {
+  border-color: var(--color-ws-green);
+  background: color-mix(in srgb, var(--color-ws-green) 7%, #ffffff);
+}
+.lw-choice[data-picked='wrong'] {
+  border-color: color-mix(in srgb, var(--color-ws-warm) 70%, #ffffff);
+  background: color-mix(in srgb, var(--color-ws-warm) 6%, #ffffff);
+}
+.lw-check-input {
+  display: block;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid #cfd4cb;
+  border-radius: 11px;
+  background: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--color-ws-ink);
+}
+.lw-check-input-short {
+  max-width: 18rem;
+}
+.lw-check-input::placeholder {
+  color: #8a918a;
+}
+.lw-check-input:focus-visible {
+  border-color: var(--color-grove);
+  outline: 3px solid var(--color-gold);
+  outline-offset: 1px;
+}
+.lw-check-quiet {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-ws-soft);
+  text-decoration: underline;
+  text-decoration-color: #c9cec6;
+  text-underline-offset: 4px;
+}
+.lw-check-quiet:hover {
+  color: var(--color-ws-ink);
+}
+.lw-check-quiet:disabled {
+  opacity: 0.6;
+}
+.lw-check-ask {
+  margin-bottom: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--color-ws-gold);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-ws-ink);
+}
+.lw-check-given {
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--color-ws-ink);
+}
+.lw-check-given > span:first-child {
+  margin-right: 6px;
+  color: var(--color-ws-soft);
+}
+/* The verdict: said in words first, its colour second. */
+.lw-verdict {
+  margin-top: 14px;
+  padding-left: 12px;
+  border-left: 3px solid var(--color-ws-rule);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--color-ws-ink);
+}
+.lw-verdict[data-verdict='correct'] {
+  border-left-color: var(--color-ws-green);
+}
+.lw-verdict[data-verdict='correct'] > strong {
+  color: var(--color-ws-green);
+}
+.lw-verdict:is([data-verdict='incorrect'], [data-verdict='partial']) {
+  border-left-color: var(--color-ws-warm);
+}
+.lw-verdict:is([data-verdict='incorrect'], [data-verdict='partial']) > strong {
+  color: var(--color-ws-warm);
+}
+.lw-check-solution {
+  margin-top: 14px;
+}
+.lw-check-solution > summary {
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 620;
+  color: var(--color-grove);
+}
+.lw-check-solution > .lw-check-prompt {
+  margin-top: 8px;
+}
+.lw-check-last {
+  margin-top: 16px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-ws-soft);
+}
+.lw-check-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-ws-soft);
+}
+/* An explanation the student asked for: a note above the new problem that goes with it, not a card in a card. */
+.lw-check-explain {
+  margin-bottom: 20px;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--color-ws-gold);
+}
+.lw-check-explain-title {
+  margin-bottom: 6px;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  color: var(--color-ws-ink);
+}
+.lw-check-source {
+  margin-top: 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-ws-soft);
+}
 /* What to keep: a list between two rules, the lesson's own summary. */
 .lw-box[data-box='takeaways'] {
   padding: 20px 0 22px;
@@ -646,6 +858,7 @@ ol.lw-list > li::marker {
 @media (prefers-reduced-motion: reduce) {
   .lw-progress > div,
   .lw-progress-two > span,
+  label.lw-choice,
   .lw-round {
     transition: none;
   }

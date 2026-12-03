@@ -7,7 +7,6 @@ import { AppShell, LoadingNote, useRequiredUser } from '../../components/AppShel
 import { QuickCheckView, type Busy, type Result } from '../../components/study/QuickCheckView'
 import { trackAnswer } from '../../lib/answers-in-flight'
 import { clockBody, clockQuery } from '../../lib/clock'
-import { lessonReturnPath } from '../../lib/lesson-loop'
 import type { SessionView } from '../../lib/views'
 import type { SessionSummary } from '../../lib/study'
 import { getJSON, postJSON, supabase } from '../../lib/supabase'
@@ -79,8 +78,6 @@ export default function QuickCheck() {
   const [teachError, setTeachError] = useState<string | null>(null)
   const [skipped, setSkipped] = useState<string[]>([])
   const [closure, setClosure] = useState<{ summary: SessionSummary; paused: boolean } | null>(null)
-  // The lesson that sent the student here, when one did (the Quick Check of one of its units): the way back to it.
-  const [lesson, setLesson] = useState<string | null>(null)
   const shownAt = useRef<Record<string, number>>({})
   const teachingRef = useRef<string | null>(null)
   const skippedRef = useRef<string[]>([])
@@ -122,14 +119,7 @@ export default function QuickCheck() {
   )
 
   const load = useCallback(
-    () =>
-      getJSON<SessionView>(`/api/sessions/${id}?${clockQuery()}`).then(
-        (v) => {
-          setLesson(lessonReturnPath(window.location.search))
-          show(v)
-        },
-        (e) => setError(e.message),
-      ),
+    () => getJSON<SessionView>(`/api/sessions/${id}?${clockQuery()}`).then(show, (e) => setError(e.message)),
     [id, show],
   )
   useEffect(() => {
@@ -237,7 +227,6 @@ export default function QuickCheck() {
         teachError={teachError}
         busy={busy}
         closure={closure}
-        lesson={lesson}
         error={error}
         onSubmit={submit}
         onHint={hint}

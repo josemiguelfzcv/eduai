@@ -4,19 +4,14 @@ import Link from 'next/link'
 import { ArrowLeftIcon } from '../learn/icons'
 import { useAcademy } from './academy'
 import { useLocation } from './location'
+import { useCourseParts } from './course-navigation'
 
 type Crumb = { label: string; href?: string }
-
-const PARTS: Record<string, string> = {
-  lectures: 'Lectures',
-  assignments: 'Assignments',
-  materials: 'Materials',
-  'knowledge-map': 'Knowledge Map',
-}
 
 /** Where the page sits in the academy, each step a link back up: My Academy / MATH 341 / Lecture 6. */
 export function useCrumbs(): Crumb[] {
   const where = useLocation()
+  const parts = useCourseParts()
   const academy = useAcademy()
   const home: Crumb = { label: 'My Academy', href: '/dashboard' }
   const path = where.path
@@ -29,7 +24,10 @@ export function useCrumbs(): Crumb[] {
       href: `/courses/${where.courseId}`,
     }
     if (where.section === 'overview' || where.section === null) return [home, { label: courseCrumb.label }]
-    if (where.itemId === null) return [home, courseCrumb, { label: PARTS[where.section] }]
+    if (where.itemId === null) {
+      const part = parts.find((p) => p.section === where.section)
+      return part ? [home, courseCrumb, { label: part.label }] : [home, courseCrumb]
+    }
     const materials = detail?.lectures ?? []
     const item = materials.find((m) => m.id === where.itemId)
     if (where.section === 'lectures') {

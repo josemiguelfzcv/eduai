@@ -6,6 +6,7 @@ import { useFeatures } from '../study/client'
 import { IdentityShellArt } from '../identity/IdentityShell'
 import { AcademyProvider } from './academy'
 import { AcademyShell } from './Shell'
+import { CourseTreeEnabled } from './course-navigation'
 import { SignedOut } from './SignedOut'
 
 // Every page inside Lyceo opens in the shell, where the learning environment is on (the redesign environment).
@@ -35,7 +36,9 @@ export function Inside({ features, children }: { features: FeaturesAnswer | null
   if (!features.learningLoop) return <>{children}</>
   return (
     <AcademyProvider>
-      <AcademyShell>{children}</AcademyShell>
+      <CourseTreeEnabled.Provider value={!!features.knowledgeTree}>
+        <AcademyShell>{children}</AcademyShell>
+      </CourseTreeEnabled.Provider>
     </AcademyProvider>
   )
 }

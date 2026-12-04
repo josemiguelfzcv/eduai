@@ -7,18 +7,14 @@ import type { AcademyCourse } from '../../lib/academy'
 import type { LectureSummary } from '../../lib/views'
 import { CourseForm } from '../academy/CourseForm'
 import {
-  BookIcon,
   CalendarIcon,
   ChartIcon,
   CheckCircleIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
-  ClipboardIcon,
   CloseIcon,
   HomeIcon,
-  LayersIcon,
-  NetworkIcon,
   PlayCircleIcon,
   PlusIcon,
   SidebarIcon,
@@ -26,7 +22,8 @@ import {
 import { FingerprintIcon } from '../identity/glyphs'
 import { LyceoMark } from '../LyceoMark'
 import { useAcademy } from './academy'
-import { useLocation, type Section } from './location'
+import { useLocation } from './location'
+import { useCourseParts } from './course-navigation'
 import { CourseGlyph } from './glyph'
 import { usePreference, usePreferenceSet } from './store'
 
@@ -38,14 +35,6 @@ import { usePreference, usePreferenceSet } from './store'
 // to students yet where it would stand. No page a student opens adds one.
 
 type Icon = React.ComponentType<{ size?: number }>
-
-export const COURSE_PARTS: { section: Section; label: string; icon: Icon; path: string }[] = [
-  { section: 'overview', label: 'Overview', icon: HomeIcon, path: '' },
-  { section: 'lectures', label: 'Lectures', icon: BookIcon, path: '/lectures' },
-  { section: 'assignments', label: 'Assignments', icon: ClipboardIcon, path: '/assignments' },
-  { section: 'materials', label: 'Materials', icon: LayersIcon, path: '/materials' },
-  { section: 'knowledge-map', label: 'Knowledge Map', icon: NetworkIcon, path: '/knowledge-map' },
-]
 
 export type Place = { href: string; label: string; icon: Icon; match: (path: string) => boolean }
 
@@ -285,6 +274,7 @@ function CourseNav({
 }) {
   const academy = useAcademy()
   const where = useLocation()
+  const courseParts = useCourseParts()
   const detail = academy?.details[course.id]
   const here = where.courseId === course.id
   const base = `/courses/${course.id}`
@@ -326,7 +316,7 @@ function CourseNav({
 
       {open && (
         <ul className="mb-2 ml-[26px] mt-1 space-y-[2px] border-l border-ivory/[0.14] pl-2.5">
-          {COURSE_PARTS.map((part) => {
+          {courseParts.map((part) => {
             const active = here && where.section === part.section && where.itemId === null
             const list = part.section === 'lectures' ? lectures : part.section === 'assignments' ? assignments : null
             const key = `${course.id}:${part.section}`
@@ -459,6 +449,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
   const academy = useAcademy()
   const where = useLocation()
   const places = usePlaces()
+  const courseParts = useCourseParts()
   const item = (active: boolean) =>
     `grid size-11 place-items-center rounded-xl transition-colors ${
       active ? 'bg-ivory/[0.18] text-ivory' : 'text-ivory/80 hover:bg-ivory/[0.08] hover:text-ivory'
@@ -515,7 +506,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       {where.courseId !== null && (
         <>
           <span className="my-2 h-px w-8 bg-ivory/[0.14]" />
-          {COURSE_PARTS.map((part) => {
+          {courseParts.map((part) => {
             const Icon = part.icon
             const active = where.section === part.section
             return (

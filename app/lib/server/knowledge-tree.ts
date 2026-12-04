@@ -3,22 +3,20 @@ import type { IdeaTreeFields } from '../academy'
 import { isProof, type Facet } from '../mastery'
 import { materialInfos, type Learning } from './learning-data'
 
-/**
- * LYCEO_KNOWLEDGE_TREE: whether a course's Knowledge Map opens as the Tree of Knowledge. Off unless it says on, 1 or
- * true; off, the page is the list it has always been, and the course's details carry nothing more.
- */
-export function knowledgeTreeEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return ['on', '1', 'true'].includes((env.LYCEO_KNOWLEDGE_TREE ?? '').trim().toLowerCase())
+function treeSetting(value: string | undefined, mode: string | undefined): boolean {
+  const setting = value?.trim().toLowerCase()
+  if (!setting) return mode === 'development'
+  return ['on', '1', 'true'].includes(setting)
 }
 
-/**
- * LYCEO_TREE_CINEMATIC: whether the Tree of Knowledge is shown on the approved pictures (the whole tree, and the
- * close-up a branch opens in) instead of the painted tree. Off unless it says on, 1 or true; and it does nothing
- * unless LYCEO_KNOWLEDGE_TREE is on as well. It changes how the tree looks and nothing it knows: the same course
- * details, the same states from the same policy, the same list view. Nothing is written, and no model is asked.
- */
+/** Open the tree by default on the local development server. Explicit values take precedence. */
+export function knowledgeTreeEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return treeSetting(env.LYCEO_KNOWLEDGE_TREE, env.NODE_ENV)
+}
+
+/** Use the photographic scene when the tree is enabled. */
 export function cinematicTreeEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return ['on', '1', 'true'].includes((env.LYCEO_TREE_CINEMATIC ?? '').trim().toLowerCase())
+  return treeSetting(env.LYCEO_TREE_CINEMATIC, env.NODE_ENV)
 }
 
 const FACET_ORDER: Facet[] = ['conceptual', 'procedural', 'application']

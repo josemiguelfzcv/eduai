@@ -4,12 +4,13 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SearchIcon } from '../learn/icons'
 import { useAcademy } from './academy'
+import { useCourseParts } from './course-navigation'
 import { assignmentHref, lectureHref } from './Sidebar'
 
 // Search across the student's academy: its places, courses, lectures, assignments, readings and ideas. Everything
 // searched is the student's own data, already loaded for the navigation (the rest loads when search opens).
 
-type Entry = { kind: string; label: string; context?: string; href: string }
+type Entry = { kind: string; label: string; context?: string; aliases?: string; href: string }
 
 const PLACES: Entry[] = [
   { kind: 'Page', label: 'My Academy', href: '/dashboard' },
@@ -25,6 +26,7 @@ const normalize = (s: string) => s.toLowerCase().normalize('NFD').replace(/[Ì€-Í
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
   const academy = useAcademy()
+  const parts = useCourseParts()
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
@@ -40,17 +42,15 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     for (const course of academy?.courses ?? []) {
       const name = course.code ? `${course.code}, ${course.name}` : course.name
       all.push({ kind: 'Course', label: name, href: `/courses/${course.id}` })
-      for (const [part, path] of [
-        ['Lectures', 'lectures'],
-        ['Assignments', 'assignments'],
-        ['Materials', 'materials'],
-        ['Knowledge Map', 'knowledge-map'],
-      ])
+      for (const part of parts) {
+        if (!part.path) continue
         all.push({
           kind: 'Course',
-          label: `${course.code || course.name} ${part}`,
-          href: `/courses/${course.id}/${path}`,
+          label: `${course.code || course.name} ${part.label}`,
+          href: `/courses/${course.id}${part.path}`,
+          ...(part.section === 'knowledge-map' ? { aliases: 'Knowledge Map Tree of Knowledge' } : {}),
         })
+      }
       const detail = academy?.details[course.id]
       const materials = detail?.lectures ?? []
       const short = course.code || course.name
@@ -77,7 +77,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
         })
     }
     return all
-  }, [academy?.courses, academy?.details])
+  }, [academy?.courses, academy?.details, parts])
 
   const results = useMemo(() => {
     const q = normalize(query.trim())
@@ -85,11 +85,11 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
       return entries.filter(
         (e) =>
           e.kind === 'Page' ||
-          (e.kind === 'Course' && !/ (Lectures|Assignments|Materials|Knowledge Map)$/.test(e.label)),
+          (e.kind === 'Course' && /^\/courses\/\d+$/.test(e.href)),
       )
     const words = q.split(/\s+/)
     return entries.filter((e) => {
-      const text = normalize(`${e.label} ${e.context ?? ''} ${e.kind}`)
+      const text = normalize(`${e.label} ${e.context ?? ''} ${e.kind} ${e.aliases ?? ''}`)
       return words.every((w) => text.includes(w))
     })
   }, [entries, query])

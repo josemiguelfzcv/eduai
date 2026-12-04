@@ -97,6 +97,19 @@ describe('the tree’s fields of a course', () => {
 })
 
 describe('the flag', () => {
+  test('local development opens the cinematic tree unless a setting is overridden', () => {
+    for (const [key, read] of [
+      ['LYCEO_KNOWLEDGE_TREE', knowledgeTreeEnabled],
+      ['LYCEO_TREE_CINEMATIC', cinematicTreeEnabled],
+    ] as const) {
+      assert.equal(read({ NODE_ENV: 'development' }), true)
+      assert.equal(read({ NODE_ENV: 'development', [key]: '' }), true)
+      assert.equal(read({ NODE_ENV: 'development', [key]: 'off' }), false)
+      assert.equal(read({ NODE_ENV: 'production' }), false)
+      assert.equal(read({ NODE_ENV: 'production', [key]: 'on' }), true)
+    }
+  })
+
   test('off unless it says on, 1 or true', () => {
     for (const v of [undefined, '', '0', 'off', 'false', 'yes please']) assert.equal(knowledgeTreeEnabled({ LYCEO_KNOWLEDGE_TREE: v }), false, String(v))
     for (const v of ['on', '1', 'true', ' TRUE ', 'On']) assert.equal(knowledgeTreeEnabled({ LYCEO_KNOWLEDGE_TREE: v }), true, v)

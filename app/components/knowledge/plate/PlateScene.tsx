@@ -2,15 +2,16 @@
 
 import './plate.css'
 
-// The Tree of Knowledge on the two approved pictures: a development prototype of a hybrid scene, where a finished
-// picture is treated as a place with depth instead of being redrawn by code.
+// The Tree of Knowledge on the approved pictures: a hybrid scene, where a finished picture is treated as a place with
+// depth instead of being redrawn by code.
 //
 //   Course View       the whole tree on its pedestal: the course's main branches as medallions on its limbs, the
 //                     course's name carved on the pedestal
-//   Branch View       the close-up under the canopy: the parts of the branch that is open, along its two limbs, and
-//                     the skills of the part that is open as smaller medallions beside it
-//   between them      the camera moves toward the branch's limb on the whole tree, and the close-up comes in over
-//                     it, still moving the same way. The two pictures were made apart and share no geometry, so
+//   Branch View       the close view of the limb the open branch is on, a picture of its own for each limb: the
+//                     parts of that branch along its wood, and the skills of the part that is open as smaller
+//                     medallions beside it
+//   between them      the camera moves toward the branch's medallion on the whole tree, and the close-up comes in
+//                     over it, still moving the same way. The pictures were made apart and share no geometry, so
 //                     nothing pretends one becomes the other: it is a change of picture, timed to the move.
 //
 // Under each: the still picture, alive on top (LivingPlate) where WebGL is there and motion is wanted; shadows on
@@ -29,18 +30,19 @@ import {
   CLOSE_PUSH,
   closeFits,
   closeFocus,
+  closeOf,
   closeShot,
   coverOrigin,
   inscribe,
+  limbMedallion,
   limbShot,
   matrix3d,
   nameShift,
   nameSide,
   OLIVE_PLATE,
   onScreen,
-  openNameSide,
+  openNamePlace,
   pageRange,
-  plateFraming,
   plateOverview,
   plateScene,
   plateTransform,
@@ -50,11 +52,11 @@ import {
   threadsOn,
   whereShown,
   type ClosePlate,
-  type LooseFraming,
   type Page,
   type Plate,
   type PlateBase,
   type PlateScene as SceneOnWood,
+  type PlateLimb,
   type PlateSeat,
   type PlateSprite,
 } from '../../../lib/knowledge-tree/plate'
@@ -64,11 +66,25 @@ import { ChevronLeft, FrameIcon } from '../glyphs'
 import type { TreeSceneProps } from '../TreeOfKnowledge'
 import { Fronds, Passage } from './Fronds'
 import { LivingPlate, type PlateLive } from './LivingPlate'
-import { Medallion, MEDALLION_VARS, medallionFinish, Plaque, seatVars } from './Medallion'
+import { LimbMedallion, LimbMedallionInks, Medallion, MEDALLION_VARS, medallionFinish, Plaque, seatVars } from './Medallion'
 import { Motes, type Bloom } from './Motes'
 
-/** What covers the scene: the top bar and heading, the controls, the inspector. */
-const INSETS = { top: 104, bottom: 84, side: 26, panel: 404 }
+/**
+ * What covers the scene: the top bar, the controls along the bottom, the inspector; and, in a branch, the panel that
+ * says where the student is, which stands on the controls at the lower left (`title`: its height and the gap under it).
+ */
+const INSETS = { top: 80, bottom: 84, side: 26, panel: 404, title: 104 }
+
+// A picture is fetched once, the moment a student shows they may open it (the pointer or the keyboard comes to its
+// medallion), so the close-up is there when the camera arrives. Asked for again, nothing is fetched again.
+const fetched = new Set<string>()
+function fetchAhead(src: string) {
+  if (typeof window === 'undefined' || fetched.has(src)) return
+  fetched.add(src)
+  const img = new window.Image()
+  img.decoding = 'async'
+  img.src = src
+}
 
 /** How long the light takes from the roots to a medallion (by the length of its way), and until the scene is at rest. */
 const LIGHT = { perPixel: 1.05, min: 760, max: 1150, whole: 3000 }
@@ -203,35 +219,32 @@ export function PlateScene({
   living = true,
   minFps,
   foliage = true,
-  framing = 1,
   wind = true,
-  onFramed,
 }: TreeSceneProps & {
   plate?: Plate
+  /** The close-up for a limb that has no picture of its own (see closeOf). */
   close?: ClosePlate
   /** Whether the pictures may move (sway, light, parallax). Off: the still pictures, everything else the same. */
   living?: boolean
   /** See LivingPlate: the frame rate under which a living picture gives way to the still one. */
   minFps?: number
-  /** The approved hanging foliage in front of the close-up and between the pictures. Off: the two pictures alone. */
+  /**
+   * The approved hanging foliage: the leaves the camera passes through between two pictures, and those hung in front
+   * of a close-up that has no foreground of its own. Off: the pictures alone.
+   */
   foliage?: boolean
   /**
-   * Experiments of the development gallery; nothing else passes them, and left out the scene is as it was.
-   * `framing`: the whole tree drawn at this size against the overview, under 1. The overview is already the smallest
-   * the picture covers the scene at, so the picture then stops short of the scene's top (plateFraming), and the
-   * scene shows it again there, mirrored at its own edge and out of focus: a stand-in for a taller picture, to judge
-   * the framing by. `wind`: off, the pictures' pixels hold still unless the viewer or the camera moves them;
-   * the thread, the light and everything else carry on. `onFramed` is told what a framing came to in this scene.
+   * An experiment of the development gallery; nothing else passes it, and left out the scene is as it was. Off, the
+   * pictures' pixels hold still unless the viewer or the camera moves them; the thread, the light and everything else
+   * carry on.
    */
-  framing?: number
   wind?: boolean
-  onFramed?: (framing: LooseFraming | null) => void
 }) {
   const sceneRef = useRef<HTMLDivElement | null>(null)
   const worldRef = useRef<HTMLDivElement | null>(null)
   const courseLive = useRef<PlateLive>({ leanX: 0, leanY: 0, push: 0, focusX: plate.size.width / 2, focusY: plate.size.height / 2, focusDepth: plate.depth.tree })
   const closeLive = useRef<PlateLive>({ leanX: 0, leanY: 0, push: 0, focusX: close.size.width / 2, focusY: close.size.height / 2, focusDepth: close.depth.tree, asleep: true })
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  const [size, setSize] = useState<{ width: number; height: number; lead: number } | null>(null)
   const [alive, setAlive] = useState({ course: false, close: false })
   // A machine that can't draw one living picture fast enough isn't asked to draw the other.
   const [slow, setSlow] = useState(false)
@@ -244,7 +257,10 @@ export function PlateScene({
     if (!el) return
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
-      setSize((s) => (s && Math.abs(s.width - width) < 1 && Math.abs(s.height - height) < 1 ? s : { width, height }))
+      // What stands between the window's left edge and the scene (the menu): the whole tree is framed as if the
+      // picture reached under it, so opening or closing the menu doesn't move the picture.
+      const lead = Math.max(0, Math.round(el.getBoundingClientRect().left))
+      setSize((s) => (s && Math.abs(s.width - width) < 1 && Math.abs(s.height - height) < 1 && s.lead === lead ? s : { width, height, lead }))
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -258,6 +274,10 @@ export function PlateScene({
   const [kept, setKept] = useState<SceneOnWood | null>(null)
   if (stage === 'close' && kept !== scene) setKept(scene)
   const near = stage === 'close' ? scene : kept
+  // The picture the close-up is shown in: that of the limb the open branch is on (or was, while it fades out).
+  const nearPlate = near?.close ?? close
+  // Whether any limb of this tree opens in the close-up kept for a limb without a picture of its own.
+  const someGeneral = useMemo(() => plate.limbs.some((l) => !l.close), [plate])
   // How many times the scene has gone from one picture to the other (none yet: nothing to play).
   const [move, setMove] = useState({ stage, n: 0 })
   if (move.stage !== stage) setMove({ stage, n: move.n + 1 })
@@ -265,30 +285,37 @@ export function PlateScene({
   const view = useMemo<View | null>(
     () =>
       size && size.width > 0
-        ? { width: size.width, height: size.height, insets: { top: INSETS.top - (fill ? 64 : 0), bottom: INSETS.bottom, left: INSETS.side, right: panelOpen ? INSETS.panel : INSETS.side } }
+        ? { width: size.width, height: size.height, lead: size.lead, insets: { top: INSETS.top - (fill ? 64 : 0), bottom: INSETS.bottom, left: INSETS.side, right: panelOpen ? INSETS.panel : INSETS.side } }
         : null,
     [size, panelOpen, fill],
   )
-  const overview = useMemo(() => (view ? plateOverview(plate.size, view) : null), [view, plate])
-  // The gallery's experiment: the whole tree at rest, drawn smaller than the overview. Only the resting camera
-  // changes; a limb is still approached to the same shot, measured from the overview as before.
-  const loose = useMemo(() => (view ? plateFraming(plate.size, view, framing) : null), [view, plate, framing])
-  const rest = loose && loose.short > 0 ? loose.camera : overview
-  useEffect(() => onFramed?.(loose), [onFramed, loose])
+  // In a branch the panel at the lower left stands over the scene too: the close-up keeps its places above it.
+  const closeView = useMemo<View | null>(() => (view ? { ...view, insets: { ...view.insets, bottom: view.insets.bottom + INSETS.title } } : null), [view])
+  const overview = useMemo(() => (view ? plateOverview(plate, view) : null), [view, plate])
+  // A limb's medallion as approved: the same disc on every limb, sized by how large the whole picture is drawn.
+  const overviewK = overview?.k ?? 1
+  const approved = useMemo(() => limbMedallion(plate.size, overviewK), [plate, overviewK])
   const focus = useMemo(() => {
     const at = scene.branch ? scene.limbs.items.find((i) => i.node === scene.branch) : undefined
     return at ? plate.limbs[at.place] : null
   }, [scene, plate])
-  const target = useMemo<Camera | null>(() => (view && overview ? (focus ? limbShot(focus, plate.size, view, overview.k) : rest) : null), [view, overview, rest, focus, plate])
+  const target = useMemo<Camera | null>(() => (view && overview ? (focus ? limbShot(focus, plate.size, view, overview.k) : overview) : null), [view, overview, focus, plate])
   // The close-up's camera doesn't move while all its seats fit beside the inspector: its picture is already near,
   // and it only settles as it arrives (in the styles). In a smaller window it follows what is being looked at: the
   // medallion the keyboard is on, the concept that is open with its skills, the skill that is selected.
   const [focused, setFocused] = useState<string | null>(null)
-  const aim = useMemo(() => (near ? closeFocus(near, close, focused, ui.selected) : null), [near, close, focused, ui.selected])
+  const aim = useMemo(() => (near ? closeFocus(near, focused, ui.selected) : null), [near, focused, ui.selected])
   const aimX = aim?.x
   const aimY = aim?.y
-  const closeCam = useMemo(() => (view ? closeShot(close, view, aimX === undefined || aimY === undefined ? null : { x: aimX, y: aimY }) : null), [view, close, aimX, aimY])
-  const closePans = !!view && !closeFits(close, view)
+  const closeCam = useMemo(() => (closeView ? closeShot(nearPlate, closeView, aimX === undefined || aimY === undefined ? null : { x: aimX, y: aimY }) : null), [closeView, nearPlate, aimX, aimY])
+  const closePans = !!closeView && !closeFits(nearPlate, closeView)
+  // Each close-up has its own depth: the living picture is told which point of it holds still.
+  useEffect(() => {
+    const s = closeLive.current
+    s.focusX = nearPlate.size.width / 2
+    s.focusY = nearPlate.size.height / 2
+    s.focusDepth = nearPlate.depth.tree
+  }, [nearPlate])
 
   // ---- the camera on the whole tree: glides between all of it and a limb; tells the picture how far it has pushed in ----
   const camera = useRef<Camera | null>(null)
@@ -348,6 +375,11 @@ export function PlateScene({
   }, [wind])
 
   // ---- between the two pictures: both are drawn while one comes in over the other, then the covered one rests ----
+  // The branch the student went into, to bring the keyboard back to its medallion when they come out again.
+  const origin = useRef<string | null>(null)
+  useEffect(() => {
+    if (scene.branch) origin.current = scene.branch
+  }, [scene.branch])
   useEffect(() => {
     const whole = courseLive.current
     const closeUp = closeLive.current
@@ -357,9 +389,14 @@ export function PlateScene({
       closeUp.asleep = stage !== 'close'
     }
     if (move.n === 0) return settle()
-    // The medallion that was pressed is now out of reach: the keyboard stays in the scene.
+    // Going in, the medallion that was pressed is out of reach: the keyboard stays in the scene. Coming back out,
+    // it returns to that medallion, wherever in the tree's page it was (the way back, the inspector, the scene).
     const el = sceneRef.current
-    if (el && (el.contains(document.activeElement) || document.activeElement === document.body)) el.focus({ preventScroll: true })
+    const page = el?.closest('.tok') ?? el
+    if (el && page && (page.contains(document.activeElement) || document.activeElement === document.body)) {
+      const back = stage === 'course' && origin.current ? [...el.querySelectorAll<HTMLElement>('[data-stage-of="course"] [data-node]')].find((n) => n.dataset.node === origin.current) : undefined
+      ;(back?.querySelector<HTMLElement>('button') ?? el).focus({ preventScroll: true })
+    }
     if (reducedMotion) return settle()
     whole.asleep = closeUp.asleep = false
     whole.busy = closeUp.busy = true
@@ -428,7 +465,7 @@ export function PlateScene({
       for (const id of ids) {
         // Where it is on the wood right now. A skill on another page, or of a branch the close-up isn't showing,
         // has no medallion in sight: the heading still says it was confirmed.
-        const shown = whereShown(at.structure, at.scene, id, plate, close)
+        const shown = whereShown(at.structure, at.scene, id, plate)
         if (!shown) continue
         const lit = lights.get(shown.node)
         if (lit) lit.skills.push(id)
@@ -453,7 +490,7 @@ export function PlateScene({
       ]
     })
     return () => cancelAnimationFrame(frame)
-  }, [changes, plate, close])
+  }, [changes, plate])
   useEffect(
     () => () => {
       for (const t of timers.current) window.clearTimeout(t)
@@ -475,12 +512,12 @@ export function PlateScene({
   const nodes = structure.nodes
   const onLimbs = scene.limbs.items.flatMap((i) => (nodes[i.node] ? [{ node: nodes[i.node], limb: plate.limbs[i.place] }] : []))
   const branch = near?.branch ? (nodes[near.branch] ?? null) : null
-  const onSeats = branch && near?.parts ? near.parts.items.flatMap((i) => (nodes[i.node] ? [{ node: nodes[i.node], seat: close.seats[i.place] }] : [])) : []
-  const openSeat = branch && near && near.openPlace !== null ? close.seats[near.openPlace] : null
+  const onSeats = branch && near?.parts ? near.parts.items.flatMap((i) => (nodes[i.node] ? [{ node: nodes[i.node], seat: nearPlate.seats[i.place] }] : [])) : []
+  const openSeat = branch && near && near.openPlace !== null ? nearPlate.seats[near.openPlace] : null
   const openNode = branch && near?.open ? (nodes[near.open] ?? null) : null
   const onBeads = openSeat && openNode && near?.beads ? near.beads.items.flatMap((i) => (nodes[i.node] ? [{ node: nodes[i.node], seat: openSeat.beads[i.place] }] : [])) : []
   // What is selected may not have a medallion of its own in sight: the one that holds it is marked.
-  const selectedOn = ui.selected ? (whereShown(structure, scene, ui.selected, plate, close)?.node ?? null) : null
+  const selectedOn = ui.selected ? (whereShown(structure, scene, ui.selected, plate)?.node ?? null) : null
   const beadNamed = onBeads.some((b) => b.node.id === hot) ? hot : onBeads.some((b) => b.node.id === selectedOn) ? selectedOn : null
   const hotOn = (id: string) => (h: boolean) => setHot((cur) => (h ? id : cur === id ? null : cur))
 
@@ -489,7 +526,7 @@ export function PlateScene({
   // does every medallion above it: a concept doesn't turn to gold while the light is still on its way to its skill.
   const pending = [...(lighting && arrived !== lighting.key ? lighting.lights.flatMap((l) => l.skills) : []), ...early]
   const heldBy = (id: string) => (pending.length ? pending.filter((skill) => pathTo(structure, skill).includes(id)).length : 0)
-  const medallion = (n: TreeNode, seat: PlateSeat, rank: 'limb' | 'part' | 'skill', extra: { limb?: string; dim?: boolean; index?: number; open?: boolean; onHot?: (h: boolean) => void }) => {
+  const medallion = (n: TreeNode, seat: PlateSeat, rank: 'part' | 'skill', extra: { dim?: boolean; index?: number; open?: boolean; onHot?: (h: boolean) => void }) => {
     const light = lightOf(n.id)
     const open = extra.open ?? false
     return (
@@ -500,11 +537,9 @@ export function PlateScene({
         tally={n.kind === 'leaf' ? null : (tallies[n.id] ?? null)}
         rank={rank}
         number={numberOf(n)}
-        limb={extra.limb}
         open={open}
         selected={selectedOn === n.id}
         dim={extra.dim}
-        fresh={rank === 'limb' && newBranches.has(n.id)}
         index={extra.index}
         light={light ? { run: light.run } : null}
         held={heldBy(n.id)}
@@ -516,10 +551,12 @@ export function PlateScene({
     )
   }
   const golden = (n: TreeNode) => medallionFinish(n, n.kind === 'leaf' ? null : (tallies[n.id] ?? null), heldBy(n.id) > 0) === 'gold'
+  // A limb's medallion sits where its place was approved, at the approved disc's size.
+  const limbSeat = (limb: PlateLimb): PlateSeat => ({ ...limb.anchor, size: approved.disc })
 
   // ---- the golden thread: its ambient flow runs in each limb that carries a part of the course, in either picture ----
-  const threads = useMemo(() => (near ? threadsOn(near, plate, close) : null), [near, plate, close])
-  const wholeThreads = useMemo(() => threadsOn(scene, plate, close).course, [scene, plate, close])
+  const threads = useMemo(() => (near ? threadsOn(near, plate) : null), [near, plate])
+  const wholeThreads = useMemo(() => threadsOn(scene, plate).course, [scene, plate])
   useEffect(() => {
     courseLive.current.threads = wholeThreads
     closeLive.current.threads = threads?.close
@@ -541,11 +578,14 @@ export function PlateScene({
   const innermost = pagers[pagers.length - 1]
 
   const centre = view ? visibleCentre(view) : null
-  const focusAt = view && centre ? { '--fx': `${((centre.x / view.width) * 100).toFixed(1)}%`, '--fy': `${((centre.y / view.height) * 100).toFixed(1)}%` } : {}
-  const origin = view && closeCam ? coverOrigin(closeCam, view, close.size) : { x: 0.5, y: 0.5 }
+  // For the styles: where the uncovered part of the scene has its middle, and how large a limb's name is written.
+  const sceneVars: Record<string, string> = { '--tok-area-font': approved.letters.toFixed(2) }
+  if (view && centre) {
+    sceneVars['--fx'] = `${((centre.x / view.width) * 100).toFixed(1)}%`
+    sceneVars['--fy'] = `${((centre.y / view.height) * 100).toFixed(1)}%`
+  }
+  const grows = closeView && closeCam ? coverOrigin(closeCam, closeView, nearPlate.size) : { x: 0.5, y: 0.5 }
   const uid = `tokp${course.id}`
-  // How far above the picture's top edge the scene shows while framed loosely, in the picture's pixels.
-  const past = loose && loose.short > 0 ? Math.ceil(loose.short / loose.camera.k) + 2 : 0
   const worldOf = (p: PlateBase) =>
     ({ width: p.size.width, height: p.size.height, '--pw': p.size.width, '--ph': p.size.height, '--occlusion': `url(${plateUrl(p, p.occlusion)})`, '--light-map': `url(${plateUrl(p, p.light)})` }) as React.CSSProperties
   const maskOf = (p: PlateBase) => ({ WebkitMaskImage: `url(${plateUrl(p, p.surface)})`, maskImage: `url(${plateUrl(p, p.surface)})` })
@@ -566,7 +606,7 @@ export function PlateScene({
         data-plate={plate.id}
         data-stage={stage}
         data-picture={moving && alive[stage] ? 'live' : 'still'}
-        style={{ ...MEDALLION_VARS, ...focusAt } as React.CSSProperties}
+        style={{ ...MEDALLION_VARS, ...sceneVars } as React.CSSProperties}
         onPointerMove={onPointerMove}
         onScroll={(e) => {
           // Where "overflow: clip" isn't known, a browser may still scroll the scene to a focused medallion: undo it.
@@ -604,6 +644,7 @@ export function PlateScene({
           are more parts than the wood has places, the buttons under the tree turn to the others, and so do Page Down and
           Page Up. The list view says the same in a list.
         </p>
+        <LimbMedallionInks uid={uid} />
 
         {/* ---------- Course View: the whole tree ---------- */}
         <div className="tok-plate-stage" data-stage-of="course" inert={stage !== 'course'} aria-hidden={stage !== 'course' || undefined}>
@@ -618,7 +659,7 @@ export function PlateScene({
 
             <div className="tok-plate-shadows" style={maskOf(plate)} aria-hidden="true">
               {onLimbs.map(({ node, limb }) => (
-                <i key={node.id} style={seatVars(limb.anchor)} data-dim={focus && focus !== limb ? '' : undefined} />
+                <i key={node.id} style={seatVars(limbSeat(limb))} data-dim={focus && focus !== limb ? '' : undefined} />
               ))}
             </div>
 
@@ -643,18 +684,6 @@ export function PlateScene({
                 ),
             )}
 
-            {/* The gallery's framing experiment: above the picture's top edge there is no picture. It is shown again
-                there, mirrored at that edge and out of focus, and goes out of focus a little below the edge too, over
-                the picture and the light on its bark alike, so no line shows where it ends. */}
-            {past > 0 && (
-              <div className="tok-plate-past" style={{ '--past': `${past}px`, '--plate': `url(${plateUrl(plate, plate.plate)})` } as React.CSSProperties} aria-hidden="true">
-                <span>
-                  <i />
-                  <i />
-                </span>
-              </div>
-            )}
-
             <div
               className="tok-plate-inscription"
               style={{ width: plate.pedestal.box.width, height: plate.pedestal.box.height, transform: carvedOn, fontSize: carved.size, letterSpacing: `${carved.spacing}em` }}
@@ -677,13 +706,31 @@ export function PlateScene({
               </span>
             </div>
 
-            <div className="tok-plate-names">
-              {onLimbs.map(({ node, limb }) => (
-                <Plaque key={node.id} node={node} seat={limb.anchor} side={limb.anchor.label} rank="limb" golden={golden(node)} quiet={!!focus && focus !== limb} />
-              ))}
-            </div>
+            {/* Each main branch on its limb: the approved medallion, its name on its own tag, one button for both. */}
             <div className="tok-plate-nodes">
-              {onLimbs.map(({ node, limb }) => medallion(node, limb.anchor, 'limb', { limb: limb.id, dim: !!focus && focus !== limb, open: ui.expanded.includes(node.id) }))}
+              {onLimbs.map(({ node, limb }) => {
+                const light = lightOf(node.id)
+                const picture = closeOf(limb, close)
+                return (
+                  <LimbMedallion
+                    key={node.id}
+                    node={node}
+                    seat={limbSeat(limb)}
+                    tally={tallies[node.id] ?? null}
+                    uid={uid}
+                    number={numberOf(node)}
+                    limb={limb.id}
+                    open={ui.expanded.includes(node.id)}
+                    dim={!!focus && focus !== limb}
+                    fresh={newBranches.has(node.id)}
+                    light={light ? { run: light.run } : null}
+                    held={heldBy(node.id)}
+                    onPress={() => act({ type: 'open', id: node.id })}
+                    // The picture this branch opens in is fetched as soon as the student comes to its medallion.
+                    onIntent={() => fetchAhead(plateUrl(picture, picture.plate))}
+                  />
+                )
+              })}
             </div>
           </div>
           <div className="tok-plate-dof" data-layer="depth-of-field" />
@@ -693,7 +740,7 @@ export function PlateScene({
         <div
           className="tok-plate-stage"
           data-stage-of="close"
-          data-plate={close.id}
+          data-plate={nearPlate.id}
           inert={stage !== 'close'}
           aria-hidden={stage !== 'close' || undefined}
           style={
@@ -701,88 +748,101 @@ export function PlateScene({
               '--tok-k': closeCam ? closeCam.k.toFixed(4) : 1,
               '--tok-ns': 1,
               '--tok-enter': (1 / CLOSE_PUSH).toFixed(4),
-              transformOrigin: `${(origin.x * 100).toFixed(2)}% ${(origin.y * 100).toFixed(2)}%`,
+              transformOrigin: `${(grows.x * 100).toFixed(2)}% ${(grows.y * 100).toFixed(2)}%`,
             } as React.CSSProperties
           }
         >
-          <div className="tok-plate-world" data-pans={closePans ? '' : undefined} style={{ ...worldOf(close), transform: closeCam && view ? plateTransform(closeCam, view) : undefined }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="tok-plate-img" src={plateUrl(close, close.plate)} width={close.size.width} height={close.size.height} alt="" draggable={false} />
-            {moving && <LivingPlate plate={close} live={closeLive} onState={onCloseState} minFps={minFps} />}
+          <div className="tok-plate-world" data-pans={closePans ? '' : undefined} style={near ? { ...worldOf(nearPlate), transform: closeCam && closeView ? plateTransform(closeCam, closeView) : undefined } : undefined}>
+            {/* Nothing of a close-up is drawn, or fetched, before a branch has been opened. */}
+            {near && (
+              <>
+                {/* One picture per limb: a new element for each, so a picture still loading never shows the one before it. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img key={`still:${nearPlate.id}`} className="tok-plate-img" src={plateUrl(nearPlate, nearPlate.plate)} width={nearPlate.size.width} height={nearPlate.size.height} alt="" draggable={false} />
+                {moving && <LivingPlate key={`living:${nearPlate.id}`} plate={nearPlate} live={closeLive} onState={onCloseState} minFps={minFps} />}
 
-            <div className="tok-plate-shadows" style={maskOf(close)} aria-hidden="true">
-              {onSeats.map(({ node, seat }) => (
-                <i key={node.id} style={seatVars(seat)} data-dim={openNode && openNode !== node ? '' : undefined} />
-              ))}
-              {onBeads.map(({ node, seat }) => (
-                <i key={node.id} style={seatVars(seat)} />
-              ))}
-            </div>
+                <div className="tok-plate-shadows" style={maskOf(nearPlate)} aria-hidden="true">
+                  {onSeats.map(({ node, seat }) => (
+                    <i key={node.id} style={seatVars(seat)} data-dim={openNode && openNode !== node ? '' : undefined} />
+                  ))}
+                  {onBeads.map(({ node, seat }) => (
+                    <i key={node.id} style={seatVars(seat)} />
+                  ))}
+                </div>
 
-            <Energy
-              plate={close}
-              uid={`${uid}-b`}
-              rest={close.limbs.flatMap((l) => (l.energy ? [{ sprite: l.energy, opacity: branchShare > 0 ? 0.1 + 0.3 * branchShare : 0 }] : []))}
-              flare={flare('close')}
-            />
-            {lighting?.lights.map(
-              (l) =>
-                l.stage === 'close' && (
-                  <i key={`${lighting.key}:${l.node}`} className="tok-plate-bloom" style={{ ...seatVars(l.seat), '--delay': `${l.run - 70}ms` } as React.CSSProperties} aria-hidden="true" />
-                ),
+                <Energy
+                  plate={nearPlate}
+                  uid={`${uid}-b`}
+                  rest={nearPlate.limbs.flatMap((l) => (l.energy ? [{ sprite: l.energy, opacity: branchShare > 0 ? 0.1 + 0.3 * branchShare : 0 }] : []))}
+                  flare={flare('close')}
+                />
+                {lighting?.lights.map(
+                  (l) =>
+                    l.stage === 'close' && (
+                      <i key={`${lighting.key}:${l.node}`} className="tok-plate-bloom" style={{ ...seatVars(l.seat), '--delay': `${l.run - 70}ms` } as React.CSSProperties} aria-hidden="true" />
+                    ),
+                )}
+
+                <div className="tok-plate-names">
+                  {onSeats.map(({ node, seat }) => {
+                    const open = openNode === node
+                    // The part that is open has its skills beside it: its name goes where it covers none of them. The other
+                    // parts' names step back for those skills, and each returns while the pointer or the keyboard is on it.
+                    const placed = open && onBeads.length > 0 && closeCam && closeView ? openNamePlace(seat, onBeads.map((b) => b.seat), closeCam, closeView) : null
+                    const side = placed ? placed.side : !closeCam || !closeView ? (open && onBeads.length > 0 ? 'above' : seat.label) : nameSide(seat, closeCam, closeView)
+                    // In a window too small for every seat, a medallion may be under the inspector or past the scene's edge
+                    // until the camera goes to it: its name isn't left behind without it.
+                    const at = closeCam && closeView ? onScreen(closeCam, closeView, seat) : null
+                    const outOfSight = !!at && !!closeView && (at.x < 0 || at.x > closeView.width - closeView.insets.right)
+                    return <Plaque key={node.id} node={node} seat={seat} side={side} shift={placed ? placed.shift : closeCam && closeView ? nameShift(seat, side, closeCam, closeView) : 0} rank="part" golden={golden(node)} quiet={outOfSight || (!!openNode && !open && hot !== node.id)} />
+                  })}
+                  {onBeads.map(({ node, seat }) => (
+                    <Plaque key={node.id} node={node} seat={seat} side="below" shift={closeCam && closeView ? nameShift(seat, 'below', closeCam, closeView) : 0} rank="skill" golden={golden(node)} quiet={beadNamed !== node.id} limit={64} />
+                  ))}
+                </div>
+                <div className="tok-plate-nodes">
+                  {onSeats.map(({ node, seat }, index) => medallion(node, seat, 'part', { index, open: openNode === node, dim: !!openNode && openNode !== node, onHot: hotOn(node.id) }))}
+                  {onBeads.map(({ node, seat }, index) => medallion(node, seat, 'skill', { index, onHot: hotOn(node.id) }))}
+                </div>
+              </>
             )}
-
-            <div className="tok-plate-names">
-              {onSeats.map(({ node, seat }) => {
-                const open = openNode === node
-                // The part that is open has its skills beside it: its name goes where it covers none of them. The other
-                // parts' names step back for those skills, and each returns while the pointer or the keyboard is on it.
-                const side = !closeCam || !view ? (open && onBeads.length > 0 ? 'above' : seat.label) : open && onBeads.length > 0 ? openNameSide(seat, onBeads.map((b) => b.seat), closeCam, view) : nameSide(seat, closeCam, view)
-                // In a window too small for every seat, a medallion may be under the inspector or past the scene's edge
-                // until the camera goes to it: its name isn't left behind without it.
-                const at = closeCam && view ? onScreen(closeCam, view, seat) : null
-                const outOfSight = !!at && !!view && (at.x < 0 || at.x > view.width - view.insets.right)
-                return <Plaque key={node.id} node={node} seat={seat} side={side} shift={closeCam && view ? nameShift(seat, side, closeCam, view) : 0} rank="part" golden={golden(node)} quiet={outOfSight || (!!openNode && !open && hot !== node.id)} />
-              })}
-              {onBeads.map(({ node, seat }) => (
-                <Plaque key={node.id} node={node} seat={seat} side="below" shift={closeCam && view ? nameShift(seat, 'below', closeCam, view) : 0} rank="skill" golden={golden(node)} quiet={beadNamed !== node.id} limit={64} />
-              ))}
-            </div>
-            <div className="tok-plate-nodes">
-              {onSeats.map(({ node, seat }, index) => medallion(node, seat, 'part', { index, open: openNode === node, dim: !!openNode && openNode !== node, onHot: hotOn(node.id) }))}
-              {onBeads.map(({ node, seat }, index) => medallion(node, seat, 'skill', { index, onHot: hotOn(node.id) }))}
-            </div>
           </div>
         </div>
 
-        {foliage && <Fronds on={stage === 'close'} />}
+        {/* Hung only in front of a close-up made without a foreground: a limb's own picture is shown as approved. So
+            they are in the page only for a tree some limb of which opens in such a close-up (today, none). */}
+        {foliage && someGeneral && <Fronds on={stage === 'close' && !!nearPlate.fronds} />}
         {foliage && move.n > 0 && !reducedMotion && <Passage n={move.n} to={stage} />}
         {move.n > 0 && !reducedMotion && <i key={move.n} className="tok-plate-veil" data-to={stage} aria-hidden="true" />}
         <div className="tok-plate-vignette" data-layer="lighting" />
         {!reducedMotion && <Motes live={stage === 'close' ? closeLive : courseLive} bloom={bloom} />}
 
-        {/* Where the student is, over the close-up: the branch's name and its count, in the words the inspector uses. */}
+        {/* Where the student is, in a branch: its name and its count, in the words the inspector uses, and the way
+            back. It stands where the page's own summary stands over the whole tree (lower left), in its place. */}
         <div className="tok-plate-title" data-on={stage === 'close' ? '' : undefined} inert={stage !== 'close'}>
           {branch && (
             <>
-              <p className="tok-plate-title-kicker">
-                <button type="button" onClick={() => act({ type: 'reset' })} aria-label={`Back to the whole tree of ${course.name}`}>
-                  <ChevronLeft size={11} />
+              <div>
+                <p className="tok-plate-title-kicker">
                   {course.code ?? course.name}
-                </button>
-                {branch.caption && <span> · {branch.caption}</span>}
-              </p>
-              <p className="tok-plate-title-name" aria-hidden="true">
-                {branch.label}
-              </p>
-              <p className="tok-plate-title-tally" aria-hidden="true">
-                {branchParts > 0 && branchKind !== 'skill' && (
-                  <span>
-                    {branchParts} {partNames(branchKind, branchParts)}
-                  </span>
-                )}
-                <span>{branchTally && branchTally.skills > 0 ? confirmedLine(branchTally) : 'No skills mapped yet'}</span>
-              </p>
+                  {branch.caption && <span> · {branch.caption}</span>}
+                </p>
+                <p className="tok-plate-title-name" aria-hidden="true">
+                  {branch.label}
+                </p>
+                <p className="tok-plate-title-tally" aria-hidden="true">
+                  {branchParts > 0 && branchKind !== 'skill' && (
+                    <span>
+                      {branchParts} {partNames(branchKind, branchParts)}
+                    </span>
+                  )}
+                  <span>{branchTally && branchTally.skills > 0 ? confirmedLine(branchTally) : 'No skills mapped yet'}</span>
+                </p>
+              </div>
+              <button type="button" className="tok-plate-title-back" onClick={() => act({ type: 'reset' })} aria-label={`Back to the whole tree of ${course.name}`}>
+                <ChevronLeft size={12} />
+                Back to tree
+              </button>
             </>
           )}
         </div>
@@ -809,7 +869,7 @@ export function PlateBackdrop({ plate = OLIVE_PLATE, fill = false }: { plate?: P
   return (
     <div className="tok-plate-scene" style={fill ? { inset: 0 } : undefined} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={plateUrl(plate, plate.plate)} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '54.5% 50%' }} />
+      <img src={plateUrl(plate, plate.plate)} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 50%' }} />
       <div className="tok-plate-vignette" />
     </div>
   )

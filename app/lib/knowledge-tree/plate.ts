@@ -1,14 +1,19 @@
-// The two approved pictures of the Lyceum olive, read as places: the whole tree on its pedestal (Course View) and
-// the close-up under its canopy (Branch View). Where their limbs run, where a medallion can sit on them and how the
-// bark faces there, where the pedestal's face is, where the sun is. Everything is measured on the pictures by
-// scripts/art/tree_plate_maps.py and kept in plate/olive.json and plate/branch.json. Nothing here is drawn or
-// repainted.
+// The approved pictures of the Lyceum olive, read as places: the whole tree on its pedestal (Course View) and the
+// close view of each of its five limbs (Branch View). Where their limbs run, where a medallion can sit on them and
+// how the bark faces there, where the pedestal's face is, where the sun is. Everything is measured on the pictures
+// by scripts/art/tree_plate_maps.py and kept in plate/olive.json, plate/limb-*.json and plate/branch.json. Nothing
+// here is drawn or repainted.
 //
-// A picture's wood doesn't grow: the whole tree offers five limbs, the close-up six places along its two limbs and
+// A picture's wood doesn't grow: the whole tree offers five limbs, a close-up five or six places along its wood and
 // three or four smaller places beside each. So the parts of a course take those places a page at a time (see
 // "Pages" below): every part can be reached on the wood itself, and no more than a page is on it at once.
 
 import closeUp from './plate/branch.json'
+import crown from './plate/limb-crown.json'
+import eastHigh from './plate/limb-east-high.json'
+import east from './plate/limb-east.json'
+import westLow from './plate/limb-west-low.json'
+import west from './plate/limb-west.json'
 import scene from './plate/olive.json'
 import { fitRect, visibleCentre, type Camera, type View } from './camera'
 import { clamp, type Point, type Rect } from './geometry'
@@ -48,7 +53,7 @@ export type PlateLimb = {
   id: string
   /** Its number in the picture's thread map (see PlateBase.thread). */
   thread: number
-  /** The place of the limb's own medallion, and of the smaller ones along it. */
+  /** The place of the limb's own medallion. `slots`: smaller places along it, where a picture was given some. */
   anchor: PlateSeat
   slots: PlateSeat[]
   path: string
@@ -58,9 +63,14 @@ export type PlateLimb = {
   frame: Rect
   /** The bark's own grooves along the limb: where the golden light runs. */
   energy: PlateSprite | null
+  /**
+   * The close view of this limb: the picture a branch that took it opens in. A limb without one opens in the
+   * close-up the scene keeps for that (see closeOf).
+   */
+  close?: ClosePlate
 }
 
-/** What both pictures have: what the living picture and the layers over it need. */
+/** What every picture has: what the living picture and the layers over it need. */
 export type PlateBase = {
   id: string
   /** Where its files are served from. */
@@ -103,25 +113,66 @@ export type CloseSeat = PlateSeat & {
 
 export type CloseLimb = { id: string; thread: number; path: string; tube: number; energy: PlateSprite | null }
 
-/** The close-up under the canopy (Branch View): one place, shown for whichever main branch is open. */
+/** A close-up (Branch View): the wood a branch's parts sit on while that branch is open. */
 export type ClosePlate = PlateBase & {
   limbs: CloseLimb[]
   /** In the order a branch's parts take them. */
   seats: CloseSeat[]
   /** What a camera must keep clear of the inspector: every seat and every smaller place. */
   frame: Rect
+  /**
+   * Whether the approved hanging foliage is hung in front of it: only for a picture made without a foreground of
+   * its own. A limb's own close-up is shown as it was approved, nothing in front of it.
+   */
+  fronds?: boolean
 }
 
-export const OLIVE_PLATE: Plate = { ...(scene as unknown as Omit<Plate, 'base'>), base: '/images/lyceo/tree/olive/' }
+const closeAt = (json: unknown, base: string): ClosePlate => ({ ...(json as Omit<ClosePlate, 'base'>), base })
 
-export const BRANCH_PLATE: ClosePlate = { ...(closeUp as unknown as Omit<ClosePlate, 'base'>), base: '/images/lyceo/tree/branch/' }
+/**
+ * The close view of each limb of the whole tree, by the limb's id. The five pictures were approved with the overview
+ * (2026-12-04), each named after the area the synthetic course SYN 210 has on that limb: "modeling" is the crown,
+ * "time-response" the upper east limb, "stability" the west limb, "frequency-methods" the east limb and
+ * "control-design" the lower west limb. They are pictures of the tree's limbs, so they go by the limb: whichever
+ * branch of whichever course takes a limb opens in that limb's picture.
+ */
+export const LIMB_PLATES: Record<string, ClosePlate> = {
+  crown: closeAt(crown, '/images/lyceo/tree/limbs/crown/'),
+  'east-high': closeAt(eastHigh, '/images/lyceo/tree/limbs/east-high/'),
+  west: closeAt(west, '/images/lyceo/tree/limbs/west/'),
+  east: closeAt(east, '/images/lyceo/tree/limbs/east/'),
+  'west-low': closeAt(westLow, '/images/lyceo/tree/limbs/west-low/'),
+}
+
+const whole = scene as unknown as Omit<Plate, 'base'>
+
+export const OLIVE_PLATE: Plate = { ...whole, base: '/images/lyceo/tree/olive/', limbs: whole.limbs.map((l) => (LIMB_PLATES[l.id] ? { ...l, close: LIMB_PLATES[l.id] } : l)) }
+
+/**
+ * The close-up made before the limbs had pictures of their own: one place, shown for a limb that has none. Every
+ * limb of the approved overview has its own, so today no course opens in this one.
+ */
+export const BRANCH_PLATE: ClosePlate = { ...closeAt(closeUp, '/images/lyceo/tree/branch/'), fronds: true }
+
+/** The picture a limb's branch opens in: the limb's own close view, or the one kept for a limb without. */
+export const closeOf = (limb: Pick<PlateLimb, 'close'> | null | undefined, general: ClosePlate): ClosePlate => limb?.close ?? general
 
 export const plateUrl = (plate: Pick<PlateBase, 'base'>, file: string) => `${plate.base}${file}`
 
 /**
- * The approved medallion (a travertine face in an antique brass rim), and where its stone face is inside its square,
- * as shares of the square's side: measured by scripts/art/tree_props.py. A state's material and an engraving are
- * laid on that face; the picture itself is one, the same for every part of every course.
+ * The medallion of a limb, as approved with the overview (the kit's medallion.css): a disc 5.4% of the picture's
+ * width, between 52 and 90 pixels on screen, with its name on a tag under it in letters 1.11% of that width, between
+ * 13 and 18 pixels. Given the scale the whole picture is drawn at, both in pixels of the picture.
+ */
+export function limbMedallion(size: PlateBase['size'], k: number): { disc: number; letters: number } {
+  const scale = k > 0 ? k : 1
+  return { disc: clamp(0.054 * size.width * scale, 52, 90) / scale, letters: clamp(0.0111 * size.width * scale, 13, 18) / scale }
+}
+
+/**
+ * The medallion of a part or a skill in a close-up (a travertine face in an antique brass rim), and where its stone
+ * face is inside its square, as shares of the square's side: measured by scripts/art/tree_props.py. A state's
+ * material and an engraving are laid on that face; the picture itself is one, the same for every part.
  */
 export const MEDALLION = {
   src: '/images/lyceo/tree/props/medallion.webp',
@@ -176,8 +227,9 @@ export type PlateScene = {
   stage: 'course' | 'close'
   /** The course's main branches on the limbs of the whole tree. */
   limbs: Page
-  /** The main branch the close-up shows, and its parts on the close-up's seats. */
+  /** The main branch the close-up shows, the picture it is shown in (its limb's), and its parts on that picture's seats. */
   branch: string | null
+  close: ClosePlate | null
   parts: Page | null
   /** The part that is open in the close-up (one with parts of its own), the place it is at, and those parts beside it. */
   open: string | null
@@ -188,13 +240,14 @@ export type PlateScene = {
 /**
  * What is on the wood, from what the student has open. The page of each level follows the selection (the page that
  * holds what is open or selected); where nothing of a level is selected, it is the page the student turned to.
+ * A branch opens in the close view of the limb it is on; `general` is the close-up for a limb that has none.
  */
 export function plateScene(
   structure: TreeStructure,
   ui: Pick<TreeUI, 'selected' | 'expanded'>,
   turned: Record<string, number>,
   course: Plate,
-  close: ClosePlate,
+  general: ClosePlate,
 ): PlateScene {
   const nodes = structure.nodes
   const on = new Set<string>([...ui.expanded, ...(ui.selected ? pathTo(structure, ui.selected) : [])])
@@ -206,14 +259,16 @@ export function plateScene(
   const limbs = page(structure.root, course.limbs.length)
   const first = ui.expanded[0]
   const branch = first && nodes[first]?.kind === 'branch' && nodes[first].parent === structure.root ? first : null
-  if (!branch) return { stage: 'course', limbs, branch: null, parts: null, open: null, openPlace: null, beads: null }
+  if (!branch) return { stage: 'course', limbs, branch: null, close: null, parts: null, open: null, openPlace: null, beads: null }
+  const taken = limbs.items.find((i) => i.node === branch)
+  const close = closeOf(taken ? course.limbs[taken.place] : null, general)
   const parts = page(branch, close.seats.length)
   const second = ui.expanded[1]
   const at = second ? parts.items.find((i) => i.node === second) : undefined
   const open = at && nodes[at.node]?.kind === 'branch' ? at.node : null
   const openPlace = open && at ? at.place : null
   const places = openPlace === null ? 0 : close.seats[openPlace].beads.length
-  return { stage: 'close', limbs, branch, parts, open, openPlace, beads: open && places > 0 ? page(open, places) : null }
+  return { stage: 'close', limbs, branch, close, parts, open, openPlace, beads: open && places > 0 ? page(open, places) : null }
 }
 
 /**
@@ -221,14 +276,16 @@ export function plateScene(
  * part of the course on the page shown and 0 where it carries none. The thread is the tree's own ambient light,
  * the same whatever has been confirmed; it only keeps to the wood that holds something.
  */
-export function threadsOn(s: PlateScene, course: Plate, close: ClosePlate): { course: number[]; close: number[] } {
+export function threadsOn(s: PlateScene, course: Plate): { course: number[]; close: number[] } {
   const whole = Array<number>(8).fill(0)
   for (const i of s.limbs.items) whole[course.limbs[i.place].thread] = 1
   const near = Array<number>(8).fill(0)
-  for (const i of s.parts?.items ?? []) {
-    const limb = close.limbs.find((l) => l.id === close.seats[i.place].limb)
-    if (limb) near[limb.thread] = 1
-  }
+  const close = s.close
+  if (close)
+    for (const i of s.parts?.items ?? []) {
+      const limb = close.limbs.find((l) => l.id === close.seats[i.place].limb)
+      if (limb) near[limb.thread] = 1
+    }
   return { course: whole, close: near }
 }
 
@@ -238,10 +295,11 @@ export type Shown = { stage: 'course' | 'close'; node: string; seat: PlateSeat; 
  * Where a node is on the wood right now: its own medallion, or that of the nearest part above it that has one on the
  * page shown. Null when none is (it is on another page, or the close-up shows another branch).
  */
-export function whereShown(structure: TreeStructure, s: PlateScene, id: string, course: Plate, close: ClosePlate): Shown | null {
+export function whereShown(structure: TreeStructure, s: PlateScene, id: string, course: Plate): Shown | null {
   let at: string | null = id
+  const close = s.close
   for (let guard = 0; at && guard < 16; guard++) {
-    if (s.stage === 'close') {
+    if (s.stage === 'close' && close) {
       const bead = s.beads?.items.find((i) => i.node === at)
       if (bead && s.openPlace !== null) {
         const seat = close.seats[s.openPlace]
@@ -281,43 +339,46 @@ export function clampToPlate(cam: Camera, size: PlateBase['size'], view: View, p
 /** How far the picture's right edge may come in under the inspector: all but a margin of what the inspector covers. */
 export const pastRightEdge = (view: View) => Math.max(0, view.insets.right - 64)
 
-/** The whole picture, covering the scene. `focusX` says which part stays in sight when its sides are cut. */
-export function plateOverview(size: Plate['size'], view: View, focusX = 0.545): Camera {
-  const k = Math.max(view.width / size.width, view.height / size.height)
-  return clampToPlate({ x: size.width * focusX, y: size.height / 2, k }, size, view)
-}
-
-/** What a looser framing of the whole tree comes to in a scene (see plateFraming). */
-export type LooseFraming = {
-  camera: Camera
-  /** The size reached against the overview: the one asked for, or more where the picture's width stopped it. */
-  reached: number
-  /** Screen pixels of the scene's height the picture doesn't reach, all of them above it. 0: it covers. */
-  short: number
-  /** How much of the picture's width is in sight, 0 … 1, and how much of its height. */
-  across: number
-  upright: number
+/**
+ * What has to stay in sight of the whole tree when the scene cuts its sides: every limb's medallion, with the room
+ * its name takes under it. In the picture's pixels.
+ */
+export function plateKeep(plate: Pick<Plate, 'limbs'>): Rect {
+  const seats = plate.limbs.map((l) => l.anchor)
+  if (!seats.length) return { x: 0, y: 0, width: 0, height: 0 }
+  const half = Math.max(...seats.map((s) => s.size)) / 2
+  // A name is at most 13 letters' height wide, in letters a fifth of the disc: about 1.3 discs to each side.
+  const side = half * 2.6
+  const x0 = Math.min(...seats.map((s) => s.x)) - side
+  const x1 = Math.max(...seats.map((s) => s.x)) + side
+  const y0 = Math.min(...seats.map((s) => s.y)) - half - 12
+  const y1 = Math.max(...seats.map((s) => s.y)) + half + 44
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
 }
 
 /**
- * An experiment of the development gallery, not a framing the product uses: the whole tree drawn smaller than the
- * overview, to judge a looser framing. `level` is the size asked for against the overview (1: the overview itself).
+ * The whole picture, covering the scene: the approved framing, as small as the picture can be drawn.
  *
- * The overview is already the smallest the picture can be drawn and still cover the scene, so anything under 1 leaves
- * part of the scene with no picture behind it. Which part depends on the scene's shape. Narrower than the picture
- * (every scene beside the sidebar is), it is the height that falls short: the picture keeps standing on the scene's
- * bottom edge, where its pedestal is, and `short` says how many screen pixels of the scene it leaves above itself.
- * It is never drawn narrower than the scene: there the level reached stops short of the one asked, and in a scene
- * wider than the picture nothing under 1 is reached at all.
+ * It is framed against the window, not against the scene alone: where a menu stands at the scene's left (`view.lead`
+ * pixels of it), the picture is laid out as if it reached under that menu, its middle at the middle of the two
+ * together. So opening or closing the menu moves nothing of the picture: the menu covers more or less of its left.
+ * What the scene itself shows is then kept on the medallions: if its sides would cut one, it moves over just enough
+ * to hold them all; in a scene too narrow for all of them, it holds their middle.
  */
-export function plateFraming(size: Plate['size'], view: View, level: number, focusX = 0.545): LooseFraming {
-  const overview = plateOverview(size, view, focusX)
-  const k = Math.max(overview.k * clamp(level, 0.5, 1), view.width / size.width)
-  const hw = view.width / 2 / k
-  const short = Math.max(0, view.height - size.height * k)
-  // Still covering (nothing asked, or nothing possible): the overview itself, as the product frames it.
-  if (short < 0.5) return { camera: overview, reached: 1, short: 0, across: Math.min(1, view.width / overview.k / size.width), upright: Math.min(1, view.height / overview.k / size.height) }
-  return { camera: { k, x: clamp(size.width * focusX, hw, size.width - hw), y: size.height - view.height / 2 / k }, reached: k / overview.k, short, across: Math.min(1, (hw * 2) / size.width), upright: 1 }
+export function plateOverview(plate: Pick<Plate, 'size' | 'limbs'>, view: View): Camera {
+  const { width: W, height: H } = plate.size
+  const lead = Math.max(0, view.lead ?? 0)
+  const k = Math.max((view.width + lead) / W, view.height / H)
+  const keep = plateKeep(plate)
+  // Along one way: the point wanted at the scene's middle, moved only as far as keeps `from … from + length` in sight.
+  const hold = (wanted: number, half: number, from: number, length: number) => {
+    const least = from + length - half
+    const most = from + half
+    return least <= most ? clamp(wanted, least, most) : from + length / 2
+  }
+  const x = hold(W / 2 + lead / 2 / k, view.width / 2 / k, keep.x, keep.width)
+  const y = hold(H / 2, view.height / 2 / k, keep.y, keep.height)
+  return clampToPlate({ x, y, k }, plate.size, view)
 }
 
 /**
@@ -377,9 +438,10 @@ export function closeShot(plate: ClosePlate, view: View, focus: Point | null = n
  * else the part that is open, together with the skills beside it (so the camera stays put from one skill to the
  * next); else the part that is selected. Null when nothing in particular is looked at. In the picture's pixels.
  */
-export function closeFocus(s: PlateScene, close: ClosePlate, focused: string | null, selected: string | null): Point | null {
+export function closeFocus(s: PlateScene, focused: string | null, selected: string | null): Point | null {
   const parts = s.parts
-  if (!parts) return null
+  const close = s.close
+  if (!parts || !close) return null
   const seatOf = (id: string | null) => {
     const part = id ? parts.items.find((i) => i.node === id) : undefined
     return part ? close.seats[part.place] : null
@@ -442,34 +504,51 @@ export function nameShift(seat: PlateSeat, side: LabelSide, cam: Camera, view: V
 }
 
 /**
- * The side the name of the part that is open goes on, now that its skills sit beside it: the first of above, below,
- * right and left where the name covers none of them and stays in the part of the scene nothing covers.
+ * Where the name of the part that is open goes, now that its skills sit beside it: the first place where the name
+ * covers none of them and stays in the part of the scene nothing covers. Above it, below it, at its right, at its
+ * left; then above or below it moved to one side, which is what a limb that climbs across the picture leaves free
+ * (its skills then sit up one side of the part and down the other). `shift`: how far it is moved sideways, in screen
+ * pixels, where it is above or below.
  */
-export function openNameSide(seat: PlateSeat, beside: PlateSeat[], cam: Camera, view: View): LabelSide {
+export function openNamePlace(seat: PlateSeat, beside: PlateSeat[], cam: Camera, view: View): { side: LabelSide; shift: number } {
   const at = onScreen(cam, view, seat)
   const half = (seat.size * cam.k) / 2
-  const mid = at.x + nameShift(seat, 'above', cam, view)
-  const boxes: Record<LabelSide, Rect> = {
-    above: { x: mid - NAME.width / 2, y: at.y - half - NAME.gap - NAME.height, width: NAME.width, height: NAME.height },
-    below: { x: mid - NAME.width / 2, y: at.y + half + NAME.gap, width: NAME.width, height: NAME.height },
-    right: { x: at.x + half - 13, y: at.y - NAME.height / 2, width: NAME.width, height: NAME.height },
-    left: { x: at.x - half + 13 - NAME.width, y: at.y - NAME.height / 2, width: NAME.width, height: NAME.height },
-  }
-  const clear = (box: Rect) =>
-    box.x >= view.insets.left - 14 &&
-    box.x + box.width <= view.width - view.insets.right &&
-    box.y >= 64 &&
-    box.y + box.height <= view.height - view.insets.bottom + 40 &&
-    beside.every((b) => {
-      const c = onScreen(cam, view, b)
-      const r = (b.size * cam.k) / 2 + 3
+  const held = nameShift(seat, 'above', cam, view)
+  const box = (side: LabelSide, shift: number): Rect =>
+    side === 'above'
+      ? { x: at.x + shift - NAME.width / 2, y: at.y - half - NAME.gap - NAME.height, width: NAME.width, height: NAME.height }
+      : side === 'below'
+        ? { x: at.x + shift - NAME.width / 2, y: at.y + half + NAME.gap, width: NAME.width, height: NAME.height }
+        : side === 'right'
+          ? { x: at.x + half - 13, y: at.y - NAME.height / 2, width: NAME.width, height: NAME.height }
+          : { x: at.x - half + 13 - NAME.width, y: at.y - NAME.height / 2, width: NAME.width, height: NAME.height }
+  const clear = (b: Rect) =>
+    b.x >= view.insets.left - 14 &&
+    b.x + b.width <= view.width - view.insets.right &&
+    b.y >= 64 &&
+    b.y + b.height <= view.height - view.insets.bottom + 6 &&
+    beside.every((p) => {
+      const c = onScreen(cam, view, p)
+      const r = (p.size * cam.k) / 2 + 3
       // The nearest point of the box to the small medallion's middle is farther than its radius.
-      const nx = clamp(c.x, box.x, box.x + box.width)
-      const ny = clamp(c.y, box.y, box.y + box.height)
+      const nx = clamp(c.x, b.x, b.x + b.width)
+      const ny = clamp(c.y, b.y, b.y + b.height)
       return Math.hypot(c.x - nx, c.y - ny) > r
     })
-  return (['above', 'below', 'right', 'left'] as LabelSide[]).find((side) => clear(boxes[side])) ?? 'above'
+  const places: [LabelSide, number][] = [
+    ['above', held],
+    ['below', held],
+    ['right', 0],
+    ['left', 0],
+  ]
+  // To one side: still over part of its medallion, so it reads as that medallion's name.
+  for (const aside of [48, -48, 84, -84]) places.push(['above', held + aside], ['below', held + aside])
+  for (const [side, shift] of places) if (clear(box(side, shift))) return { side, shift }
+  return { side: 'above', shift: held }
 }
+
+/** The side of that place alone. */
+export const openNameSide = (seat: PlateSeat, beside: PlateSeat[], cam: Camera, view: View): LabelSide => openNamePlace(seat, beside, cam, view).side
 
 /** How far the camera has pushed in from the overview, 0 … 1 (drives depth of field and the parallax of the push). */
 export const pushIn = (k: number, overviewK: number) => clamp((k / overviewK - 1) / 0.5, 0, 1)

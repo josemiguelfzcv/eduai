@@ -5,8 +5,12 @@ import { clamp, type Point, type Rect } from './geometry'
 
 export type Camera = { x: number; y: number; k: number }
 
-/** The scene on screen, and what of it is covered (the heading, the inspector, the controls). */
-export type View = { width: number; height: number; insets: { top: number; right: number; bottom: number; left: number } }
+/**
+ * The scene on screen, and what of it is covered (the heading, the inspector, the controls). `lead`: how far its left
+ * edge is from the window's, where a menu stands beside it; a scene that frames itself against the window (the tree
+ * on its approved picture) then keeps its framing while that menu opens and closes.
+ */
+export type View = { width: number; height: number; insets: { top: number; right: number; bottom: number; left: number }; lead?: number }
 
 export type Limits = { minK: number; maxK: number }
 

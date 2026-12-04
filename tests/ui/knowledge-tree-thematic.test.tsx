@@ -43,8 +43,8 @@ describe('the inspector and the list, on a hierarchy by area', () => {
   test('an area lists its concepts with their counts in words; a concept goes back to its area and lists its skills', () => {
     const area = words(panel('topic:time'))
     assert.match(area, /Tree of Knowledge Area 2 of 5 Time response/)
-    assert.match(area, /7 of 9 skills confirmed/)
-    assert.match(area, /Concepts First-order response 3 of 3 confirmed Second-order response 3 of 4 confirmed Steady-state error 1 of 2 confirmed/)
+    assert.match(area, /6 of 9 skills confirmed/)
+    assert.match(area, /Concepts First-order response 2 of 3 confirmed Second-order response 3 of 4 confirmed Steady-state error 1 of 2 confirmed/)
     assert.match(area, /Quick Check on these skills/)
     assert.ok(!/no lecture of this course teaches/.test(area))
     const concept = words(panel(`concept:${m.outline[1].concepts[1].id}`))
@@ -71,7 +71,7 @@ describe('the inspector and the list, on a hierarchy by area', () => {
     assert.equal(count(html, /<section /g), 5)
     assert.equal(count(html, /Show in tree/g), m.course.skills.length)
     const text = words(html)
-    assert.match(text, /Modeling 10 of 11 skills confirmed SIGNALS AND SYSTEMS|Modeling 10 of 11 skills confirmed Signals and systems/i)
+    assert.match(text, /Modeling 11 of 11 skills confirmed SIGNALS AND SYSTEMS|Modeling 11 of 11 skills confirmed Signals and systems/i)
     for (const area of m.outline) for (const c of area.concepts) assert.ok(text.includes(c.label), c.label)
   })
 
@@ -97,7 +97,7 @@ describe('the tree’s page, given another hierarchy', () => {
     assert.match(text, /Every area of the course is a branch\./)
     assert.ok(!/\d+ lectures?\b/.test(text), 'by area, the heading does not count lectures')
     assert.equal(count(html, /<button type="button" class="tok-medallion"/g), 5, 'five areas, five branches of the painted tree')
-    assert.match(html, /aria-label="Area 2 of 5: Time response\. 7 of 9 skills confirmed\."/)
+    assert.match(html, /aria-label="Area 2 of 5: Time response\. 6 of 9 skills confirmed, 1 due for review\."/)
   })
 
   test('is the tree by lecture when none is given, as before', () => {

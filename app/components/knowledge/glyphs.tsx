@@ -124,6 +124,49 @@ export const PICTOGRAMS: Record<string, React.ReactNode> = {
       <path d="M8 10.5 4.8 18h6.4ZM24 10.5 20.8 18h6.4Z" {...line} strokeWidth={1.6} />
     </>
   ),
+  // The five drawings approved with the tree's overview (2026-12-04), for the five areas of the synthetic course:
+  // each as it was delivered, on its own grid of 24 (see `approved`).
+  // A block diagram: one block over two.
+  modeling: approved(
+    <>
+      <path d="M12 9v4.4M4 17v-3.6h16V17" />
+      <rect x="8.6" y="2" width="6.8" height="6.8" rx=".45" />
+      <rect x=".8" y="17" width="6.5" height="5.8" rx=".45" />
+      <rect x="16.7" y="17" width="6.5" height="5.8" rx=".45" />
+    </>,
+  ),
+  // A response that rises to its level, on its axes.
+  'time-response': approved(<path d="M2.5 2.5v19h19M5 17.2c2.6 0 4-4.2 6.3-7.7s4.3-4.6 10.7-4.6" />),
+  // A balance on its stand.
+  stability: approved(
+    <>
+      <path d="M12 3v17m-4 1h8M2 7l10-1 10 1M5 8l-3.3 7.5h6.6ZM19 8l-3.3 7.5h6.6Z" />
+      <circle cx="12" cy="4.8" r="1.1" />
+    </>,
+  ),
+  // A wave that dies down.
+  'frequency-methods': approved(<path d="M1 15c1.8 0 2.4-12 5.8-12s4.1 17 7.4 17c2.7 0 3.4-12.1 5.9-12.1 2 0 2.5 6.4 3.4 7.5" />),
+  // Three sliders, each set.
+  'control-design': approved(
+    <>
+      <path d="M2 5h5m4 0h11M2 12h12m4 0h4M2 19h7m4 0h9" />
+      <circle cx="9" cy="5" r="1.9" />
+      <circle cx="16" cy="12" r="1.9" />
+      <circle cx="11" cy="19" r="1.9" />
+    </>,
+  ),
+}
+
+/**
+ * A drawing delivered on a grid of 24 with a line of 1.35, set in this file's grid of 32: on a limb's medallion
+ * (where the 32 take 48 of the medallion's 96 units) it comes out exactly as its file had it, twice its own size.
+ */
+function approved(drawing: React.ReactNode) {
+  return (
+    <g transform="scale(1.33333)" fill="none" stroke="currentColor" strokeWidth={1.35} strokeLinecap="round" strokeLinejoin="round">
+      {drawing}
+    </g>
+  )
 }
 
 export function Pictogram({ name, size = 24, className }: P & { name: string }) {

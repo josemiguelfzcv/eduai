@@ -11,13 +11,14 @@ import type { ThematicOutline } from './thematic'
 type Area = { id: string; label: string; icon: string; lectures: number[] }
 
 // Areas of the invented course, each made of some of its lectures' subjects (by the lecture's place in
-// fixtures.ts). Every area has three or four concepts, so the close-up is seen with both.
+// fixtures.ts). Every area has three or four concepts, so the close-up is seen with both. Each names the drawing
+// approved for its medallion with the tree's overview (glyphs.tsx).
 const AREAS: Area[] = [
-  { id: 'modeling', label: 'Modeling', icon: 'block', lectures: [0, 1, 2, 3] },
-  { id: 'time', label: 'Time response', icon: 'curve', lectures: [4, 5, 6] },
-  { id: 'stability', label: 'Stability', icon: 'scale', lectures: [7, 8, 9] },
-  { id: 'frequency', label: 'Frequency methods', icon: 'wave', lectures: [10, 11, 12, 13] },
-  { id: 'design', label: 'Control design', icon: 'loop', lectures: [14, 15, 16] },
+  { id: 'modeling', label: 'Modeling', icon: 'modeling', lectures: [0, 1, 2, 3] },
+  { id: 'time', label: 'Time response', icon: 'time-response', lectures: [4, 5, 6] },
+  { id: 'stability', label: 'Stability', icon: 'stability', lectures: [7, 8, 9] },
+  { id: 'frequency', label: 'Frequency methods', icon: 'frequency-methods', lectures: [10, 11, 12, 13] },
+  { id: 'design', label: 'Control design', icon: 'control-design', lectures: [14, 15, 16] },
 ]
 const LECTURES = 17
 const skillsPer = (i: number) => 2 + (i % 3)
@@ -26,10 +27,11 @@ const skillsPer = (i: number) => 2 + (i % 3)
 // the outline itself: nothing in Lyceo knows what a concept is about.
 const ICONS = ['wave', 'curve', 'block', 'grid', 'curve', 'wave', 'bars', 'poles', 'grid', 'curve', 'wave', 'bars', 'loop', 'scale', 'loop', 'curve', 'grid']
 
-// How far along each area is, skill by skill within each of its concepts.
+// How far along each area is, skill by skill within each of its concepts. Every skill of the first area is confirmed
+// (so one medallion of the whole tree shows what that looks like), and one of the second is due a review.
 const PROGRESS: Record<string, SkillStateName[][]> = {
-  modeling: [['confirmed', 'confirmed'], ['confirmed', 'confirmed', 'confirmed'], ['confirmed', 'review', 'confirmed', 'confirmed'], ['confirmed', 'confirmed']],
-  time: [['confirmed', 'confirmed', 'confirmed'], ['confirmed', 'confirmed', 'confirmed', 'learning'], ['confirmed', 'learning']],
+  modeling: [['confirmed', 'confirmed'], ['confirmed', 'confirmed', 'confirmed'], ['confirmed', 'confirmed', 'confirmed', 'confirmed'], ['confirmed', 'confirmed']],
+  time: [['confirmed', 'review', 'confirmed'], ['confirmed', 'confirmed', 'confirmed', 'learning'], ['confirmed', 'learning']],
   stability: [['confirmed', 'learning', 'learning'], ['learning', 'needs_practice', 'new', 'new'], ['learning', 'new']],
   frequency: [['learning', 'learning', 'new'], ['needs_practice', 'new', 'new', 'new'], ['new', 'new'], ['new', 'new', 'new']],
   design: [['new', 'new', 'new', 'new'], ['new', 'new'], ['new', 'new', 'new']],
@@ -80,9 +82,9 @@ function dense(): { detail: CourseDetail; outline: ThematicOutline } {
   const lectures = (detail.lectures ?? []).filter((l) => l.role === 'lecture')
   const taughtBy = (lectureId: number) => (detail.ideas ?? []).filter((i) => i.tree?.materialIds[0] === lectureId).map((i) => i.id)
   const areas: Area[] = [
-    { id: 'modeling', label: 'Modeling', icon: 'block', lectures: [0, 1, 2] },
+    { id: 'modeling', label: 'Modeling', icon: 'modeling', lectures: [0, 1, 2] },
     { id: 'analysis', label: 'Response and stability', icon: 'curve', lectures: [3, 4, 5, 6, 7, 8, 9, 10] },
-    { id: 'frequency', label: 'Frequency methods', icon: 'wave', lectures: [11, 12, 13] },
+    { id: 'frequency', label: 'Frequency methods', icon: 'frequency-methods', lectures: [11, 12, 13] },
   ]
   const outline: ThematicOutline = areas.map((a) => ({
     id: a.id,

@@ -79,6 +79,7 @@ export function TreeOfKnowledge({
   Scene,
   backdrop,
   lede = 'Every lecture grows a branch. Every skill your answers confirm turns to gold.',
+  how = 'Select a medallion to explore its branch.',
 }: {
   detail: CourseDetail | null
   problem?: string | null
@@ -94,14 +95,18 @@ export function TreeOfKnowledge({
   /** The hierarchy to show. By default the one the records hold: lectures as branches, skills as leaves. */
   structureOf?: (course: AcademicCourse) => TreeStructure
   /**
-   * Another scene in place of the painted tree (the development prototype on the approved picture). The heading,
-   * the inspector, the list view and everything they say stay the same.
+   * Another scene in place of the painted tree (the tree on its approved pictures). The inspector, the list view
+   * and everything they say stay the same. Over such a scene the page's heading is a short summary (the course,
+   * the title, how many skills are confirmed, how to go on) that the scene's styles place clear of its picture's
+   * subject; the paragraph and the count of every state are in the list view.
    */
   Scene?: React.ComponentType<TreeSceneProps>
   /** What that scene shows while there is no course to show. */
   backdrop?: React.ReactNode
   /** The line under the title: what a branch stands for in the hierarchy shown. */
   lede?: string
+  /** Over another scene: the short line under the count that says how to go on. */
+  how?: string
 }) {
   const course = useMemo(() => (detail ? academicFromDetail(detail) : null), [detail])
   const structure = useMemo(
@@ -142,6 +147,17 @@ export function TreeOfKnowledge({
     return () => cancelAnimationFrame(frame)
   }, [structure, memory])
 
+  // How wide the tree is on screen, for a scene that sizes the heading's letters by it (--tok-w).
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const [wide, setWide] = useState<number | null>(null)
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el || !Scene) return
+    const ro = new ResizeObserver(([entry]) => setWide(Math.round(entry.contentRect.width)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [Scene])
+
   // Where the heading sits over the scene, so labels keep out from under it.
   const headRef = useRef<HTMLDivElement | null>(null)
   const [headerRect, setHeaderRect] = useState<Rect | null>(null)
@@ -164,9 +180,13 @@ export function TreeOfKnowledge({
   const byLecture = structure?.strategy === 'lectures'
   const newParts = changes.newBranches.length + changes.newLeaves.length
   const newlyConfirmed = changes.confirmed.length + changes.kept.length
+  // Over another scene's picture the heading is brief; in the list it is whole again.
+  const brief = !!Scene && view === 'tree'
 
   return (
     <div
+      ref={rootRef}
+      style={wide ? ({ '--tok-w': wide } as React.CSSProperties) : undefined}
       className={`tok${fill ? ' tok-fill' : ''}${Scene ? ' tok-on-plate' : ''}`}
       data-motion={reducedMotion ? 'reduced' : undefined}
       data-view={view}
@@ -224,30 +244,32 @@ export function TreeOfKnowledge({
           Tree of Knowledge
           {demo && <span className="tok-demo-badge">{demo}</span>}
         </h1>
-        <p className="tok-lede">{lede}</p>
+        {!brief && <p className="tok-lede">{lede}</p>}
         {course && whole && (
           <p className="tok-tally" aria-live="polite">
             {whole.skills > 0 ? (
               <>
                 <span>
-                  <i style={{ background: TALLY_DOT.confirmed }} />
+                  {!brief && <i style={{ background: TALLY_DOT.confirmed }} />}
                   <strong>{confirmedLine(whole)}</strong>
                 </span>
-                {whole.parts
-                  .filter((p) => p.state !== 'confirmed')
-                  .map((p) => (
-                    <span key={p.state}>
-                      <i style={{ background: TALLY_DOT[p.state] }} />
-                      {p.count} {p.label}
-                    </span>
-                  ))}
+                {!brief &&
+                  whole.parts
+                    .filter((p) => p.state !== 'confirmed')
+                    .map((p) => (
+                      <span key={p.state}>
+                        <i style={{ background: TALLY_DOT[p.state] }} />
+                        {p.count} {p.label}
+                      </span>
+                    ))}
               </>
             ) : lectures > 0 ? (
               <span>No skills mapped yet</span>
             ) : null}
-            {lectures > 0 && byLecture && <span>{lectures === 1 ? '1 lecture' : `${lectures} lectures`}</span>}
+            {!brief && lectures > 0 && byLecture && <span>{lectures === 1 ? '1 lecture' : `${lectures} lectures`}</span>}
           </p>
         )}
+        {brief && course && !empty && <p className="tok-how">{how}</p>}
         {!changes.firstVisit && (newParts > 0 || newlyConfirmed > 0) && (
           <p className="tok-tally">
             <span>

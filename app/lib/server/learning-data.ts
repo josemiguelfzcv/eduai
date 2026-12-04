@@ -44,6 +44,33 @@ function must<T>(r: DbResult<T>): T {
   return r.data as T
 }
 
+/**
+ * Read a complete, ID-ordered history. A cursor, rather than an offset or timestamp, makes pages deterministic even
+ * when many rows have the same timestamp. Keep reading until an empty page: a deployment may cap responses below
+ * the requested page size. Each callback must rebuild the same owner/scope filters and order by id ascending.
+ */
+export async function allById<T extends { id: number }>(read: (afterId: number | null) => PromiseLike<DbResult<T[]>>): Promise<T[]> {
+  const rows: T[] = []
+  let afterId: number | null = null
+  for (;;) {
+    const page: T[] = must(await read(afterId))
+    if (!page.length) return rows
+    const lastId: number = page[page.length - 1].id
+    if (!Number.isSafeInteger(lastId) || (afterId !== null && lastId <= afterId))
+      throw new Error('The learning history cursor did not advance.')
+    rows.push(...page)
+    afterId = lastId
+  }
+}
+
+const HISTORY_PAGE_SIZE = 500
+const SKILL_SCOPE_SIZE = 200
+const chronological = <T extends { id: number; created_at: string }>(a: T, b: T) =>
+  Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id
+
+/** A supplied history can only be reused by the same client, owner, course and local clock. Never a global cache. */
+const learningScopes = new WeakMap<object, { db: SupabaseClient; courseId: number | null; userId?: string; tz: string | null; today: string }>()
+
 import type { JoinedIdea } from '../views'
 export type { JoinedIdea }
 export type SkillRow = {
@@ -154,6 +181,15 @@ function targetOf(skills: Map<number, SkillRow>, id: number): number | null {
 
 export type Learning = Awaited<ReturnType<typeof loadLearning>>
 
+export function learningMatches(
+  learning: Learning,
+  db: SupabaseClient,
+  opts: { courseId: number | null; userId: string; tz: string | null; today: string },
+): boolean {
+  const scope = learningScopes.get(learning)
+  return !!scope && scope.db === db && scope.courseId === opts.courseId && scope.userId === opts.userId && scope.tz === opts.tz && scope.today === opts.today
+}
+
 /**
  * Everything the next steps and closures need. `courseId` limits it to one course. `userId`: every row is also asked
  * for by its owner, on top of row-level security, which already limits a student's session to their own rows: what
@@ -164,36 +200,56 @@ export async function loadLearning(
   opts: { courseId?: number | null; tz: string | null; today: string; now?: Date; userId?: string },
 ) {
   const course = opts.courseId ?? null
-  let skillsQ = db.from('skills').select(SKILL_COLUMNS)
   let materialsQ = db.from('materials').select(MATERIAL_COLUMNS)
   let sessionsQ = db.from('study_sessions').select(SESSION_COLUMNS)
-  let sourcesQ = db.from('skill_sources').select('id, skill_id, material_id, lesson_id, locator, quote, origin')
-  let eventsQ = db.from('session_events').select(EVENT_COLUMNS)
   if (course !== null) {
-    skillsQ = skillsQ.eq('academy_course_id', course)
     materialsQ = materialsQ.eq('academy_course_id', course)
     sessionsQ = sessionsQ.eq('academy_course_id', course)
   }
   if (opts.userId) {
-    skillsQ = skillsQ.eq('user_id', opts.userId)
     materialsQ = materialsQ.eq('user_id', opts.userId)
     sessionsQ = sessionsQ.eq('user_id', opts.userId)
-    sourcesQ = sourcesQ.eq('user_id', opts.userId)
-    eventsQ = eventsQ.eq('user_id', opts.userId)
   }
-  const [skillsRes, sourcesRes, materialsRes, sessionsRes, eventsRes] = await Promise.all([
-    skillsQ.order('created_at'),
-    sourcesQ.order('id'),
+  const [skillRows, materialsRes, sessionsRes] = await Promise.all([
+    allById<SkillRow>((afterId) => {
+      let q = db.from('skills').select(SKILL_COLUMNS).order('id').limit(HISTORY_PAGE_SIZE)
+      if (course !== null) q = q.eq('academy_course_id', course)
+      if (opts.userId) q = q.eq('user_id', opts.userId)
+      if (afterId !== null) q = q.gt('id', afterId)
+      return q as unknown as PromiseLike<DbResult<SkillRow[]>>
+    }),
     materialsQ.order('created_at', { ascending: false }),
     sessionsQ.order('last_active_at', { ascending: false }).limit(30),
-    eventsQ.not('skill_id', 'is', null).order('created_at').limit(5000),
   ])
-  const skillRows = must(skillsRes as DbResult<SkillRow[]>)
+  skillRows.sort(chronological)
   const skills = new Map(skillRows.map((s) => [s.id, s]))
-  const sources = must(sourcesRes as DbResult<SourceRow[]>).filter((s) => skills.has(s.skill_id))
   const materials = must(materialsRes as DbResult<MaterialRow[]>)
   const sessions = must(sessionsRes as DbResult<SessionRow[]>)
-  const events = must(eventsRes as DbResult<EventRow[]>)
+  // Filter by every skill in the course before paging evidence, including merged and hidden skills. Bounded ID
+  // groups keep request URLs small; one busy course cannot displace another course's answers or sources.
+  const ids = [...skills.keys()]
+  const scopes: number[][] = []
+  for (let i = 0; i < ids.length; i += SKILL_SCOPE_SIZE) scopes.push(ids.slice(i, i + SKILL_SCOPE_SIZE))
+  const histories = await Promise.all(scopes.map(async (scope) => {
+    const [sources, events] = await Promise.all([
+      allById<SourceRow>((afterId) => {
+        let q = db.from('skill_sources').select('id, skill_id, material_id, lesson_id, locator, quote, origin')
+          .in('skill_id', scope).order('id').limit(HISTORY_PAGE_SIZE)
+        if (opts.userId) q = q.eq('user_id', opts.userId)
+        if (afterId !== null) q = q.gt('id', afterId)
+        return q as unknown as PromiseLike<DbResult<SourceRow[]>>
+      }),
+      allById<EventRow>((afterId) => {
+        let q = db.from('session_events').select(EVENT_COLUMNS).in('skill_id', scope).order('id').limit(HISTORY_PAGE_SIZE)
+        if (opts.userId) q = q.eq('user_id', opts.userId)
+        if (afterId !== null) q = q.gt('id', afterId)
+        return q as unknown as PromiseLike<DbResult<EventRow[]>>
+      }),
+    ])
+    return { sources, events }
+  }))
+  const sources = histories.flatMap((h) => h.sources).sort((a, b) => a.id - b.id)
+  const events = histories.flatMap((h) => h.events).sort(chronological)
 
   // Every answer stays in its session; for mastery it counts toward the skill it now belongs to (a merged skill's
   // answers count for the skill it was merged into; a hidden skill's, for none, since no active skill has its id).
@@ -211,7 +267,7 @@ export async function loadLearning(
       ]),
     )
   const states = statesOn(opts.today)
-  return {
+  const learning = {
     skills,
     active,
     sources,
@@ -224,6 +280,8 @@ export async function loadLearning(
     tz: opts.tz,
     today: opts.today,
   }
+  learningScopes.set(learning, { db, courseId: course, userId: opts.userId, tz: opts.tz, today: opts.today })
+  return learning
 }
 
 export function skillInfos(l: Learning, states = l.states): SkillInfo[] {

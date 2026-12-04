@@ -59,7 +59,7 @@ export function keptFrom(raw: unknown, m: FigureMaterial, figures: boolean) {
   return keepPlan(raw as PlanInput, { known: known(m), pageNumbers: pageNumbers(m), lectureTitle: m.title, figures })
 }
 
-export function sectionRequestFor(m: FigureMaterial, lesson: Lesson, sectionId: string, written: Record<string, string>, figures: boolean, cache: LessonCache = 'implicit') {
+export function sectionRequestFor(m: FigureMaterial, lesson: Lesson, sectionId: string, written: Record<string, string>, figures: boolean, cache: LessonCache = 'none') {
   const section = lesson.outline.find((s) => s.id === sectionId)!
   return sectionRequestV2({
     lectureTitle: m.title,

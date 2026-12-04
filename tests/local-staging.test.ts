@@ -815,6 +815,11 @@ describe('what staging must have, read from the migrations', () => {
       'reveal_hint',
       'calendar_get',
       'account_deletions_pending',
+      'generation_job_claim',
+      'usage_reserve_attributed',
+      'usage_reconcile',
+      'generation_plan_save',
+      'generation_section_save',
     ])
       assert.ok(expected.functions.includes(f), f)
   })
@@ -827,15 +832,14 @@ describe('what staging must have, read from the migrations', () => {
     assert.equal(by.get('public.lesson_sections'), '0007_learning_environment.sql')
     assert.equal(by.get('public.lesson_sections.status'), '0009_lesson_reliability.sql')
     assert.equal(by.get('public.users.technical_depth'), '0010_technical_depth.sql')
-    assert.ok(
-      new Set(by.values()).has(
-        migrations
-          .map((m) => m.name)
-          .sort()
-          .at(-1)!,
-      ),
-      'the newest migration is covered',
-    )
+    assert.equal(by.get('private.generation_jobs'), '0011_generation_jobs.sql')
+    assert.equal(by.get('private.usage_reconciliations'), '0012_usage_attempts.sql')
+    // A migration can add only server functions, as 0013 does. Its expectations must still be detected and kept.
+    const newest = [...migrations].sort((a, b) => a.name.localeCompare(b.name)).at(-1)!
+    const added = expectedOnStaging([newest])
+    assert.ok(added.relations.length + added.functions.length > 0, 'the newest migration is covered')
+    for (const relation of added.relations) assert.equal(by.get(at(relation)), newest.name)
+    for (const fn of added.functions) assert.ok(expected.functions.includes(fn), `the newest migration's ${fn} is covered`)
   })
 
   test('statements are read, not text: comments and function bodies are not, and a later drop takes back', () => {

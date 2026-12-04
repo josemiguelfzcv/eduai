@@ -18,11 +18,11 @@ import { parseSection } from '../app/lib/written-lesson'
 // The figures evaluation's harness, run for free: stand-in providers answer with plans and sections written by hand,
 // so what the harness measures can be checked against answers that are known. Nothing here calls a model.
 
-const dry = async (o: { limits?: typeof FIGURES_LIMITS; lectures?: string[]; parts?: { controls: boolean; pairs: boolean; plansOff: boolean } } = {}) => {
+const dry = async (o: { limits?: typeof FIGURES_LIMITS; lectures?: string[]; parts?: { controls: boolean; pairs: boolean; plansOff: boolean }; cache?: Parameters<typeof runAll>[0]['cache'] } = {}) => {
   const outDir = mkdtempSync(join(tmpdir(), 'lyceo-figures-test-'))
   const fake = fakeProviders(cannedAnswers())
   const ledger = new Ledger(join(outDir, 'ledger.jsonl'), o.limits ?? FIGURES_LIMITS, 'test-run')
-  const result = await runAll({ ledger, fetch: fake.fetch, keys: { anthropicKey: 'dry', openaiKey: 'dry' }, outDir, runId: 'test-run', dryRun: true, model: LESSON_MODEL, lectures: o.lectures, parts: o.parts })
+  const result = await runAll({ ledger, fetch: fake.fetch, keys: { anthropicKey: 'dry', openaiKey: 'dry' }, outDir, runId: 'test-run', dryRun: true, model: LESSON_MODEL, lectures: o.lectures, parts: o.parts, cache: o.cache })
   return { result, outDir, ledger, calls: fake.calls }
 }
 
@@ -114,7 +114,8 @@ describe('what a run weighs, field by field', () => {
     const { runSizes } = await import('../bench/figures/sizes')
     const lines = runSizes(outDir)
     const text = lines.join('\n')
-    assert.match(lines[0], /^Run test-run · model gpt-6\.2-sol · prompt cache implicit$/)
+    assert.equal(result.cache, 'none', 'the default measures the uncached baseline')
+    assert.match(lines[0], /^Run test-run · model gpt-6\.2-sol · prompt cache none$/)
     assert.match(text, /== binary-search-trees: the plan\ncall: input \d+ tokens \(plain \d+, written to cache \d+, read \d+\) · output \d+, of which reasoning \d+ · not reasoning \d+ · USD 0\.\d{6}/)
     assert.match(text, /kept plan: \d+ characters of JSON · \d\.\d\d characters to each token that was not reasoning · content \d+ characters, keys and punctuation \d+/)
     assert.match(text, /concepts \d+ in 5 \(\d+ each\): name \d+ · dependsOn \d+ · keyResult \d+ · mistakes \d+ · approach \d+ · lectureExample \d+ · figure \d+/)
@@ -125,6 +126,13 @@ describe('what a run weighs, field by field', () => {
     const said = [lesson.plan.orientation!.problem, lesson.plan.concepts[1].keyResult!, lesson.plan.concepts[0].name, lesson.outline[2].title, Object.values(lesson.sections)[2].slice(0, 60)]
     for (const sentence of said) assert.ok(!text.includes(sentence), sentence)
     assert.throws(() => runSizes(join(outDir, 'lessons')), /No results\.json and calls\.jsonl/)
+  })
+
+  test('an explicit implicit-cache comparator is recorded and labeled as such', async () => {
+    const { result, outDir } = await dry({ lectures: ['binary-search-trees'], parts: { controls: false, pairs: false, plansOff: false }, cache: 'implicit' })
+    const { runSizes } = await import('../bench/figures/sizes')
+    assert.equal(result.cache, 'implicit')
+    assert.match(runSizes(outDir)[0], /^Run test-run · model gpt-6\.2-sol · prompt cache implicit$/)
   })
 })
 

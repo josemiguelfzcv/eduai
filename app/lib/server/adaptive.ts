@@ -7,7 +7,7 @@ import { parseDepth, type TechnicalDepth } from '../depth'
 import { normalizeMajor } from '../learning-styles'
 import type { LessonMessage } from '../views'
 import type { OutlineSection } from '../written-lesson'
-import { loadLearning, materialInfos } from './learning-data'
+import { allById, learningMatches, loadLearning, materialInfos, type Learning } from './learning-data'
 import { INTUITIVE_ASK, type LessonPlan, type PlanAdaptive } from './prompts-v2'
 
 // The Adaptive Teaching Engine's reading of the database: the two memories a lesson is planned and written from
@@ -51,7 +51,7 @@ export async function loadMemories(
   userId: string,
   material: { id: number; academy_course_id: number | null },
   clock: { tz: string | null; today: string },
-  opts: { plans: boolean; courseName?: string | null },
+  opts: { plans: boolean; courseName?: string | null; /** A history already read within this request, with the same owner, course and clock. */ learning?: Learning },
 ): Promise<Memories> {
   const courseId = material.academy_course_id
   const profileOf = async () => {
@@ -84,7 +84,9 @@ export async function loadMemories(
     return plain.map((r) => ({ ...r, plan: null }))
   }
   const [learning, profile, lectures] = await Promise.all([
-    loadLearning(db, { courseId, userId, ...clock }),
+    opts.learning && learningMatches(opts.learning, db, { courseId, userId, ...clock })
+      ? Promise.resolve(opts.learning)
+      : loadLearning(db, { courseId, userId, ...clock }),
     profileOf(),
     (
       db
@@ -134,18 +136,25 @@ export function planAdaptiveOf(m: Memories, depth: TechnicalDepth): PlanAdaptive
   }
 }
 
-/** The student's own questions beside one lecture's lesson, oldest first: asked for by lecture and by owner. */
+/**
+ * The student's own questions beside one lecture's lesson, oldest first: asked for by lecture and by owner. Read
+ * all pages before askedBefore selects the latest relevant three; a global tail can contain only later sections
+ * and would wrongly erase the current section's questions. Equal timestamps are ordered by their unique row ID.
+ */
 export async function loadAsked(db: SupabaseClient, userId: string, materialId: number): Promise<LessonMessage[]> {
-  const rows = must(
-    (await db
+  const rows = await allById<{ id: number; role: 'student'; content: string; context: LessonMessage['context']; created_at: string }>((afterId) => {
+    let q = db
       .from('lesson_messages')
       .select('id, role, content, context, created_at')
       .eq('material_id', materialId)
       .eq('user_id', userId)
       .eq('role', 'student')
-      .order('created_at')
-      .limit(200)) as DbResult<{ id: number; role: 'student'; content: string; context: LessonMessage['context']; created_at: string }[]>,
-  )
+      .order('id')
+      .limit(500)
+    if (afterId !== null) q = q.gt('id', afterId)
+    return q as unknown as PromiseLike<DbResult<{ id: number; role: 'student'; content: string; context: LessonMessage['context']; created_at: string }[]>>
+  })
+  rows.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id)
   return rows.map((x) => ({ id: x.id, role: x.role, content: x.content, context: x.context, createdAt: x.created_at }))
 }
 

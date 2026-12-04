@@ -62,9 +62,9 @@ function partsFrom(a: Args): Parts {
 }
 
 function cacheFrom(a: Args): LessonCache {
-  if (a.cache === undefined) return 'implicit'
+  if (a.cache === undefined) return 'none'
   if (a.cache === 'implicit' || a.cache === 'none' || a.cache === 'instructions') return a.cache
-  throw new Error('--cache is implicit (the provider’s own caching, the default), none or instructions')
+  throw new Error('--cache is none (the default), implicit (historical provider caching) or instructions')
 }
 
 export function writeRun(outDir: string, e: Evaluation, ledgerUsd: number | null) {
@@ -92,7 +92,7 @@ export async function runAll(o: { ledger: Ledger; fetch?: typeof fetch; keys: { 
     runId: o.runId,
     model: o.model,
     records,
-    cache: o.cache ?? 'implicit',
+    cache: o.cache ?? 'none',
   }
   const result = await evaluate({ ctx, lectures: o.lectures, parts: o.parts, dryRun: o.dryRun, log: o.log })
   writeRun(o.outDir, result, o.dryRun ? null : o.ledger.spentUsd)

@@ -429,8 +429,8 @@ describe('end to end: no extra model calls', () => {
   test('still confused after an answer: the stronger model takes another way in, told which example is Lyceo’s own', async () => {
     const { askLyceo } = await import('../app/lib/server/lessons')
     const messages = [
-      { id: 1, material_id: 7, role: 'student', content: 'What does phi mean here?', context: null, created_at: '2026-11-20T10:01:00Z' },
-      { id: 2, material_id: 7, role: 'lyceo', content: 'It is the share of the prediction that feature i accounts for.', context: null, created_at: '2026-11-20T10:01:05Z' },
+      { id: 1, user_id: USER, material_id: 7, role: 'student', content: 'What does phi mean here?', context: null, created_at: '2026-11-20T10:01:00Z' },
+      { id: 2, user_id: USER, material_id: 7, role: 'lyceo', content: 'It is the share of the prediction that feature i accounts for.', context: null, created_at: '2026-11-20T10:01:05Z' },
     ]
     const { db } = memoryDb({
       ...seed({ messages }),

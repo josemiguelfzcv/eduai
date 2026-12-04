@@ -10,7 +10,7 @@ import { BlocksIcon, CheckIcon, FamilyEmblem, GrowthIcon, RingIcon, SprigIcon } 
 import { FormingHero, ProfileHero } from './Hero'
 import { Closing } from './IdentityFrame'
 import { useIdentity } from './IdentityProvider'
-import { ExampleBlock, Medal, Panel } from './parts'
+import { ExampleBlock, Medal, Panel, YOU_MARK } from './parts'
 import { ReplayDialog, Reveal } from './Reveal'
 
 // My Archetype: the student's profile. Before there is a result it says so; once there is one it waits for the
@@ -103,7 +103,7 @@ function FamilyCard({ archetype, family }: { archetype: Archetype; family: Famil
                 >
                   <Medal archetype={a.id} size={104} fluid />
                   <span className="-mt-0.5 font-display text-[clamp(0.92rem,1.36cqw,1.15rem)] font-bold leading-[1.15] text-[#1a1916]">{a.name}</span>
-                  {you && <span className="mt-1 rounded-full bg-[#c5953a] px-3.5 py-[1px] text-[0.74rem] font-bold uppercase tracking-[0.16em] text-[#fffaf0]">You</span>}
+                  {you && <span className={`mt-1 ${YOU_MARK}`}>You</span>}
                 </Link>
               </li>
             )

@@ -203,6 +203,8 @@ describe('the Overview and Performance', () => {
     assert.ok(said.includes('What Lyceo knows about you') && said.includes('Worked examples help you approach abstract concepts.'))
     assert.match(html, /<a[^>]*href="\/dev\/identity\/insights"[^>]*>View learning insights/)
     assert.match(html, /<a[^>]*href="\/dev\/identity\/archetype"[^>]*>Explore your archetype/)
+    // On this stage too, the label that says the profile is illustrative is the light one.
+    assert.match(html, /<span title="An example written for this demonstration[^"]*" class="[^"]*bg-\[#e4dfd0\][^"]*">Illustrative profile/)
   })
 
   test('each chart carries its figures as a table, inside a box that hides it without lengthening the page', () => {

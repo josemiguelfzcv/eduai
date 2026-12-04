@@ -59,16 +59,14 @@ export function useDecoded(sources: readonly string[]): 'loading' | 'ready' | 'f
 export const dayLabel = (day: string) => `${weekdayOf(day)}, ${monthDay(day)}`
 
 /** A small label that says something is illustrative, with what that means on hover and to a screen reader. */
-export function Note({ children, title, tone = 'light' }: { children: React.ReactNode; title: string; /** `pale` is the light label the design sets on a dark stage. */ tone?: 'light' | 'dark' | 'pale' }) {
+export function Note({ children, title, tone = 'light' }: { children: React.ReactNode; title: string; /** `pale` is the light label the design sets on a dark stage. */ tone?: 'light' | 'pale' }) {
   return (
     <span
       title={title}
       className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border leading-[1.35] ${
         tone === 'pale'
           ? 'border-transparent bg-[#e4dfd0]/[0.93] px-3.5 py-[5px] text-[0.82rem] font-medium text-[#23241f] shadow-[0_2px_6px_-3px_rgba(0,0,0,0.5)]'
-          : tone === 'dark'
-            ? 'border-ivory/25 bg-[#0d2414]/55 px-2.5 py-[3px] text-[0.76rem] font-medium text-ivory/90 backdrop-blur-[2px]'
-            : 'border-[#e6d6ba] bg-[#fdf4e8] px-2.5 py-[3px] text-[0.76rem] font-medium text-[#4b4a43]'
+          : 'border-[#e6d6ba] bg-[#fdf4e8] px-2.5 py-[3px] text-[0.76rem] font-medium text-[#4b4a43]'
       }`}
     >
       {children}
@@ -80,6 +78,13 @@ export function Note({ children, title, tone = 'light' }: { children: React.Reac
 
 export const ILLUSTRATIVE = 'An example written for this demonstration. It is not a result about any student.'
 export const DEMO_DATA = 'Made-up figures for this demonstration. Nothing here was measured.'
+
+/**
+ * "You", on the student's own archetype, wherever it is shown: ivory on gold, as the designs draw it. On that gold
+ * its small letters read at about 2.6 to 1, short of the 4.5 to 1 that text of this size asks for; a deeper gold
+ * (#946c1b) reaches it. Kept as designed until that is decided.
+ */
+export const YOU_MARK = 'rounded-full bg-[#c5953a] px-3.5 py-[1px] text-[0.74rem] font-bold uppercase tracking-[0.16em] text-[#fffaf0]'
 
 /**
  * A dialog over the page. The browser's own dialog keeps focus inside it, closes on Escape and draws above

@@ -130,8 +130,8 @@ export function SummaryHero() {
         </div>
       )}
       {mine && demo && (
-        <span className="absolute bottom-[22px] right-[26px]">
-          <Note tone="dark" title={ILLUSTRATIVE}>
+        <span className="absolute bottom-[24px] right-[clamp(22px,3.3cqw,44px)]">
+          <Note tone="pale" title={ILLUSTRATIVE}>
             Illustrative profile
           </Note>
         </span>
@@ -245,7 +245,7 @@ export function FamilyHero({ family, mine, lead }: { family: Family; mine: boole
         <span aria-hidden="true" className="h-[124px] w-px shrink-0" style={{ background: `${tint.onDeep}66` }} />
         <div className="min-w-0">
           {mine && <p className="li-kicker">Your family</p>}
-          <h2 id={id} className="mt-1 font-display text-[clamp(2.6rem,4.6cqw,3.9rem)] font-semibold leading-[1.04] tracking-[-0.012em] text-ivory">
+          <h2 id={id} className="mt-1 font-display text-[clamp(2.4rem,4.1cqw,3.5rem)] font-semibold leading-[1.04] tracking-[-0.012em] text-ivory">
             {family.name}
           </h2>
           <p className="mt-1.5 font-display text-[clamp(1.2rem,1.9cqw,1.55rem)] italic leading-[1.25] text-ivory/95">“{family.quote}”</p>

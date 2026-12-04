@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ArchetypeDetail, FamiliesGallery, FamilyDetail } from '../../app/components/identity/Families'
 import { IdentityProvider } from '../../app/components/identity/IdentityProvider'
+import { MyArchetype } from '../../app/components/identity/MyArchetype'
 import { ARCHETYPES, ARCHETYPE_IDS, archetypesOf, FAMILIES, FAMILY_IDS } from '../../app/lib/learning-identity/catalog'
 import { DEMO_FORMING, DEMO_IDENTITY } from '../../app/lib/learning-identity/demo/fixture'
 import type { IdentityData } from '../../app/lib/learning-identity/types'
@@ -65,6 +66,22 @@ describe('the families and the archetypes', () => {
     // The statue is The Architect's, so only The Builders' stage has it; the others are drawn by their emblem.
     assert.ok(draw(<FamilyDetail family="builders" />).includes('li-hero-statue'))
     assert.ok(!draw(<FamilyDetail family="sprinters" />).includes('architect.webp'))
+  })
+
+  test('the student’s own archetype is marked as on My Archetype: the same “You”, and a gold edge on its card', () => {
+    // One mark, written once, on the profile, on the family's page and on the archetype's own page.
+    const you = (page: React.ReactNode) => [...draw(page).matchAll(/<span class="([^"]*)">You<\/span>/g)].map((m) => m[1].replace(/^mt-1 /, ''))
+    const [mark] = you(<MyArchetype />)
+    assert.ok(mark.includes('rounded-full') && mark.includes('uppercase'), mark)
+    assert.deepEqual(you(<FamilyDetail family="builders" />), [mark])
+    assert.deepEqual(you(<ArchetypeDetail archetype="architect" />), [mark])
+    assert.deepEqual(you(<ArchetypeDetail archetype="climber" />), [mark])
+    // On the family's page the student's archetype has the gold edge of My Archetype's card, and only theirs has it.
+    const family = draw(<FamilyDetail family="builders" />)
+    const own = family.match(/<a[^>]*aria-label="The Architect, your archetype"[^>]*>/)?.[0] ?? ''
+    assert.ok(own.includes('border-2') && own.includes('border-[#dcaa4b]'), own)
+    assert.equal(count(family, /border-\[#dcaa4b\]/g), 1)
+    assert.equal(count(draw(<FamilyDetail family="builders" />, ready), /border-\[#dcaa4b\]/g), 0)
   })
 
   test('each of the twelve has its page, said of anyone unless it is the student’s', () => {

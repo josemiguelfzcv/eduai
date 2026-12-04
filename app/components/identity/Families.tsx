@@ -8,17 +8,15 @@ import { ArrowRightIcon, ChartIcon } from '../learn/icons'
 import { LaurelMark } from '../learn/LaurelMark'
 import { IDENTITY_ART } from './art'
 import { CircleCard, CircleRow } from './Circle'
-import { ArchetypeGlyph, BulbIcon, CheckIcon, FamilyEmblem, RingIcon } from './glyphs'
+import { ArchetypeGlyph, BulbIcon, CheckIcon, FamilyEmblem, RingIcon, SprigIcon } from './glyphs'
 import { FamilyHero } from './Hero'
 import { Closing } from './IdentityFrame'
 import { useIdentity } from './IdentityProvider'
-import { Dialog, Medal, Panel } from './parts'
+import { Dialog, Medal, Panel, YOU_MARK } from './parts'
 
 // The pages reached from My Archetype: the four families, one family, one archetype. They are a catalogue to walk
 // through. Opening any of them changes nothing about the student, and before the reveal none of them says which
 // family or archetype is theirs.
-
-const YOU = 'rounded-full bg-[#c9a548] px-3 py-[1px] text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-[#2a2311]'
 
 /** The picture side of a family's card: the statue where the family has one, its emblem otherwise. */
 function FamilyArt({ family }: { family: Family }) {
@@ -74,7 +72,7 @@ function FamilyTile({ family, mine }: { family: Family; mine: boolean }) {
           <span style={{ color: tint.ink }} aria-hidden="true" className="mt-0.5">
             <FamilyEmblem family={family.id} size={34} weight={1.4} />
           </span>
-          <h3 id={id} className="min-w-0 flex-1 font-display text-[1.72rem] font-semibold leading-[1.1] tracking-[-0.01em]" style={{ color: family.id === 'builders' ? '#1d1c19' : tint.ink }}>
+          <h3 id={id} className="min-w-0 flex-1 font-display text-[1.72rem] font-bold leading-[1.1] tracking-[-0.012em]" style={{ color: family.id === 'builders' ? '#1d1c19' : tint.ink }}>
             {family.name}
           </h3>
         </div>
@@ -150,8 +148,10 @@ function ArchetypeTile({ archetype, you }: { archetype: Archetype; you: boolean 
         href={paths.archetype(archetype.id)}
         aria-label={you ? `${archetype.name}, your archetype` : archetype.name}
         data-archetype={archetype.id}
-        className={`flex h-full flex-col overflow-hidden rounded-[16px] border no-underline transition-shadow hover:shadow-[0_10px_22px_-14px_rgba(95,65,25,0.5)] ${
-          you ? 'border-[#d2ad52] bg-[#f9ecc9] shadow-[0_6px_16px_-10px_rgba(140,100,20,0.65)]' : 'border-[#ecdcc3] bg-[#fffdf8]'
+        className={`flex h-full flex-col overflow-hidden rounded-[16px] border-2 no-underline transition-shadow hover:shadow-[0_10px_22px_-14px_rgba(95,65,25,0.5)] ${
+          you
+            ? 'border-[#dcaa4b] bg-[linear-gradient(180deg,#feefd4,#fde7c2)] shadow-[0_10px_20px_-12px_rgba(185,125,20,0.85)]'
+            : 'border-[#f0e0c6] bg-[#fdf3e6] shadow-[0_5px_12px_-9px_rgba(120,80,25,0.45)]'
         }`}
       >
         <span className="grid h-[132px] place-items-center" style={{ background: `radial-gradient(110% 100% at 50% 0%, ${tint.soft}, #f3e9d6)` }}>
@@ -160,7 +160,7 @@ function ArchetypeTile({ archetype, you }: { archetype: Archetype; you: boolean 
         <span className="flex flex-1 flex-col px-5 pb-4 pt-3">
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-display text-[1.42rem] font-semibold leading-[1.15] text-[#1d1c19]">{archetype.name}</span>
-            {you && <span className={YOU}>You</span>}
+            {you && <span className={YOU_MARK}>You</span>}
           </span>
           <span className="mt-1.5 text-[0.96rem] leading-[1.42] text-[#33382f]">{you ? archetype.yours : archetype.line}</span>
         </span>
@@ -181,15 +181,15 @@ export function FamilyDetail({ family: familyId }: { family: FamilyId }) {
       <FamilyHero family={family} mine={yours} lead={familyId === 'builders' ? ARCHETYPES.architect : null} />
       <div className="mt-3.5 grid grid-cols-1 gap-3.5 @5xl:grid-cols-[minmax(0,0.92fr)_minmax(0,2fr)]">
         <div className="grid content-start gap-3.5">
-          <Panel size="md" icon={<LaurelMark size={36} className="-ml-0.5 text-[#b8963f]" />} title={`The ${name}’ Philosophy`}>
+          <Panel size="md" icon={<SprigIcon size={38} className="-ml-1 -mt-1 text-[#b68a2f]" />} title={`The ${name}’ Philosophy`}>
             <p className="m-0 text-[0.98rem] leading-[1.45] text-[#2b2a26]">{family.philosophy}</p>
           </Panel>
-          <Panel size="md" icon={<ChartIcon size={28} />} title={yours ? 'Your strengths in this family' : 'Strengths in this family'}>
+          <Panel size="md" icon={<ChartIcon size={30} className="text-[#a87f2e]" />} title={yours ? 'Your strengths in this family' : 'Strengths in this family'}>
             <ul className="m-0 list-none space-y-[7px] p-0">
               {family.strengths.map((s) => (
                 <li key={s} className="flex items-start gap-3.5 text-[0.98rem] leading-[1.4] text-[#2b2a26]">
-                  <span aria-hidden="true" className="mt-[3px] shrink-0 text-[#1f5a34]">
-                    <CheckIcon size={19} weight={2} />
+                  <span aria-hidden="true" className="mt-[1px] shrink-0 text-[#1c4a2b]">
+                    <CheckIcon size={21} weight={2.9} />
                   </span>
                   {s}
                 </li>
@@ -260,7 +260,7 @@ export function ArchetypeDetail({ archetype: archetypeId }: { archetype: Archety
               <FamilyEmblem family={family.id} size={24} weight={1.5} />
               {family.name}
             </Link>
-            {you && <span className={YOU}>You</span>}
+            {you && <span className={YOU_MARK}>You</span>}
           </p>
           <h2 id={id} className="mt-1 font-display text-[clamp(2.4rem,4.2cqw,3.5rem)] font-semibold leading-[1.05] tracking-[-0.012em] text-[#1d1c19]">
             {archetype.name}
@@ -282,8 +282,8 @@ export function ArchetypeDetail({ archetype: archetypeId }: { archetype: Archety
           <ul className="m-0 list-none space-y-[7px] p-0">
             {archetype.tendencies.map((t) => (
               <li key={t} className="flex items-start gap-3.5 text-[0.98rem] leading-[1.4] text-[#2b2a26]">
-                <span aria-hidden="true" className="mt-[3px] shrink-0 text-[#1f5a34]">
-                  <CheckIcon size={19} weight={2} />
+                <span aria-hidden="true" className="mt-[1px] shrink-0 text-[#1c4a2b]">
+                  <CheckIcon size={21} weight={2.9} />
                 </span>
                 {t}
               </li>
@@ -294,8 +294,8 @@ export function ArchetypeDetail({ archetype: archetypeId }: { archetype: Archety
           <ul className="m-0 list-none space-y-[7px] p-0">
             {archetype.strategies.map((t) => (
               <li key={t} className="flex items-start gap-3.5 text-[0.98rem] leading-[1.4] text-[#2b2a26]">
-                <span aria-hidden="true" className="mt-[3px] shrink-0 text-[#1f5a34]">
-                  <RingIcon size={19} weight={1.7} />
+                <span aria-hidden="true" className="mt-[1px] shrink-0 text-[#b08a3e]">
+                  <RingIcon size={22} weight={2.4} />
                 </span>
                 {t}
               </li>
@@ -313,7 +313,7 @@ export function ArchetypeDetail({ archetype: archetypeId }: { archetype: Archety
                     <span className="min-w-0">
                       <span className="flex items-center gap-2.5 font-display text-[1.1rem] font-semibold leading-[1.2] text-[#1d1c19]">
                         {a.name}
-                        {mine?.archetype.id === a.id && <span className={YOU}>You</span>}
+                        {mine?.archetype.id === a.id && <span className={YOU_MARK}>You</span>}
                       </span>
                       <span className="block text-[0.88rem] leading-[1.35] text-[#4b4a43]">{a.line}</span>
                     </span>

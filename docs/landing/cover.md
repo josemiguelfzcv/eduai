@@ -44,12 +44,26 @@ deliberately not the design's:
 The menu follows the design in its layout too: the logo, the four places, and Log in right after them, all over the
 sky, because the pergola now takes the right of the picture.
 
-**One thing on the cover is not in its design at all.** On 4 December the founder asked for the ways into Lyceo
-Professors and Lyceo Business to be in plain sight on the main page. They are two small pills, "Professors log in"
-and "Business log in", in a second row under the cover's own two buttons: a size below them, in the same ivory and
-the same face, over the valley's light and clear of the bench. The menu and Log in are as the design has them. The
-row is one commit, and reverting it takes the two pills away and nothing else. Where they lead is described with
-[the workspaces](../workspaces/README.md).
+**Log in does one thing the design does not show.** On 4 December the founder asked for the ways into Lyceo
+Professors and Lyceo Business on the main page: first in plain sight, as two small pills under the cover's two
+buttons, and later the same day out of sight until someone asks for them. So the cover has only its own two buttons
+again, and Log in, which looks as the design draws it, opens a small sheet under itself when pressed (`LogInWays` in
+`SiteNav.tsx`), on the same paper as the one Product drops. It holds the three ways in:
+
+| Choice | What it does |
+| --- | --- |
+| Students | The site's own Google sign-in, the one every "Get started" starts, on the way to My Academy |
+| Professors | Goes to `/professors/login`, the way into the Lyceo Professors preview |
+| Business | Goes to `/business/login`, the way into the Lyceo Business preview |
+
+The two workspaces are named as previews there because that is what they are; where they lead is described with
+[the workspaces](../workspaces/README.md). A visitor who already has a session finds My Academy where Log in stands,
+as before, and still reaches the two workspaces from Product and from the footer. The cover's first button takes a
+student straight to Google, without the sheet.
+
+The sheet is a menu to the keyboard as well: Log in says it opens one, the arrows move through the three choices,
+Escape closes it and returns to Log in, and it closes by itself when the keyboard or a press goes elsewhere. Product's
+menu and it are never open together. On a phone it hangs from Log in's left edge and is as wide as the window leaves.
 
 ## What moves
 

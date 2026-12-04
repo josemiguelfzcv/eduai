@@ -45,14 +45,16 @@ describe('where the two workspaces are', () => {
     for (const w of WORKSPACES) assert.ok(!existsSync(join(ROOT, 'app', w.folder)), w.folder)
   })
 
-  test("the landing leads to each one's way in: from the cover, from the Product menu and from the footer", () => {
+  test("the landing leads to each one's way in: from Log in, from the Product menu and from the footer", () => {
     const nav = read('app/components/landing/SiteNav.tsx')
     const entries = [...nav.matchAll(/<MenuLink\s+href="([^"]+)"\s+title="([^"]+)"/g)].map((m) => `${m[2]} → ${m[1]}`)
     assert.deepEqual(entries, ['My Academy → #academy', 'The learning experience → #learning', 'Lyceo Professors → /professors/login', 'Lyceo Business → /business/login'])
     const footer = read('app/components/landing/Closing.tsx')
     for (const w of WORKSPACES) assert.match(footer, new RegExp(`<a href="${w.address}/login"[^>]*>${w.name}</a>`))
-    const cover = read('app/components/landing/Hero.tsx')
-    assert.match(cover, /\{ href: '\/professors\/login', label: 'Professors log in' \},\n  \{ href: '\/business\/login', label: 'Business log in' \},/)
+    // Log in offers the two beside a student's sign-in. The cover itself no longer shows them.
+    assert.match(nav, /\{ href: '\/professors\/login', title: 'Professors', note: 'Lyceo Professors preview' \},\n  \{ href: '\/business\/login', title: 'Business', note: 'Lyceo Business preview' \},/)
+    assert.ok(nav.includes('{WORKSPACE_LOGINS.map((way) => ('))
+    assert.ok(!/professors|business/i.test(read('app/components/landing/Hero.tsx')))
     // Nothing on the landing opens a workspace past its way in.
     for (const file of ['SiteNav', 'Closing', 'Hero']) assert.ok(!/href[=:] ?['"]\/(?:professors|business)['"]/.test(read(`app/components/landing/${file}.tsx`)), file)
   })

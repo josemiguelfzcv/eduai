@@ -19,12 +19,6 @@ const LARGEST = 1.2
 const v = (px: number) =>
   `${px < 0 ? 'max' : 'min'}(${((px / W) * 100).toFixed(3)}cqw, ${((px / H) * 100).toFixed(3)}cqh, ${(px * LARGEST).toFixed(1)}px)`
 
-/** Where a professor and a company go in. Each leads to its workspace's own entry page. */
-export const WORKSPACE_LOGINS = [
-  { href: '/professors/login', label: 'Professors log in' },
-  { href: '/business/login', label: 'Business log in' },
-] as const
-
 export function Hero() {
   return (
     <section
@@ -80,21 +74,6 @@ export function Hero() {
         >
           Explore Lyceo
         </a>
-      </div>
-
-      {/* The ways into the two workspaces. They are not in the cover's design: the founder asked for them to be in
-          plain sight on the main page, so they take a second, smaller row under the cover's own two buttons. */}
-      <div className="absolute flex items-center" style={{ left: v(202), top: v(676), gap: v(14) }}>
-        {WORKSPACE_LOGINS.map((login) => (
-          <a
-            key={login.href}
-            href={login.href}
-            className="inline-flex items-center justify-center whitespace-nowrap rounded-full border-[1.5px] border-[#1d2f1a]/60 bg-[#f6ede2]/80 font-display font-medium text-[#1d2a1d] no-underline backdrop-blur-[2px] transition-colors hover:bg-[#fbf5ec] [font-variation-settings:'opsz'_24]"
-            style={{ height: v(38), padding: `0 ${v(20)}`, fontSize: `max(13px, ${v(16.5)})` }}
-          >
-            {login.label}
-          </a>
-        ))}
       </div>
     </section>
   )

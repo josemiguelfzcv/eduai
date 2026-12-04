@@ -15,7 +15,7 @@ to them. What a visitor changes is kept in that browser alone.
 | Lyceo Professors | `/professors`, which `next.config.ts` serves from `public/workspaces/professors/index.html` |
 | Lyceo Business | `/business`, served from `public/workspaces/business/index.html` |
 | The way into each | `/professors/login` and `/business/login`, served from `login.html` in each folder |
-| What leads there | The two small buttons on the landing's cover (`app/components/landing/Hero.tsx`), its Product menu (`SiteNav.tsx`) and its footer (`Closing.tsx`) |
+| What leads there | On the landing: the sheet that Log in opens and the Product menu (both in `app/components/landing/SiteNav.tsx`), and the footer (`Closing.tsx`) |
 | The way back | "Lyceo home", the first line of each sidebar, and "Back to Lyceo" on each way in, lead to `/` |
 | What the two share | `public/workspaces/assets/`: the two typefaces (Inter and Newsreader, with their licences), the courtyard picture, the mark, the tab's icon, and the stylesheet and script of the two ways in |
 

@@ -4,6 +4,15 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { signInWithGoogle, supabase } from '../lib/supabase'
 
+/** Whether the visitor already has a session. False until the browser has looked. */
+export function useSignedIn() {
+  const [signedIn, setSignedIn] = useState(false)
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSignedIn(!!data.session))
+  }, [])
+  return signedIn
+}
+
 /**
  * Starts Google sign-in, or links to My Academy when the visitor already has a session.
  * Every "Get started" on the site goes through here, so the flow stays the same everywhere.
@@ -14,26 +23,25 @@ export function SignInButton({
   signedInLabel = 'Open My Academy',
   icon = 'google',
   hideWhenSignedIn = false,
+  role,
   style,
 }: {
   className?: string
   style?: React.CSSProperties
-  label?: string
-  signedInLabel?: string
+  label?: React.ReactNode
+  signedInLabel?: React.ReactNode
   icon?: 'google' | 'arrow' | 'none'
   hideWhenSignedIn?: boolean
+  /** Set where it is one of a menu's choices. */
+  role?: 'menuitem'
 }) {
-  const [signedIn, setSignedIn] = useState(false)
+  const signedIn = useSignedIn()
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSignedIn(!!data.session))
-  }, [])
 
   if (signedIn) {
     if (hideWhenSignedIn) return null
     return (
-      <Link href="/dashboard" className={`${className} no-underline`} style={style}>
+      <Link href="/dashboard" role={role} className={`${className} no-underline`} style={style}>
         {signedInLabel}
         {icon === 'arrow' && <ArrowIcon />}
       </Link>
@@ -43,6 +51,7 @@ export function SignInButton({
   return (
     <button
       type="button"
+      role={role}
       className={className}
       style={style}
       disabled={busy}

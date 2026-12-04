@@ -263,8 +263,9 @@ describe('the Overview and Performance', () => {
     const css = source('app/components/identity/identity.css')
     assert.match(css, /\.li-hero-back\s*\{[^}]*z-index: -2;/)
     assert.match(css, /\.li-hero-frond\s*\{[^}]*pointer-events: none;/)
-    // No new picture was made for it: the section's own folder still holds the two approved files and nothing else.
-    assert.deepEqual(readdirSync(join(import.meta.dirname, '..', '..', 'public/images/lyceo/identity')).sort(), ['architect.webp', 'hall.webp'])
+    // No picture was made for it: the section's own folder holds the three approved ones and nothing else. The
+    // statue, the hall of the reveal, and the temple at the foot of the sidebar.
+    assert.deepEqual(readdirSync(join(import.meta.dirname, '..', '..', 'public/images/lyceo/identity')).sort(), ['architect.webp', 'hall.webp', 'temple.webp'])
   })
 
   test('each figure says what it counts, and study time is never time with a tab open', () => {

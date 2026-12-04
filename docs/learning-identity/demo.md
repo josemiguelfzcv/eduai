@@ -48,7 +48,7 @@ The references are the files of the handoff package (revision 2). They are not i
 **Where the result differs from the mockups, and why.**
 
 - The period and the share control sit at the right end of the tab row. In the mockups they are in the top right corner, which in the live shell belongs to search, notifications and the account.
-- The sidebar is the live one, shared with the rest of Lyceo: its width, logo, places and course list are the app's. It shows Learning Identity only inside this demonstration. The temple at its foot is there, as the designs draw it, but it is a picture Lyceo already had (see "The pictures").
+- The sidebar is the live one, shared with the rest of Lyceo: its width, logo, places and course list are the app's. It shows Learning Identity only inside this demonstration. The temple at its foot is the painting of the approved Four Families mockup, cut out of it as it is (see "The pictures"). The mockup's own list is shorter than the app's, so on a window shorter than about 900px the app's list scrolls above the temple, and at 760px or less the temple is not drawn.
 - Outside The Architect there are no sculptures. Families and the other eleven archetypes are drawn by an emblem or a medal.
 - The Architect's statue is the approved, isolated one. It is cropped as closely as the principal mockup crops its figure, but it is a different sculpture in a different pose (in profile, a compass in hand) and no styling makes the two the same.
 - The mockup's family page had a fifth tab. Here it is reached from My Archetype, as the specification asks.
@@ -88,7 +88,7 @@ The reveal presents a result that already exists. It does not look for one and d
 
 To show a real student one day, something would hand `IdentityProvider` an `IdentityData` with `mode: 'live'` and mount the same pages at a real address. Nothing in the pages changes. That source does not exist: see what is pending.
 
-The shell changed in one place: `SidebarPlaces` in `app/components/shell/Sidebar.tsx` lets whatever is drawn inside add a place after the three. Only this demonstration uses it.
+The shell changed in two places, both in `app/components/shell/Sidebar.tsx`. `SidebarPlaces` lets whatever is drawn inside add a place after the three, and `SidebarFoot` lets it put a picture at the sidebar's foot. Only Learning Identity uses them, through this demonstration; with neither given, the sidebar is as it was.
 
 ## The figures
 
@@ -122,15 +122,22 @@ Choosing another period changes the figures and nothing else. The archetype does
 | --- | --- | --- |
 | `public/images/lyceo/identity/architect.webp` (sha256 `bd4e093a…`) | `assets/architect-isolated.png` (sha256 `2df64417…`) | Re-encoded as WebP, same 1024 × 1536. The transparent edge is identical to the source's; nothing was redrawn. |
 | `public/images/lyceo/identity/hall.webp` (sha256 `73040db2…`) | `assets/awakening-empty-hall.png` (sha256 `a6e8f139…`) | Re-encoded as WebP, same 1672 × 941. |
+| `public/images/lyceo/identity/temple.webp` (sha256 `e02929dd…`) | `references/ui/02-four-families-reference.png` (sha256 `969ad2bc…`), the painting at the foot of its sidebar | Cut out as it is: x 0–254, y 556–940 of the 1671 × 941 mockup, saved without loss. The file decodes to the same pixels as that part of the mockup. Nothing was generated, redrawn, sharpened or enlarged. |
 
-Four more pictures are ones Lyceo already had. They approximate artwork of the mockups that was not delivered as separate files:
+**The temple at the foot of the sidebar** is the one the founder chose, and only that one: the building, its perspective, the stair running down to the right, the cypresses, the foliage and the colours are the mockup's own.
+
+- *What was cut.* From where the painting's sky begins (y 556, under the last line of the mockup's course list) to the foot of the mockup. The three columns at x 255–257 are the mockup's own sidebar edge, a light line and a dark one, and were left out.
+- *Its size.* 255 × 385 pixels is all the mockup holds of it. Across the sidebar's 280px it is enlarged 1.1 times on a standard screen and 2.2 times on a Retina one, so it is soft there. No other building is to stand in for it for the sake of resolution; a larger export of this same painting would replace the file and its three numbers in `SIDEBAR_TEMPLE` (`app/components/identity/art.ts`).
+- *How it is drawn.* At its own proportion, with no filter, no mask and nothing laid over it. Above it, never over it, the sidebar's green runs into the colour of its top edge. The sidebar's rounded corner cuts its lower right corner, as it cuts the sidebar.
+- *The list and the picture.* The navigation stays the app's real one. Its list ends just above the pediment and scrolls there, so no line ever lies over the temple. On a window 760px tall or less the picture is not drawn, and the list keeps no room for it.
+
+Three more pictures are ones Lyceo already had. They approximate artwork of the mockups that was not delivered as separate files:
 
 | Where | Lyceo's picture | What it stands in for | What still differs |
 | --- | --- | --- | --- |
 | Behind the figure, on a stage | `banners/01_colonnade_sunlit.webp`, only its columns, arches and vines, softened and warmed | The mockup's sunlit columns and dark foliage | A different colonnade, seen from another side |
 | Leaves at a stage's edges | `tree/props/frond.webp` | The mockup's sprays of leaves | One hanging olive frond, repeated |
 | Over the section's heading | `banners/02_philosopher_library.webp`, only the crown of its olive against the sun | The mockup's leaves in sunlight | An olive's crown, not the mockup's broad leaves |
-| Foot of the sidebar | `derived/temple-hill.webp`, 240 × 169 | The mockup's painting of a temple on a wooded hill | Another temple, and small: it is enlarged about 1.2 times on a standard screen and 2.3 times on a Retina one, so it is soft. **The mockup's own painting is the missing asset** |
 
 No picture was generated, and the reference mockups and the older concept images are not in the repository.
 

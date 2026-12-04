@@ -58,8 +58,15 @@ const NO_MORE: Place[] = []
 const MorePlaces = createContext<Place[]>(NO_MORE)
 /** Places shown after the three, for whatever is drawn inside. Only the development galleries use it. */
 export const SidebarPlaces = MorePlaces.Provider
-/** A picture for the foot of the sidebar, behind its navigation. Only a section whose design has one gives it. */
-export type SidebarFootArt = { src: string }
+/**
+ * A picture for the foot of the sidebar, behind its navigation. Only a section whose design has one gives it.
+ * It is drawn as it is, across the sidebar and at its own proportion: no filter, no mask, nothing laid over it.
+ * `width` and `height` are the picture's own, in pixels. `edge` is the colour of its top edge, which the sidebar's
+ * green runs into so that no seam shows above it. `clear` is the share of its height, from the foot up, that holds
+ * its subject: the list ends above that and scrolls there, so no line of the navigation ever lies over it.
+ * On a window 760px tall or less there is no room for both: the picture is not drawn and the list has it all.
+ */
+export type SidebarFootArt = { src: string; width: number; height: number; edge: string; clear: number }
 const FootArt = createContext<SidebarFootArt | null>(null)
 /** Gives the sidebar a picture at its foot, for whatever is drawn inside. With none given the sidebar is as it was. */
 export const SidebarFoot = FootArt.Provider
@@ -115,20 +122,19 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
   const courses = academy?.courses
   const places = usePlaces()
   const foot = useContext(FootArt)
+  // The height the picture's subject takes, as a share of the sidebar's width (a margin in per cent is one).
+  const clear = foot ? `${((foot.height / foot.width) * foot.clear * 100).toFixed(2)}%` : undefined
   const [list, setList] = usePreference('lyceo.nav.courseList', 'open', ['open', 'closed'] as const)
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative flex h-full flex-col" style={clear ? ({ '--foot-clear': clear } as React.CSSProperties) : undefined}>
       {foot && (
-        // Decoration only: it lies behind the navigation, takes no pointer, and gives way on a short window.
-        <div aria-hidden="true" data-sidebar-foot="" className="pointer-events-none absolute inset-x-0 bottom-0 h-[300px] select-none [@media(max-height:700px)]:hidden">
+        // Decoration only: it lies behind the navigation and takes no pointer. On a window too short for the list
+        // and the picture both, it is not drawn, and the list keeps no room for it (see the list, below).
+        <div aria-hidden="true" data-sidebar-foot="" className="pointer-events-none absolute inset-x-0 bottom-0 select-none [@media(max-height:760px)]:hidden">
+          {/* Above the picture, never over it: the sidebar's green runs into the colour of the picture's top edge. */}
+          <div className="h-12" style={{ background: `linear-gradient(to bottom, transparent, ${foot.edge})` }} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={foot.src}
-            alt=""
-            className="absolute bottom-0 left-0 block w-full [filter:saturate(1.12)_contrast(1.04)]"
-            style={{ maskImage: 'linear-gradient(to bottom, transparent 2%, #000 46%)', WebkitMaskImage: 'linear-gradient(to bottom, transparent 2%, #000 46%)' }}
-          />
-          <div className="absolute inset-0 bg-[linear-gradient(to_bottom,#133a22_0%,rgba(19,58,34,0.6)_34%,rgba(19,58,34,0)_62%),linear-gradient(to_top,rgba(10,34,18,0.4),rgba(10,34,18,0)_22%)]" />
+          <img src={foot.src} alt="" width={foot.width} height={foot.height} className="block h-auto w-full" />
         </div>
       )}
       <div className="relative flex h-[70px] shrink-0 items-center justify-between pl-8 pr-3.5">
@@ -152,8 +158,16 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
           <SidebarIcon size={19} />
         </button>
       </div>
-      {/* With a picture at the foot, the list can be scrolled until its last line stands above it. */}
-      <div className={`relative min-h-0 flex-1 overflow-y-auto px-5 pt-4 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin] ${foot ? 'pb-[168px]' : 'pb-5'}`}>
+      {/* With a picture at the foot the list ends above the picture's subject and scrolls there, its last few pixels
+          fading so that a line is never cut short over the picture. On a window too short for the picture to be
+          drawn, the list has the whole height again, and no room is kept. */}
+      <div
+        className={`relative min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin] ${
+          foot
+            ? 'mb-[var(--foot-clear)] [mask-image:linear-gradient(to_bottom,#000_calc(100%_-_10px),transparent)] [@media(max-height:760px)]:mb-0 [@media(max-height:760px)]:[mask-image:none]'
+            : ''
+        }`}
+      >
         <p className="px-3 font-display text-[1.62rem] font-medium tracking-[-0.01em] text-ivory">My Academy</p>
         <ul className="mt-3 space-y-0.5">
           {places.map((place) => {

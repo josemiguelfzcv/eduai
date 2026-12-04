@@ -1,5 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -69,15 +70,33 @@ describe('what keeps the demonstration to itself', () => {
     assert.match(sidebar, /\{foot && \(/)
     // It is decoration: hidden from assistive technology, behind the navigation, and it takes no pointer.
     assert.match(sidebar, /<div aria-hidden="true" data-sidebar-foot="" className="pointer-events-none absolute inset-x-0 bottom-0/)
+    // It is drawn as it is: across the sidebar at its own proportion, with no filter, no mask and nothing laid over
+    // it. What stands before it in its box is above it, and nothing comes after it.
+    const drawn = sidebar.slice(sidebar.indexOf('{foot && ('), sidebar.indexOf('<div className="relative flex h-[70px]'))
+    assert.match(drawn, /<img src=\{foot\.src\} alt="" width=\{foot\.width\} height=\{foot\.height\} className="block h-auto w-full" \/>\s*<\/div>\s*\)\}/)
+    assert.ok(!/filter|mask|opacity|blend|absolute inset-0/.test(drawn), 'nothing recolours or covers the picture')
+    // On a window too short for it, it is not drawn, and the list keeps no room for it: the same height says both.
+    const short = [...sidebar.matchAll(/\[@media\(max-height:(\d+)px\)\]:(hidden|mb-0|\[mask-image:none\])/g)].map((m) => `${m[2]} at ${m[1]}`).sort()
+    assert.deepEqual(short, ['[mask-image:none] at 760', 'hidden at 760', 'mb-0 at 760'])
+    assert.ok(!/pb-\[\d+px\]/.test(sidebar), 'no padding is kept for the picture')
     // The courses, the places and the collapse control are what they were.
     for (const kept of ['Collapse the sidebar', 'My Academy', 'Add Course']) assert.ok(sidebar.includes(kept), kept)
     // Only Learning Identity asks for it, in one place, and the demonstration mounts the shell inside that.
     const askers = sources('app').filter((f) => f !== 'app/components/shell/Sidebar.tsx' && /\bSidebarFoot\b/.test(read(f)))
     assert.deepEqual(askers, ['app/components/identity/IdentityShell.tsx'])
     assert.match(read('app/dev/identity/Demo.tsx'), /<IdentityShellArt>\s*<AcademyShell>/)
-    // The picture is one Lyceo already had; the designs' own painting was not delivered as a file.
-    assert.match(read('app/components/identity/art.ts'), /temple: '\/images\/lyceo\/derived\/temple-hill\.webp'/)
-    assert.ok(statSync(join(root, 'public/images/lyceo/derived/temple-hill.webp')).isFile())
+    // The picture is the approved one: the painting of the Four Families design, cut out of it as it is. This is
+    // that file and no other, at the only size the design holds of it, and the sidebar is told that size.
+    const art = read('app/components/identity/art.ts')
+    assert.match(art, /temple: '\/images\/lyceo\/identity\/temple\.webp'/)
+    assert.ok(!art.includes('temple-hill'))
+    const temple = readFileSync(join(root, 'public/images/lyceo/identity/temple.webp'))
+    assert.equal(createHash('sha256').update(temple).digest('hex'), 'e02929ddfa3220a68065e1f037427f7b602282eea64ad3591a774ab262e4764b')
+    // A lossless WebP says its size in its first bytes: 14 bits of width less one, then 14 of height less one.
+    assert.equal(temple.subarray(12, 16).toString('latin1'), 'VP8L')
+    const bits = temple.readUInt32LE(21)
+    assert.deepEqual([(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1], [255, 385])
+    assert.match(art, /SIDEBAR_TEMPLE = \{ src: IDENTITY_ART\.temple, width: 255, height: 385, /)
     // The top bar's search, notifications and account are not touched by the section.
     assert.ok(!sources('app/components/identity').some((f) => /TopBar/.test(read(f))))
   })

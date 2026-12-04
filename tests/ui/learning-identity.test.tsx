@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { IdentityFrame } from '../../app/components/identity/IdentityFrame'
@@ -84,6 +84,21 @@ describe('My Archetype, once the student has seen their result', () => {
     assert.match(html, /<img[^>]*class="li-hero-statue"[^>]*src="\/images\/lyceo\/identity\/architect\.webp"[^>]*alt="Marble statue of The Architect/)
     assert.match(html, /<a[^>]*href="\/dev\/identity\/archetype\/families\/builders"[^>]*>Explore my family/)
     assert.match(html, /<h2[^>]*tabindex="-1"[^>]*>The Architect<\/h2>/)
+    // The label that says the profile is illustrative is the light one the design sets on the dark stage.
+    assert.match(html, /<span title="An example written for this demonstration[^"]*" class="[^"]*bg-\[#e4dfd0\][^"]*">Illustrative profile/)
+    // The family's emblem is the solid temple, and its name is set in the sans, bold.
+    assert.match(html, /<svg[^>]*viewBox="0 0 24 24" fill="currentColor"[^>]*><path d="M12 2\.6 22 8\.1/)
+    assert.match(html, /<span class="[^"]*font-bold uppercase[^"]*">The Builders<\/span>/)
+  })
+
+  test('the family card shows the three medallions as drawn objects in a light laurel, the student’s card marked', () => {
+    // A plan under a compass, a summit, a gear: SVG drawings, provisional stand-ins for the sculpted reliefs.
+    assert.equal((html.match(/class="li-medal[^"]*"[^>]*data-relief=""/g) ?? []).length, 3)
+    assert.ok(!/<img[^>]*medal/i.test(html))
+    assert.match(html, /aria-label="The Architect, your archetype"[^>]*class="[^"]*border-\[#dcaa4b\]/)
+    assert.equal((html.match(/>You<\/span>/g) ?? []).length, 1)
+    const medal = source('app/components/identity/Medal.tsx')
+    assert.ok(/architect: Plan, climber: Summit, engineer: Gear/.test(medal) && /PROVISIONAL/.test(medal))
   })
 
   test('the three columns under it, as designed', () => {
@@ -159,6 +174,11 @@ describe('while the identity is forming', () => {
     assert.ok(!/Architect|Builders|data-action="reveal"/.test(html))
     assert.match(html, /<a[^>]*href="\/dev\/identity\/archetype\/families"[^>]*>Explore the four families/)
     assert.match(html, /data-action="evolution"/)
+    // It is said on the profile's own stage. The room is the reveal's alone, and there is no figure to show.
+    assert.match(html, /<section class="li-hero"[^>]*data-phase="forming"/)
+    assert.ok(html.includes('li-hero-scene') && !html.includes('li-hero-statue') && !html.includes('li-hero-figure'))
+    assert.ok(!/li-hall|hall\.webp|li-stage/.test(html))
+    assert.ok(/li-hall/.test(draw(<MyArchetype />, ready)), 'the room is still where the reveal starts')
   })
 
   test('the other tabs stay open: the figures are there, and the insights say more needs to be seen', () => {
@@ -199,7 +219,38 @@ describe('the Overview and Performance', () => {
     assert.ok(!/<section class="li-hero"[^>]*data-stage/.test(draw(<MyArchetype />)))
     const css = source('app/components/identity/identity.css')
     assert.match(css, /\.li-hero\[data-stage='summary'\]\s*\{[^}]*--stage-h/)
-    assert.match(css, /\.li-hero\[data-stage='family'\]\s*\{[^}]*--stage-h[^}]*--statue-h/)
+    assert.match(css, /\.li-hero\[data-stage='family'\]\s*\{[^}]*--stage-h/)
+  })
+
+  test('the figure is drawn close and may stand above its stage, and its own shape is never changed', () => {
+    const css = source('app/components/identity/identity.css')
+    // Head and shoulders: about 1.35 times what it was (2.46 stage heights), sized by the page's width.
+    assert.match(css, /--statue-h: clamp\(560px, 78\.4cqw, 1070px\);/)
+    // Cut at the stage's sides and foot, free at its top by as much as the stage allows.
+    assert.match(css, /\.li-hero-figure\s*\{[^}]*inset: calc\(-12px - var\(--rise\)\) 0 0 0;[^}]*overflow: hidden;/)
+    // Only its height is set: its width follows, so the approved statue keeps its proportions.
+    const statue = /\.li-hero-statue\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    assert.match(statue, /height: var\(--statue-h\);\s*width: auto;/)
+    assert.ok(!/object-fit|scale|skew|aspect-ratio/.test(statue))
+    // It stands in front of the stage's gold edge and behind everything said: it is in the markup before the words.
+    const html = draw(<MyArchetype />)
+    assert.ok(html.indexOf('class="li-hero-figure"') > html.indexOf('class="li-hero-back"'))
+    assert.ok(html.indexOf('class="li-hero-figure"') < html.indexOf('Your learning archetype'))
+    // On a narrow page it fades out before the words begin, so pale words never lie on pale marble.
+    assert.match(css, /@container \(width < 64rem\) \{\s*\.li-hero-figure:has\(\.li-hero-statue:not\(\[data-side='right'\]\)\) \{\s*mask-image:/)
+  })
+
+  test('the stage is framed by leaves and a colonnade Lyceo already had, with no horizon in the frame', () => {
+    const html = draw(<MyArchetype />)
+    assert.match(html, /<div class="li-hero-back" aria-hidden="true">/)
+    assert.equal((html.match(/class="li-hero-frond"/g) ?? []).length, 2)
+    assert.ok(html.includes('/banners/01_colonnade_sunlit.webp') && html.includes('/tree/props/frond.webp'))
+    // Decoration lies behind the words and takes no pointer.
+    const css = source('app/components/identity/identity.css')
+    assert.match(css, /\.li-hero-back\s*\{[^}]*z-index: -2;/)
+    assert.match(css, /\.li-hero-frond\s*\{[^}]*pointer-events: none;/)
+    // No new picture was made for it: the section's own folder still holds the two approved files and nothing else.
+    assert.deepEqual(readdirSync(join(import.meta.dirname, '..', '..', 'public/images/lyceo/identity')).sort(), ['architect.webp', 'hall.webp'])
   })
 
   test('each figure says what it counts, and study time is never time with a tab open', () => {

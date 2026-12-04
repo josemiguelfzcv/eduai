@@ -15,32 +15,51 @@ import { ShareDialog } from './Share'
 // archetype with a sculpture; anything else is shown by its emblem, and so is The Architect if its picture can't be
 // loaded.
 
-/** The figure at one end of a stage: the statue where there is one, with the colonnade behind it. */
-export function Figure({ archetype, side }: { archetype: Archetype | null; side: 'left' | 'right' }) {
+/**
+ * What stands on a stage: the colonnade and its light behind, leaves at the edges, and the figure in front, which is
+ * cut at the stage's sides and foot and may stand a little above its top edge. Without a sculpture there is the
+ * archetype's medal; with no archetype there is nothing, unless the scene alone is asked for.
+ */
+export function Figure({ archetype, side, scene = archetype !== null }: { archetype: Archetype | null; side: 'left' | 'right'; scene?: boolean }) {
   const [failed, setFailed] = useState(false)
-  if (archetype?.id === 'architect' && !failed)
-    return (
-      <>
-        <div className="li-hero-scene" data-side={side} aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={IDENTITY_ART.colonnade} alt="" />
-        </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className="li-hero-statue"
-          data-side={side}
-          src={IDENTITY_ART.architect}
-          alt="Marble statue of The Architect: a young figure seated, a compass in one hand and a scroll in the other."
-          decoding="async"
-          onError={() => setFailed(true)}
-        />
-      </>
-    )
-  if (!archetype) return null
+  const statue = archetype?.id === 'architect' && !failed
+  const drawn = scene && (statue || archetype === null)
+  if (!scene) return null
   return (
-    <span className="li-hero-emblem" data-side={side}>
-      <Medal archetype={archetype.id} size={188} />
-    </span>
+    <>
+      <div className="li-hero-back" aria-hidden="true">
+        {drawn && (
+          <>
+            <div className="li-hero-scene" data-side={side}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={IDENTITY_ART.colonnade} alt="" />
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="li-hero-frond" data-at="corner" data-side={side} src={IDENTITY_ART.frond} alt="" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="li-hero-frond" data-at="edge" data-side={side} src={IDENTITY_ART.frond} alt="" />
+          </>
+        )}
+        {archetype && !statue && (
+          <span className="li-hero-emblem" data-side={side}>
+            <Medal archetype={archetype.id} size={188} />
+          </span>
+        )}
+      </div>
+      {statue && (
+        <div className="li-hero-figure">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="li-hero-statue"
+            data-side={side}
+            src={IDENTITY_ART.architect}
+            alt="Marble statue of The Architect: a young figure seated, a compass in one hand and a scroll in the other."
+            decoding="async"
+            onError={() => setFailed(true)}
+          />
+        </div>
+      )}
+    </>
   )
 }
 
@@ -121,6 +140,34 @@ export function SummaryHero() {
   )
 }
 
+/**
+ * My Archetype's stage before there is a result: the same stage, the colonnade where the figure will stand, and what
+ * can be said. Nothing here measures how far along the student is.
+ */
+export function FormingHero() {
+  const { paths } = useIdentity()
+  const id = useId()
+  return (
+    <section className="li-hero" aria-labelledby={id} data-phase="forming">
+      <Figure archetype={null} side="left" scene />
+      <div className="relative ml-[46.5%] flex min-w-0 flex-1 flex-col pb-[30px] pr-[clamp(20px,2.4cqw,34px)] pt-[20px] @max-4xl:ml-[41%]">
+        <p className="li-kicker">Your learning identity</p>
+        <h2 id={id} className="mt-2 font-display text-[clamp(2.1rem,3.5cqw,3.05rem)] font-semibold leading-[1.06] tracking-[-0.012em] text-ivory">
+          Your story is taking shape.
+        </h2>
+        <p className="mt-3 max-w-[36rem] text-[1.02rem] leading-[1.5] text-ivory/90">
+          With every question, every challenge and every discovery, Lyceo learns a little more about how you learn. It has not seen enough to show you an archetype, and it will not guess.
+        </p>
+        <p className="m-0 mt-auto pt-4">
+          <Link href={paths.families} className="li-gold inline-flex h-[46px] items-center gap-3 rounded-[12px] px-[clamp(22px,3.5cqw,44px)] font-display text-[1.16rem] font-semibold no-underline">
+            Explore the four families <ArrowRightIcon size={20} />
+          </Link>
+        </p>
+      </div>
+    </section>
+  )
+}
+
 /** My Archetype's stage: the figure, the name, the family and its motto, and the two things to do from here. */
 export function ProfileHero({ archetype, family, headingRef }: { archetype: Archetype; family: Family; headingRef?: React.Ref<HTMLHeadingElement> }) {
   const { paths, data } = useIdentity()
@@ -130,14 +177,12 @@ export function ProfileHero({ archetype, family, headingRef }: { archetype: Arch
   return (
     <section className="li-hero" aria-labelledby={id}>
       <Figure archetype={archetype} side="left" />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="li-hero-frond" src={IDENTITY_ART.frond} alt="" aria-hidden="true" />
-      <div className="relative ml-[46.5%] flex min-w-0 flex-1 flex-col py-[22px] pr-[clamp(20px,2.4cqw,34px)] @max-4xl:ml-[41%]">
+      <div className="relative ml-[46.5%] flex min-w-0 flex-1 flex-col pb-[30px] pr-[clamp(20px,2.4cqw,34px)] pt-[17px] @max-4xl:ml-[41%]">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <p className="li-kicker">Your learning archetype</p>
           <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-[#c2a15a]/55 @max-4xl:hidden" />
           {demo && (
-            <Note tone="dark" title={ILLUSTRATIVE}>
+            <Note tone="pale" title={ILLUSTRATIVE}>
               Illustrative profile
             </Note>
           )}
@@ -146,34 +191,35 @@ export function ProfileHero({ archetype, family, headingRef }: { archetype: Arch
           id={id}
           ref={headingRef}
           tabIndex={-1}
-          className="mt-1.5 font-display text-[clamp(3rem,5.3cqw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.015em] text-ivory outline-none"
+          className="mt-1 font-display text-[clamp(2.5rem,4.45cqw,3.85rem)] font-semibold leading-[1.04] tracking-[-0.012em] text-ivory outline-none"
         >
           {archetype.name}
         </h2>
-        <div className="mt-3 flex flex-wrap items-center gap-x-[clamp(14px,2cqw,26px)] gap-y-2.5">
-          <div className="flex items-center gap-3.5">
-            <span className="text-[#e3c675]">
-              <FamilyEmblem family={family.id} size={48} weight={1.35} />
+        <div className="mt-1 flex flex-wrap items-center gap-x-[clamp(14px,2cqw,26px)] gap-y-2.5">
+          <div className="flex items-center gap-4">
+            <span className="text-[#e6c06a]">
+              <FamilyEmblem family={family.id} solid size={52} weight={1.35} />
             </span>
             <p className="m-0">
-              <span className="block font-display text-[clamp(1.1rem,1.75cqw,1.4rem)] uppercase leading-[1.15] tracking-[0.2em] text-[#e9cf86]">{family.name}</span>
-              <span className="mt-1 block text-[0.72rem] font-medium uppercase tracking-[0.26em] text-[#e3c675]/90">Your family</span>
+              <span className="block text-[clamp(1.05rem,1.6cqw,1.32rem)] font-bold uppercase leading-[1.15] tracking-[0.19em] text-[#e9c877]">{family.name}</span>
+              <span className="mt-1.5 block text-[0.78rem] font-medium uppercase tracking-[0.22em] text-[#e3c675]/95">Your family</span>
             </p>
           </div>
-          <span aria-hidden="true" className="h-[52px] w-px shrink-0 bg-[#c2a15a]/60 @max-4xl:hidden" />
-          <p className="m-0 max-w-[15.5rem] font-display text-[clamp(1.15rem,1.8cqw,1.46rem)] italic leading-[1.22] text-ivory">“{family.quote}”</p>
+          <span aria-hidden="true" className="h-[52px] w-px shrink-0 bg-[#d0aa58]/75 @max-4xl:hidden" />
+          <p className="m-0 max-w-[14rem] font-display text-[clamp(1.15rem,1.8cqw,1.5rem)] italic leading-[1.2] text-ivory [text-wrap:balance]">“{family.quote}”</p>
         </div>
-        <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2.5 pt-4">
+        {/* The two things to do sit a little to the right, clear of the figure's shoulder, as the design places them. */}
+        <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2.5 pt-4 @5xl:ml-[6.4cqw]">
           <Link
             href={paths.family(family.id)}
-            className="li-gold inline-flex h-[46px] items-center gap-3 rounded-[11px] px-[clamp(22px,3.4cqw,48px)] font-display text-[1.14rem] font-medium no-underline"
+            className="li-gold inline-flex h-[46px] items-center gap-3 rounded-[12px] px-[clamp(22px,3.5cqw,50px)] font-display text-[1.16rem] font-semibold no-underline"
           >
             Explore my family <ArrowRightIcon size={20} />
           </Link>
           <button
             type="button"
             onClick={() => setSharing(true)}
-            className="inline-flex h-[46px] items-center gap-3 rounded-[11px] border border-[#d6b262] px-[clamp(18px,2.8cqw,40px)] font-display text-[1.12rem] text-ivory transition-colors hover:bg-ivory/[0.08]"
+            className="inline-flex h-[46px] items-center gap-3 rounded-[12px] border-[1.5px] border-[#dcb563] px-[clamp(20px,3.3cqw,48px)] font-display text-[1.14rem] font-medium text-ivory transition-colors hover:bg-ivory/[0.08]"
           >
             <UploadIcon size={19} /> Share identity
           </button>
@@ -194,7 +240,7 @@ export function FamilyHero({ family, mine, lead }: { family: Family; mine: boole
     <section className="li-hero" aria-labelledby={id} style={stage} data-stage="family">
       <div className="relative flex min-w-0 items-center gap-[clamp(18px,2.6cqw,34px)] py-5 pl-[clamp(24px,3.6cqw,50px)] pr-4">
         <span style={{ color: tint.onDeep }}>
-          <FamilyEmblem family={family.id} size={108} weight={1.15} />
+          <FamilyEmblem family={family.id} solid size={104} weight={1.15} />
         </span>
         <span aria-hidden="true" className="h-[124px] w-px shrink-0" style={{ background: `${tint.onDeep}66` }} />
         <div className="min-w-0">

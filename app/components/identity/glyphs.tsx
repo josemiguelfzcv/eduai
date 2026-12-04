@@ -4,7 +4,7 @@
 
 import type { SVGProps } from 'react'
 import type { ArchetypeId, FamilyId } from '../../lib/learning-identity/catalog'
-import { ARCHETYPE_GLYPH, FAMILY_EMBLEM } from '../../lib/learning-identity/emblems'
+import { ARCHETYPE_GLYPH, FAMILY_EMBLEM, FAMILY_EMBLEM_SOLID } from '../../lib/learning-identity/emblems'
 
 type GlyphProps = Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number; weight?: number }
 
@@ -29,7 +29,18 @@ function Glyph({ size = 20, weight = 1.6, paths, ...rest }: GlyphProps & { paths
   )
 }
 
-export const FamilyEmblem = ({ family, ...p }: GlyphProps & { family: FamilyId }) => <Glyph paths={FAMILY_EMBLEM[family]} {...p} />
+/** A family's emblem. `solid` draws the filled mark where the family has one (the temple), the line emblem otherwise. */
+export function FamilyEmblem({ family, solid = false, size = 20, weight, ...rest }: GlyphProps & { family: FamilyId; solid?: boolean }) {
+  const filled = solid ? FAMILY_EMBLEM_SOLID[family] : undefined
+  if (!filled) return <Glyph paths={FAMILY_EMBLEM[family]} size={size} weight={weight} {...rest} />
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...rest}>
+      {filled.map((d, i) => (
+        <path key={i} d={d} />
+      ))}
+    </svg>
+  )
+}
 export const ArchetypeGlyph = ({ archetype, ...p }: GlyphProps & { archetype: ArchetypeId }) => <Glyph paths={ARCHETYPE_GLYPH[archetype]} {...p} />
 
 const icon = (paths: string[]) => {
@@ -45,6 +56,42 @@ export const FingerprintIcon = icon([
 ])
 export const BulbIcon = icon(['M9.2 17.5h5.6M10.2 20.5h3.6', 'M9 14.6C7.2 13.5 6 11.6 6 9.5a6 6 0 0 1 12 0c0 2.1-1.2 4-3 5.1l-.4 2.9H9.4z'])
 export const CheckIcon = icon(['m5 12.5 4.5 4.5L19 7.5'])
+/** A rising line and its arrow. */
+export const GrowthIcon = icon(['M3.5 17.5 9.6 11.4l3.9 3.9 7-7', 'M15.2 8.3h5.3v5.3'])
+
+/**
+ * A sprig: a stem and its leaves, solid, as the approved design heads a card with. Drawn, not traced: provisional
+ * like the rest of the section's emblems.
+ */
+export function SprigIcon({ size = 36, ...rest }: Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number }) {
+  // Leaves along the stem, in pairs, each leaning outward and forward: [distance along the stem, length].
+  const leaves: [number, number][] = [
+    [0.16, 10.6],
+    [0.35, 11],
+    [0.54, 10.2],
+    [0.72, 8.8],
+    [0.88, 7],
+  ]
+  // The stem runs from the lower left to the upper right, bowing a little.
+  const at = (t: number) => ({ x: 6 + 26 * t + 3 * Math.sin(Math.PI * t), y: 35 - 29 * t - 2 * Math.sin(Math.PI * t) })
+  const lean = -48
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="currentColor" aria-hidden="true" {...rest}>
+      <path d="M5.2 36.2c6-8.4 14.6-17.6 27.4-30.4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      {leaves.flatMap(([t, len], i) => {
+        const { x, y } = at(t)
+        return [-1, 1].map((side) => (
+          <path
+            key={`${i}${side}`}
+            d={`M0 0C${(len * 0.3).toFixed(2)} ${(-len * 0.44).toFixed(2)} ${(len * 0.78).toFixed(2)} ${(-len * 0.4).toFixed(2)} ${len} 0C${(len * 0.78).toFixed(2)} ${(len * 0.36).toFixed(2)} ${(len * 0.3).toFixed(2)} ${(len * 0.36).toFixed(2)} 0 0z`}
+            transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${lean + side * 44})`}
+          />
+        ))
+      })}
+      <path d="M0 0C2-3.1 5.8-3.3 7.8 0C5.8 2.6 2 2.6 0 0z" transform="translate(31.4 7) rotate(-46)" />
+    </svg>
+  )
+}
 export const RingIcon = icon(['M12 5.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z'])
 export const InfoIcon = icon(['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z', 'M12 11v5.5M12 7.5v.3'])
 export const PeopleIcon = icon([

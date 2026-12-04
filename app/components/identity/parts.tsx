@@ -8,8 +8,7 @@ import { FAMILY_TINT } from '../../lib/learning-identity/emblems'
 import { monthDay, weekdayOf } from '../../lib/learning-identity/metrics'
 import type { Example } from '../../lib/learning-identity/types'
 import { ArrowLeftIcon, ChevronRightIcon, CloseIcon } from '../learn/icons'
-import { LaurelMark } from '../learn/LaurelMark'
-import { ArchetypeGlyph, FamilyEmblem, InfoIcon } from './glyphs'
+import { FamilyEmblem, InfoIcon } from './glyphs'
 
 // Small pieces the Learning Identity pages share.
 
@@ -60,12 +59,16 @@ export function useDecoded(sources: readonly string[]): 'loading' | 'ready' | 'f
 export const dayLabel = (day: string) => `${weekdayOf(day)}, ${monthDay(day)}`
 
 /** A small label that says something is illustrative, with what that means on hover and to a screen reader. */
-export function Note({ children, title, tone = 'light' }: { children: React.ReactNode; title: string; tone?: 'light' | 'dark' }) {
+export function Note({ children, title, tone = 'light' }: { children: React.ReactNode; title: string; /** `pale` is the light label the design sets on a dark stage. */ tone?: 'light' | 'dark' | 'pale' }) {
   return (
     <span
       title={title}
-      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-[3px] text-[0.76rem] font-medium leading-[1.35] ${
-        tone === 'dark' ? 'border-ivory/25 bg-[#0d2414]/55 text-ivory/90 backdrop-blur-[2px]' : 'border-[#e2d6c0] bg-[#fdf8f0] text-[#4b4a43]'
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border leading-[1.35] ${
+        tone === 'pale'
+          ? 'border-transparent bg-[#e4dfd0]/[0.93] px-3.5 py-[5px] text-[0.82rem] font-medium text-[#23241f] shadow-[0_2px_6px_-3px_rgba(0,0,0,0.5)]'
+          : tone === 'dark'
+            ? 'border-ivory/25 bg-[#0d2414]/55 px-2.5 py-[3px] text-[0.76rem] font-medium text-ivory/90 backdrop-blur-[2px]'
+            : 'border-[#e6d6ba] bg-[#fdf4e8] px-2.5 py-[3px] text-[0.76rem] font-medium text-[#4b4a43]'
       }`}
     >
       {children}
@@ -99,7 +102,7 @@ export function Dialog({ label, onClose, width = 560, calm = false, children }: 
         if (e.target === e.currentTarget) e.currentTarget.close()
       }}
       style={{ width: `min(${width}px, calc(100vw - 40px))` }}
-      className="li-dialog m-auto max-h-[calc(100dvh-40px)] max-w-none overflow-y-auto overscroll-contain rounded-[20px] border border-[#e6dccb] bg-[#fdf8f0] p-0 text-ink shadow-[0_30px_80px_-24px_rgba(20,35,22,0.6)]"
+      className="li-dialog m-auto max-h-[calc(100dvh-40px)] max-w-none overflow-y-auto overscroll-contain rounded-[20px] border border-[#e6dccb] bg-[#fdf4e8] p-0 text-ink shadow-[0_30px_80px_-24px_rgba(20,35,22,0.6)]"
     >
       <div className="relative px-7 pb-7 pt-6">
         <button
@@ -172,32 +175,7 @@ export function EmblemDisc({ family, size = 48, tone = 'soft' }: { family: Famil
   )
 }
 
-/**
- * An archetype's medal: its glyph inside Lyceo's laurel, on pale stone. Provisional art, the same for all twelve
- * until each has a sculpture of its own.
- */
-export function Medal({ archetype, size = 76, fluid = false }: { archetype: ArchetypeId; size?: number; /** It may be drawn smaller where its column is narrow. */ fluid?: boolean }) {
-  const tint = FAMILY_TINT[ARCHETYPES[archetype].family]
-  return (
-    <span
-      aria-hidden="true"
-      className="li-medal relative grid shrink-0 place-items-center rounded-full"
-      data-fluid={fluid ? '' : undefined}
-      style={
-        {
-          '--medal': `${size}px`,
-          background: 'radial-gradient(circle at 38% 30%, #fffaf0, #f1e6d1 62%, #e4d5b8)',
-          boxShadow: 'inset 0 0 0 1px rgba(160,125,55,0.45), 0 5px 12px -8px rgba(80,55,20,0.55)',
-        } as React.CSSProperties
-      }
-    >
-      <LaurelMark size={0} className="absolute text-[#b79a4f]" style={{ top: '9%', width: '90%', height: '90%' }} />
-      <span className="relative grid place-items-center" style={{ color: tint.ink, width: '36%', height: '36%', marginTop: '-7%' }}>
-        <ArchetypeGlyph archetype={archetype} width="100%" height="100%" weight={1.7} />
-      </span>
-    </span>
-  )
-}
+export { Medal } from './Medal'
 
 /** A person of the circle: initials on a ground of their family's colour. Never a photograph. */
 export function Avatar({ name, archetype, size = 46 }: { name: string; archetype: ArchetypeId; size?: number }) {
@@ -232,6 +210,7 @@ export function Panel({
   children,
   className = '',
   level = 2,
+  size = 'lg',
 }: {
   icon?: React.ReactNode
   title: string
@@ -240,26 +219,28 @@ export function Panel({
   children: React.ReactNode
   className?: string
   level?: 2 | 3
+  /** How large its heading is: as on My Archetype (`lg`), or as on a family's page, whose columns are narrower (`md`). */
+  size?: 'lg' | 'md'
 }) {
   const id = useId()
   const Heading = level === 2 ? 'h2' : 'h3'
   return (
-    <section aria-labelledby={id} className={`flex min-w-0 flex-col rounded-[18px] border border-[#eadfcd] bg-[#fdf8f0] px-[22px] pb-3.5 pt-[14px] shadow-[0_4px_18px_-10px_rgba(95,65,25,0.24)] ${className}`}>
-      <header className="flex items-start gap-3.5">
+    <section aria-labelledby={id} className={`flex min-w-0 flex-col rounded-[16px] border border-[#ecdcc3] bg-[#fdf4e8] px-[22px] pb-4 pt-[16px] shadow-[0_6px_20px_-12px_rgba(120,80,25,0.34)] ${className}`}>
+      <header className="flex items-start gap-3">
         {icon && (
           <span className="mt-[1px] shrink-0" aria-hidden="true">
             {icon}
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <Heading id={id} className="font-display text-[clamp(1.3rem,1.9cqw,1.58rem)] font-semibold leading-[1.15] tracking-[-0.008em] text-[#1d1c19]">
+          <Heading id={id} className={`font-display font-bold leading-[1.12] tracking-[-0.012em] text-[#1a1916] ${size === 'lg' ? 'text-[clamp(1.42rem,2.14cqw,1.8rem)]' : 'text-[clamp(1.3rem,1.86cqw,1.56rem)]'}`}>
             {title}
           </Heading>
-          {subtitle && <p className="m-0 mt-0.5 text-[0.86rem] leading-[1.35] text-[#4b4a43]">{subtitle}</p>}
+          {subtitle && <p className="m-0 mt-1 text-[0.875rem] leading-[1.35] text-[#3f3e38]">{subtitle}</p>}
         </div>
         {action}
       </header>
-      <div className="mt-2 min-h-0 flex-1">{children}</div>
+      <div className="mt-2.5 min-h-0 flex-1">{children}</div>
     </section>
   )
 }
@@ -267,7 +248,7 @@ export function Panel({
 /** Where an example comes from: its course, its day and the part of Lyceo it was seen in. */
 export function ExampleBlock({ example, synthetic }: { example: Example; synthetic: boolean }) {
   return (
-    <figure className="m-0 rounded-[12px] border border-[#ebe1cf] bg-[#fbf5ea] px-4 py-3">
+    <figure className="m-0 rounded-[12px] border border-[#ead9bd] bg-[#faefdc] px-4 py-3">
       <blockquote className="m-0 text-[0.96rem] leading-[1.5] text-[#2b2a26]">{example.text}</blockquote>
       <figcaption className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.82rem] text-[#5b5a52]">
         <span>{example.course}</span>

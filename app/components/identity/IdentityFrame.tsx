@@ -31,23 +31,24 @@ const CONTROL =
 export function IdentityFrame({ tab, trail, children }: { tab: TabId; trail?: Crumb[]; children: React.ReactNode }) {
   const { paths, period, setPeriod, mine, data, calm } = useIdentity()
   const [sharing, setSharing] = useState(false)
-  const fade = 'linear-gradient(to right, transparent 4%, #000 52%), linear-gradient(to bottom, #000 50%, transparent 96%)'
+  const fade = 'linear-gradient(to right, transparent 3%, #000 46%), linear-gradient(to bottom, #000 52%, transparent 97%)'
   return (
     <div className="li relative" data-calm={calm ? '' : undefined}>
-      {/* Leaves and light over the top right corner, from a picture Lyceo already had. */}
+      {/* Leaves against the sun over the top right corner: the crown of an old olive, from a picture Lyceo already
+          had. Only its leaves and light are in the frame; the horizon and the roofs of that picture are not. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute right-0 w-[52%] max-w-[860px] select-none overflow-hidden opacity-[0.78]"
+        className="pointer-events-none absolute right-0 w-[52%] max-w-[860px] select-none overflow-hidden opacity-[0.94]"
         style={{ top: -HEADER, height: 250, maskImage: fade, WebkitMaskImage: fade, maskComposite: 'intersect', WebkitMaskComposite: 'source-in' }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={IDENTITY_ART.colonnade} alt="" className="h-full w-full -scale-x-100 object-cover" style={{ objectPosition: '4% 6%' }} />
+        <img src={IDENTITY_ART.canopy} alt="" className="absolute top-0 block max-w-none -scale-x-100 [filter:saturate(1.08)_brightness(1.06)]" style={{ width: '244%', right: '-30%' }} />
       </div>
 
       <div className="li-page relative mx-auto w-full max-w-[1440px] px-6 pb-6" style={{ marginTop: -50 }}>
-        <header className="border-l-[3px] border-[#c2a15a] pl-[18px]">
-          <h1 className="font-display text-[clamp(2.2rem,2.9vw,2.85rem)] font-semibold leading-[1.06] tracking-[-0.012em] text-[#1c2a20]">Learning Identity</h1>
-          <p className="mt-[2px] font-display text-[1.22rem] italic leading-[1.25] text-[#33382f]">Discover how you learn, and how far you’ve come.</p>
+        <header className="border-l-[5px] border-[#c9a04a] pl-[18px]">
+          <h1 className="font-display text-[clamp(2.2rem,2.9vw,2.85rem)] font-bold leading-[1.06] tracking-[-0.014em] text-[#171a15]">Learning Identity</h1>
+          <p className="mt-[2px] font-display text-[1.26rem] italic leading-[1.25] text-[#2c2f28]">Discover how you learn, and how far you’ve come.</p>
         </header>
 
         {/* Where the page is too narrow for both, the period and the share control take a line of their own. */}
@@ -112,10 +113,10 @@ export function IdentityFrame({ tab, trail, children }: { tab: TabId; trail?: Cr
 /** The line every Learning Identity page ends on. */
 export function Closing({ children }: { children?: React.ReactNode }) {
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+    <div className="mt-5 flex flex-wrap items-center gap-x-7 gap-y-2">
       {children}
-      <span aria-hidden="true" className="h-px min-w-[60px] flex-1 bg-[#c9b98f]" />
-      <p className="m-0 text-[0.76rem] font-medium uppercase tracking-[0.24em] text-[#33382f]">Your learning identity evolves as you continue to learn.</p>
+      <span aria-hidden="true" className="h-px min-w-[60px] flex-1 bg-[#c9a961]" />
+      <p className="m-0 text-[0.77rem] font-medium uppercase tracking-[0.2em] text-[#2c2f28]">Your learning identity evolves as you continue to learn.</p>
     </div>
   )
 }

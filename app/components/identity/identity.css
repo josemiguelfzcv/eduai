@@ -4,89 +4,140 @@
   container-type: inline-size;
 }
 
+/* ---- the section's paper: warmer than the app's, as its designs draw it. It starts as the app's own ivory, so
+   there is no seam under the top bar, and reaches the foot of the window on a short page (the frame is drawn 50px
+   up into the top band). ---- */
+
+.li {
+  min-height: calc(100% + 50px);
+  /* Room under the page for whatever floats over its foot (the demonstration's strip). */
+  padding-bottom: var(--li-foot-room, 0px);
+  background: linear-gradient(180deg, rgba(251, 241, 226, 0) 0, #fbf1e2 170px, #faeddc 62%, #f8e9d6 100%);
+}
+
 /* ---- the stage a figure stands on: deep green, a picture at one end, words at the other ---- */
 
 .li-hero {
-  --stage-a: #1f4d2d;
-  --stage-b: #163d22;
-  --stage-c: #0f2e18;
+  --stage-a: #1c4a2b;
+  --stage-b: #12381f;
+  --stage-c: #0d2c18;
+  --stage-r: 16px;
+  /* As tall as the design draws it; taller only where a narrow page makes its words wrap. */
+  --stage-h: clamp(288px, 23.6cqw, 322px);
+  /* The figure is drawn close: head and shoulders fill the stage, and its curls stand a little above the top edge. */
+  --statue-h: clamp(560px, 78.4cqw, 1070px);
+  --rise: 14px;
   position: relative;
   isolation: isolate;
   display: flex;
-  overflow: hidden;
-  /* As tall as the design draws it; taller only where a narrow page makes its words wrap. */
-  --stage-h: clamp(288px, 23.6cqw, 322px);
-  --statue-h: calc(clamp(288px, 23.6cqw, 322px) * 2.46);
   min-height: var(--stage-h);
-  border-radius: 20px;
+  border-radius: var(--stage-r);
   background: linear-gradient(115deg, var(--stage-a), var(--stage-b) 52%, var(--stage-c));
   color: var(--color-ivory);
-  box-shadow:
-    0 18px 36px -22px rgba(18, 44, 22, 0.85),
-    inset 0 0 0 1px rgba(227, 198, 117, 0.22);
+  box-shadow: 0 18px 36px -22px rgba(18, 44, 22, 0.85);
+}
+/* Its gold edge: over the picture, under the figure, which may stand across it. */
+.li-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 2px solid #cda450;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 233, 180, 0.16);
+  pointer-events: none;
 }
 
-/* The Overview's stage is lower than the profile's, and a family's is a band: as the designs draw them. On the band
-   the figure is drawn smaller, so that its head and shoulders still stand inside. */
+/* The Overview's stage is lower than the profile's, and a family's is a band: as the designs draw them. Over a
+   family's band the figure rises further where the page is wide enough that nothing stands above it there. */
 .li-hero[data-stage='summary'] {
-  --stage-h: clamp(252px, 20.6cqw, 282px);
+  --stage-h: clamp(268px, 22.1cqw, 300px);
+  --rise: 16px;
 }
 .li-hero[data-stage='family'] {
   --stage-h: clamp(200px, 16.4cqw, 226px);
-  --statue-h: calc(clamp(288px, 23.6cqw, 322px) * 1.96);
+}
+@container (width >= 72rem) {
+  .li-hero[data-stage='family'] {
+    --rise: 40px;
+  }
 }
 
-/* The colonnade behind the figure: a picture Lyceo already had, dimmed into the stage. */
+/* What lies behind the figure and the words: the picture, its light and the leaves, cut to the stage's shape. */
+.li-hero-back {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* The colonnade: a picture Lyceo already had. Only its columns, arches and vines are shown, close and a little out
+   of focus, in warm light. Its far hills and horizon stay out of the frame. */
 .li-hero-scene {
   position: absolute;
   inset: 0 auto 0 0;
-  z-index: -2;
-  width: 60%;
+  width: 62%;
   /* It fades into the stage, whatever the stage's own colour is there. */
-  mask-image: linear-gradient(to right, #000 52%, transparent 98%);
+  mask-image: linear-gradient(to right, #000 46%, transparent 97%);
 }
 .li-hero-scene[data-side='right'] {
   inset: 0 0 0 auto;
-  mask-image: linear-gradient(to left, #000 52%, transparent 98%);
+  mask-image: linear-gradient(to left, #000 46%, transparent 97%);
 }
 .li-hero-scene img {
+  position: absolute;
+  top: -14%;
+  right: 0;
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 8% 32%;
-  filter: saturate(1.05) brightness(0.78) sepia(0.12);
+  width: 250%;
+  max-width: none;
+  height: auto;
+  filter: saturate(1.1) brightness(0.95) sepia(0.16) blur(1.3px);
 }
 .li-hero-scene[data-side='right'] img {
+  right: auto;
+  left: 0;
   transform: scaleX(-1);
 }
 .li-hero-scene::after {
   content: '';
   position: absolute;
   inset: 0;
+  /* Sun on the columns at the far end; behind the figure the picture sinks into the green, so the marble stands
+     out against it. */
   background:
-    linear-gradient(90deg, rgba(22, 61, 34, 0.3) 0%, rgba(22, 61, 34, 0.42) 46%, var(--stage-b) 94%),
-    linear-gradient(0deg, rgba(15, 46, 24, 0.66), transparent 46%);
+    radial-gradient(60% 120% at 0% 0%, rgba(255, 211, 130, 0.34), rgba(255, 211, 130, 0) 60%),
+    linear-gradient(90deg, rgba(16, 52, 29, 0.04) 0%, rgba(16, 52, 29, 0.34) 24%, rgba(16, 52, 29, 0.74) 46%, rgba(16, 52, 29, 0.82) 70%, var(--stage-b) 97%),
+    linear-gradient(0deg, rgba(13, 44, 24, 0.5), transparent 40%);
 }
 .li-hero-scene[data-side='right']::after {
   background:
-    linear-gradient(270deg, rgba(22, 61, 34, 0.3) 0%, rgba(22, 61, 34, 0.42) 46%, var(--stage-b) 94%),
-    linear-gradient(0deg, rgba(15, 46, 24, 0.66), transparent 46%);
+    radial-gradient(60% 120% at 100% 0%, rgba(255, 211, 130, 0.34), rgba(255, 211, 130, 0) 60%),
+    linear-gradient(270deg, rgba(16, 52, 29, 0.04) 0%, rgba(16, 52, 29, 0.34) 24%, rgba(16, 52, 29, 0.74) 46%, rgba(16, 52, 29, 0.82) 70%, var(--stage-b) 97%),
+    linear-gradient(0deg, rgba(13, 44, 24, 0.5), transparent 40%);
 }
 
-/* The figure: its head near the top of the stage, cut at the lap by the stage's lower edge. */
+/* The figure: cut at the stage's sides and at its foot, free at its top. Its place is that of its head: a quarter of
+   the way across, as the design sets it. */
+.li-hero-figure {
+  position: absolute;
+  inset: calc(-12px - var(--rise)) 0 0 0;
+  overflow: hidden;
+  border-radius: 0 0 var(--stage-r) var(--stage-r);
+  pointer-events: none;
+}
 .li-hero-statue {
   position: absolute;
-  top: 5px;
-  left: 29.5%;
-  z-index: -1;
+  top: 4px;
+  left: 26%;
   height: var(--statue-h);
   width: auto;
   max-width: none;
-  transform: translateX(-49%);
-  filter: drop-shadow(0 18px 22px rgba(8, 26, 12, 0.55));
+  transform: translateX(-47%);
+  /* A little of the stage's warm light on the marble. Its form is the approved statue's, untouched. */
+  filter: drop-shadow(0 18px 22px rgba(8, 26, 12, 0.5)) sepia(0.15) saturate(1.12) brightness(1.03);
   user-select: none;
-  pointer-events: none;
 }
 .li-hero-statue[data-side='right'] {
   left: 69%;
@@ -98,12 +149,27 @@
   }
 }
 
+/* On a narrow page the words wrap and the stage grows taller, so more of the figure shows and its drapery would
+   reach under them: pale words on pale marble. There the figure fades out before the words begin. */
+@container (width < 64rem) {
+  .li-hero-figure:has(.li-hero-statue:not([data-side='right'])) {
+    mask-image: linear-gradient(to right, #000 40%, transparent 46.5%);
+  }
+  .li-hero-figure:has(.li-hero-statue[data-side='right']) {
+    mask-image: linear-gradient(to left, #000 38%, transparent 45%);
+  }
+}
+@container (width < 56rem) {
+  .li-hero-figure:has(.li-hero-statue:not([data-side='right'])) {
+    mask-image: linear-gradient(to right, #000 34%, transparent 41%);
+  }
+}
+
 /* Where the figure can't be drawn: its emblem, large and faint. */
 .li-hero-emblem {
   position: absolute;
   top: 50%;
   left: 27%;
-  z-index: -1;
   transform: translate(-50%, -50%);
   opacity: 0.9;
 }
@@ -111,17 +177,41 @@
   left: 76%;
 }
 
+/* Leaves at the stage's edges, from a picture Lyceo already had. They frame it and lie behind everything said. */
 .li-hero-frond {
   position: absolute;
-  top: -96px;
-  right: -74px;
-  z-index: -1;
-  width: 214px;
-  transform: rotate(-16deg);
-  opacity: 0.92;
-  filter: saturate(0.92) brightness(0.92);
+  max-width: none;
+  filter: saturate(1.08) brightness(1.04) sepia(0.12);
   user-select: none;
   pointer-events: none;
+}
+/* Over the far corner, on the figure's side, in the light. */
+.li-hero-frond[data-at='corner'] {
+  top: -138px;
+  left: -74px;
+  width: 236px;
+  transform: scaleX(-1) rotate(-14deg);
+}
+.li-hero-frond[data-at='corner'][data-side='right'] {
+  right: -74px;
+  left: auto;
+  transform: rotate(-14deg);
+}
+/* From the other edge, at the height of the words, where the page is wide enough to leave them clear. */
+@container (width < 78rem) {
+  .li-hero-frond[data-at='edge'] {
+    display: none;
+  }
+}
+.li-hero-frond[data-at='edge'] {
+  top: 14%;
+  right: -190px;
+  width: 246px;
+  transform: rotate(-78deg);
+  opacity: 0.92;
+}
+.li-hero-frond[data-at='edge'][data-side='right'] {
+  display: none;
 }
 
 /* A thin gold line just inside the stage's edge. */
@@ -130,7 +220,7 @@
   inset: 11px;
   z-index: -1;
   border: 1px solid rgba(227, 198, 117, 0.42);
-  border-radius: 12px;
+  border-radius: 9px;
   pointer-events: none;
 }
 
@@ -145,14 +235,14 @@
 }
 
 .li-gold {
-  background: linear-gradient(180deg, #efd48f, #d6b262);
+  background: linear-gradient(180deg, #f3cf85, #e2b05c);
   color: #2a2311;
   box-shadow:
     0 8px 18px -10px rgba(0, 0, 0, 0.7),
     inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 .li-gold:hover {
-  background: linear-gradient(180deg, #f4dc9f, #dcb96b);
+  background: linear-gradient(180deg, #f7d996, #e6b866);
 }
 
 /* A medal is as large as it is told to be, and no larger than its column allows where it is allowed to give. */
@@ -161,8 +251,8 @@
   height: var(--medal);
 }
 .li-medal[data-fluid] {
-  width: clamp(68px, 6.9cqw, var(--medal));
-  height: clamp(68px, 6.9cqw, var(--medal));
+  width: clamp(70px, 8.1cqw, var(--medal));
+  height: clamp(70px, 8.1cqw, var(--medal));
 }
 
 /* ---- dialogs ---- */

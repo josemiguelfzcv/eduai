@@ -27,6 +27,19 @@ export const FAMILY_EMBLEM: Record<FamilyId, string[]> = {
   ],
 }
 
+/**
+ * The same emblem as a solid mark, where the approved design draws it solid (filled shapes, no stroke). Only the
+ * Builders' temple has one so far; a family without one is drawn by its line emblem.
+ */
+export const FAMILY_EMBLEM_SOLID: Partial<Record<FamilyId, string[]>> = {
+  builders: [
+    'M12 2.6 22 8.1v1.1H2V8.1z',
+    'M3.2 10.2h17.6v1.5H3.2z',
+    'M4.4 12.6h2.5v6H4.4zM8.6 12.6h2.5v6H8.6zM12.9 12.6h2.5v6h-2.5zM17.1 12.6h2.5v6h-2.5z',
+    'M3.2 19.3h17.6v1.3H3.2zM2.2 21.2h19.6v1.3H2.2z',
+  ],
+}
+
 const TICK = (deg: number, from: number, to: number) => {
   const r = (deg * Math.PI) / 180
   const p = (d: number) => `${(12 + d * Math.cos(r)).toFixed(2)} ${(12 + d * Math.sin(r)).toFixed(2)}`

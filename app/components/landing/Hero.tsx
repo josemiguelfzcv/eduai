@@ -1,14 +1,17 @@
-import { HERO_SCENE, LANDING } from '../../lib/art'
+import { HERO_SCENE } from '../../lib/art'
 import { SignInButton } from '../SignInButton'
 import { HeroScene } from './HeroScene'
 import { Parallax } from './Parallax'
 
-// Section 1, the approved hero. It fills the window exactly, so the next section never shows under it, and the scene
-// covers it. The words sit where the design puts them on its 1672 × 941 frame; one design pixel is the frame scaled
-// to the section (by its width or its height, whichever is tighter), so nothing outgrows the window. The headline and
-// the wordmark are set calmer than the mockup: at full screen its sizes were overwhelming.
+// Section 1, the cover: the terrace at sunset. It fills the window exactly, so the next section never shows under
+// it, and the scene covers it. The picture (1668 × 1082) is taller than any window this section takes, so it always
+// fits by its width and keeps its top, where the tree's leaves are: what a shorter window loses is the foot of the
+// bench. The words sit where the design puts them on the picture; one design pixel is the picture's own, or less
+// in a window shorter than the words were laid out for, so nothing outgrows the window. The headline and the
+// wordmark are set calmer than the design: at full screen its sizes were overwhelming.
 
-const W = 1672
+const W = HERO_SCENE.width
+/** The height the words were laid out for. */
 const H = 941
 /** Past this the words stop growing with the window (very large displays). */
 const LARGEST = 1.2
@@ -20,57 +23,42 @@ export function Hero() {
     <section
       id="top"
       aria-labelledby="hero-title"
-      className="relative h-svh max-h-[62.5vw] min-h-[520px] w-full overflow-hidden bg-[#efe6d4] [container-type:size]"
+      className="relative h-svh max-h-[62.5vw] min-h-[520px] w-full overflow-hidden bg-[#f3e2cf] [container-type:size]"
     >
       <Parallax speed={0.18} startAtTop className="absolute inset-0">
-        <HeroScene src={LANDING.hero} {...HERO_SCENE} width={W} height={H} />
+        <HeroScene {...HERO_SCENE} position={[0.5, 0]} />
       </Parallax>
-      {/* The design's warm haze: light over the sky, strongest behind the words so they read. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(251,242,231,0.4),rgba(251,242,231,0.2)_46%,rgba(251,242,231,0)_66%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute bg-[radial-gradient(closest-side,rgba(252,245,236,0.86),rgba(252,245,236,0.58)_50%,rgba(252,245,236,0)_88%)]"
-        style={{ left: v(-150), top: v(-36), width: v(1338), height: v(940) }}
-      />
-      {/* The morning light, breathing slowly. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute left-[-8%] top-[-30%] h-[90%] w-[62%] rounded-full bg-[radial-gradient(closest-side,rgba(255,243,222,0.35),rgba(255,243,222,0))] motion-safe:animate-[sun-breathe_14s_ease-in-out_infinite]"
-      />
 
       <p
         className="absolute m-0 whitespace-nowrap font-sans font-semibold uppercase leading-none text-[#a4701c]"
-        style={{ left: v(226), top: v(228), fontSize: v(16.2), letterSpacing: '0.258em' }}
+        style={{ left: v(204), top: v(228), fontSize: v(16.2), letterSpacing: '0.258em' }}
       >
         The Lyceum, reimagined
       </p>
       <span
         aria-hidden="true"
         className="absolute bg-[#9e6a10]"
-        style={{ left: v(226), top: v(270), width: v(72), height: v(3.5) }}
+        style={{ left: v(204), top: v(281), width: v(86), height: v(4) }}
       />
       <h1
         id="hero-title"
         className="absolute m-0 whitespace-nowrap font-display font-[650] text-[#1d2f1a] [font-variation-settings:'opsz'_36]"
-        style={{ left: v(225), top: v(296), fontSize: v(84), lineHeight: v(77), letterSpacing: '0.012em' }}
+        style={{ left: v(202), top: v(322), fontSize: v(84), lineHeight: v(77), letterSpacing: '0.012em' }}
       >
         For minds
         <br />
-        in motion.
+        in <em className="italic">motion.</em>
       </h1>
       <p
         className="absolute m-0 whitespace-nowrap font-display text-[#283a26] [font-variation-settings:'opsz'_24]"
-        style={{ left: v(227), top: v(463), fontSize: v(25.5), lineHeight: v(31) }}
+        style={{ left: v(204), top: v(506), fontSize: v(25.5), lineHeight: v(31) }}
       >
         Inspired by the thinkers of yesterday.
         <br />
         Built for the curious minds of tomorrow.
       </p>
 
-      <div className="absolute flex items-center" style={{ left: v(225), top: v(553), gap: v(20) }}>
+      <div className="absolute flex items-center" style={{ left: v(202), top: v(610), gap: v(20) }}>
         <SignInButton
           label="Enter the Academy"
           signedInLabel="Enter the Academy"

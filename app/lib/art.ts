@@ -37,17 +37,24 @@ export const BANNERS: readonly Banner[] = [
 ]
 
 export const LANDING = {
-  hero: `${BASE}/landing/01_hero_for_minds_in_motion.webp`,
+  hero: `${BASE}/landing/01_cover_terrace_at_sunset.webp`,
   academy: `${BASE}/landing/02_my_academy_marble_bust_books.webp`,
   learning: `${BASE}/landing/03_learning_experience_background.webp`,
   lyceum: `${BASE}/landing/04_lyceum_landscape.webp`,
 } as const
 
-/** What moves in the hero's picture (HeroScene says how each is read): its leaves, its clouds, its bare sky. */
+/**
+ * The cover: the terrace at sunset, without the lettering its design has drawn in (scripts/art/cover_plate.py), at
+ * its own size and at twice that for dense screens; and what moves in it (HeroScene says how each is read): its
+ * leaves, its open sky and the sun's rays in one map, and its clouds.
+ */
 export const HERO_SCENE = {
-  motion: `${BASE}/derived/hero-motion.webp`,
-  clouds: `${BASE}/derived/hero-clouds.webp`,
-  sky: `${BASE}/derived/hero-sky.webp`,
+  src: LANDING.hero,
+  large: `${BASE}/landing/01_cover_terrace_at_sunset_2x.webp`,
+  width: 1668,
+  height: 1082,
+  motion: `${BASE}/derived/cover-motion.webp`,
+  clouds: `${BASE}/derived/cover-clouds.webp`,
 } as const
 
 type CourseLike = { id: number; name: string; code: string | null }

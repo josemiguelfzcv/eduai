@@ -5,12 +5,13 @@ import { ChevronDownIcon } from '../learn/icons'
 import { LyceoMark } from '../LyceoMark'
 import { SignInButton } from '../SignInButton'
 
-// The landing's navigation, laid out like the approved hero: the logo at the left, Product, The Lyceum, Resources
-// and About in the middle, Log in at the right. Sizes follow the hero's own scale (its 1672 × 941 frame fitted to the
-// window, see Hero). Over the hero it sits on the scene; once the page scrolls it settles on a band of ivory.
+// The landing's navigation, laid out like the approved cover: the logo at the left, then Product, The Lyceum,
+// Resources and About with Log in after them, all of it over the sky (the pergola and its flowers take the right of
+// the picture). Sizes follow the cover's own scale (its 1668-wide picture fitted to the window, see Hero). Over the
+// cover it sits on the scene; once the page scrolls it settles on a band of ivory.
 
 const v = (px: number) =>
-  `min(${((px / 1672) * 100).toFixed(3)}vw, ${((px / 941) * 100).toFixed(3)}svh, ${(px * 1.2).toFixed(1)}px)`
+  `min(${((px / 1668) * 100).toFixed(3)}vw, ${((px / 941) * 100).toFixed(3)}svh, ${(px * 1.2).toFixed(1)}px)`
 
 export function SiteNav() {
   const [scrolled, setScrolled] = useState(false)
@@ -45,7 +46,7 @@ export function SiteNav() {
       className={`fixed inset-x-0 top-0 z-50 transition-[height,background-color,box-shadow] duration-300 ${
         scrolled ? 'bg-[#f8f2e8]/92 shadow-[0_8px_30px_-22px_rgba(40,30,10,0.55)] backdrop-blur-md' : ''
       }`}
-      style={{ height: scrolled ? 68 : v(224) }}
+      style={{ height: scrolled ? 68 : v(262) }}
     >
       <a
         href="#main"
@@ -59,7 +60,7 @@ export function SiteNav() {
         href="#top"
         aria-label="Lyceo, back to the top"
         className="absolute top-1/2 flex -translate-y-1/2 items-center rounded-lg text-[#1e321d] no-underline"
-        style={{ left: v(198), gap: scrolled ? 8 : v(10) }}
+        style={{ left: v(190), gap: scrolled ? 10 : v(14) }}
       >
         <LyceoMark height={0} className="shrink-0" style={{ height: scrolled ? 32 : v(44) }} />
         <span
@@ -70,58 +71,58 @@ export function SiteNav() {
         </span>
       </a>
 
-      <nav
-        aria-label="Lyceo"
-        className="absolute top-1/2 flex -translate-y-1/2 items-center font-medium"
-        style={{ left: v(594), gap: v(58), fontSize: `max(14px, ${v(16.5)})` }}
-      >
-        <div className="relative" ref={menuRef}>
-          <button
-            type="button"
-            onClick={() => setMenu((value) => !value)}
-            aria-expanded={menu}
-            aria-haspopup="menu"
-            className={`inline-flex items-center gap-[0.35em] ${link}`}
-          >
-            Product <ChevronDownIcon size={16} />
-          </button>
-          {menu && (
-            <div
-              role="menu"
-              className="absolute left-1/2 top-[2.2em] w-72 -translate-x-1/2 overflow-hidden rounded-2xl border border-[#e6dac6] bg-[#fbf6ee] p-2 text-[15px] shadow-xl"
+      {/* The menu and, after it, Log in. On a phone, where the menu runs off the screen, Log in comes first. */}
+      <div className="absolute top-1/2 flex -translate-y-1/2 items-center" style={{ left: v(544), gap: v(70) }}>
+        <nav
+          aria-label="Lyceo"
+          className="flex items-center font-medium"
+          style={{ gap: v(58), fontSize: `max(14px, ${v(16.5)})` }}
+        >
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenu((value) => !value)}
+              aria-expanded={menu}
+              aria-haspopup="menu"
+              className={`inline-flex items-center gap-[0.35em] ${link}`}
             >
-              <MenuLink
-                href="#academy"
-                title="My Academy"
-                note="Your courses, progress and next steps"
-                onPick={() => setMenu(false)}
-              />
-              <MenuLink
-                href="#learning"
-                title="The learning experience"
-                note="Lessons from your lectures, with Ask Lyceo"
-                onPick={() => setMenu(false)}
-              />
-            </div>
-          )}
-        </div>
-        <a href="#lyceum" className={link}>
-          The Lyceum
-        </a>
-        <a href="#resources" className={link}>
-          Resources
-        </a>
-        <a href="#about" className={link}>
-          About
-        </a>
-      </nav>
-
-      <div className="absolute top-1/2 -translate-y-1/2" style={{ right: v(108) }}>
+              Product <ChevronDownIcon size={16} />
+            </button>
+            {menu && (
+              <div
+                role="menu"
+                className="absolute left-1/2 top-[2.2em] w-72 -translate-x-1/2 overflow-hidden rounded-2xl border border-[#e6dac6] bg-[#fbf6ee] p-2 text-[15px] shadow-xl"
+              >
+                <MenuLink
+                  href="#academy"
+                  title="My Academy"
+                  note="Your courses, progress and next steps"
+                  onPick={() => setMenu(false)}
+                />
+                <MenuLink
+                  href="#learning"
+                  title="The learning experience"
+                  note="Lessons from your lectures, with Ask Lyceo"
+                  onPick={() => setMenu(false)}
+                />
+              </div>
+            )}
+          </div>
+          <a href="#lyceum" className={link}>
+            The Lyceum
+          </a>
+          <a href="#resources" className={link}>
+            Resources
+          </a>
+          <a href="#about" className={link}>
+            About
+          </a>
+        </nav>
         <SignInButton
           label="Log in"
           signedInLabel="My Academy"
           icon="none"
-          className="inline-flex items-center justify-center rounded-full border border-[#1d2f1a]/45 bg-[#f6efe5]/95 font-medium text-[#1d2a1d] shadow-[0_6px_18px_-12px_rgba(40,30,10,0.45)] transition-colors hover:bg-[#fffaf2]"
+          className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-[#1d2f1a]/45 bg-[#f6efe5]/95 font-medium text-[#1d2a1d] shadow-[0_6px_18px_-12px_rgba(40,30,10,0.45)] transition-colors hover:bg-[#fffaf2] max-sm:order-first"
           style={{
             minWidth: scrolled ? 92 : v(98),
             height: scrolled ? 40 : v(44),

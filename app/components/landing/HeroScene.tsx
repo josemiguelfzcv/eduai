@@ -2,26 +2,44 @@
 
 import { useEffect, useRef } from 'react'
 
-// The hero's picture, alive: a breeze moves the leaves and the clouds cross the sky, plainly but gently, as on a calm
-// morning. The picture itself is drawn first, as an ordinary image; once the page is running, a canvas over it redraws
-// the same picture with its leaves nudged and its clouds carried along. Nothing moves for people who prefer reduced
-// motion or where WebGL isn't available: they keep the still picture.
+// The cover's picture, alive: a breeze moves its leaves, its clouds cross the sky and the low sun's rays rise and
+// fall. The picture itself is drawn first, as an ordinary image; once the page is running, a canvas over it redraws
+// the same picture with its leaves carried by the wind, its clouds moved along and the rays laid over the sky.
+// Nothing moves for people who prefer reduced motion or where WebGL isn't available: they keep the still picture.
 //
-// Three small pictures, made from the hero's own (see the comments in the shader), say what moves:
-//   motion  red: how much a place sways in the breeze (most at a branch's free end, nothing where it is held, and
-//           level across each leaf so the leaf moves whole); green: how open the sky is there to passing clouds
-//   clouds  the clouds on their own, as a belt as wide as the picture that goes round: the upper half is what each
-//           cloud adds over an ordinary blue, the lower half how opaque it is. Besides the picture's own clouds it
-//           holds more of them where no open sky shows, waiting their turn
-//   sky     the sky as it would be without clouds
+// Two small pictures, made from the cover's own by scripts/art/cover_scene.py, say what moves:
+//   motion  red: how far a place may be carried by the wind. It is above zero on leaves only (and on the sky just
+//           round them, so a leaf's outline can move): never on wood, stone, the hills or the temple, and no leaf is
+//           carried farther than a part of its distance from the nearest of those, so nothing still is pulled along.
+//           green: where the open sky is, exact to the outline of whatever stands in front of it.
+//           blue: how much of the sun's rays shows there (the sky, and less over the far hills in their haze).
+//   clouds  the clouds on their own, as a belt as wide as the picture that goes round: what each cloud adds to the
+//           sky under it, colour by colour, for the rows of the picture the clouds cross. Besides the picture's own
+//           clouds it holds them once more where the pergola hides the belt, waiting their turn.
 
-/** Both the image and the canvas show the picture this much larger, so swaying leaves never pull in its edge. */
+/** Both the image and the canvas show the picture this much larger, so its very edge is never in view. */
 const OVERSCAN = 1.02
 const FRAME_MS = 1000 / 30
-/** How fast the clouds cross, in the picture's own pixels a second: a cloud's width in half a minute. */
-const CLOUD_SPEED = 6
+/** How fast the clouds cross, in the maps' pixels a second (the picture is 2000 of them wide). */
+const CLOUD_SPEED = 9
 /** Seconds the clouds take to get under way. */
 const CLOUD_START = 1.5
+/**
+ * The wind's strength, in the maps' pixels where the map's red is 1: how far a gust leans the foliage (across,
+ * down), how wide it swings to and fro, and how far its leaves flutter (two turns). Together they must stay within
+ * what the map was made for (CARRY in scripts/art/cover_scene.py): the map holds every leaf to a part of its distance
+ * from anything still, on the understanding that the wind never carries a leaf farther than that.
+ */
+export const WIND = { lean: [13, 1.4], swing: 8.6, flutter: [120, 48] } as const
+
+/** The farthest the wind can carry a leaf, in the maps' pixels (see the shader for where each figure comes from). */
+export function farthestCarry() {
+  // The to-and-fro reaches 1.38 across and 0.4 down; each flutter is its strength over the spacing of its turns.
+  const across = WIND.lean[0] + WIND.swing * 1.38 + WIND.flutter[0] / 33 + WIND.flutter[1] * (1 / 28 + 1 / 47)
+  const down = WIND.lean[1] + WIND.swing * 0.4 + WIND.flutter[0] / 37 + WIND.flutter[1] * (1 / 26 + 1 / 55)
+  return Math.hypot(across, down)
+}
+const n = (value: number) => value.toFixed(1)
 
 const VERTEX = `
 attribute vec2 corner;
@@ -36,71 +54,83 @@ precision highp float;
 uniform sampler2D picture;
 uniform sampler2D motion;
 uniform sampler2D clouds;
-uniform sampler2D sky;
+uniform vec2 from;
 uniform vec2 cover;
-uniform vec2 pixel;
 uniform float time;
 uniform float ease;
 uniform float drift;
 varying vec2 uv;
 const float TURN = 6.2831853;
-// The belt of clouds holds the sky's rows only: this much of the picture's height.
-const float SKY = 576.0 / 941.0;
-// The ordinary blue the belt's light is measured from.
-const vec3 BLUE = vec3(176.0, 196.0, 232.0) / 255.0;
+// Distances below are in the pixels the maps were made in.
+const vec2 SIZE = vec2(2000.0, 1297.0);
+// The rows of the picture the belt of clouds holds.
+const vec2 ROWS = vec2(268.0, 652.0) / 1297.0;
+// Where the sun stands.
+const vec2 SUN = vec2(100.0, 765.0);
 
-// A row of the sky in the belt's upper half (add 0.5 for the lower).
-float row(float y) {
-  return clamp(y / SKY, 0.001, 0.999) * 0.5;
+// What the clouds add at a place, with the belt moved on by a part of its length.
+vec3 cloud(vec2 at, float moved) {
+  float row = (at.y - ROWS.x) / (ROWS.y - ROWS.x);
+  if (row <= 0.0 || row >= 1.0) return vec3(0.0);
+  return texture2D(clouds, vec2(fract(at.x + moved), row)).rgb - 0.6;
 }
 
 void main() {
-  vec2 at = (uv - 0.5) * cover + 0.5;
-  vec2 move = texture2D(motion, at).rg;
+  vec2 at = from + uv * cover;
+  float sways = texture2D(motion, at).r;
+  vec2 spot = at * SIZE;
 
-  // The breeze, in the picture's own pixels. Everything here changes slowly from place to place, over hundreds of
+  // The wind, from the right. The lean and the to-and-fro change slowly from place to place, over thousands of
   // pixels: a plant then moves almost as one piece and bends where the map holds it. (Motion that differs from one
-  // leaf to the next squeezes and spreads the picture between them, and the leaves seem to swell and shrink like a
-  // wave passing through.) Now and then a gust comes through from the left, leans the foliage downwind and sets it
-  // swaying a little wider.
-  vec2 spot = at / pixel;
+  // leaf to the next squeezes and spreads the picture between them, and the leaves seem to swell and shrink.) Every
+  // few seconds a gust comes through, leans the foliage downwind and sets it swaying wider.
   float gust = clamp(
-    0.5 + 0.32 * sin(TURN * (spot.x / 4200.0 - time / 8.5)) +
-      0.22 * sin(TURN * (spot.x / 6400.0 + spot.y / 2300.0 - time / 13.7) + 1.7),
+    0.5 + 0.34 * sin(TURN * (spot.x / 5200.0 + time / 6.5)) +
+      0.24 * sin(TURN * (spot.x / 7600.0 - spot.y / 2800.0 + time / 10.3) + 1.7),
     0.0, 1.0);
-  float live = 0.55 + 0.45 * gust;
-  float slow = 1.5 * time + TURN * (spot.x / 5200.0 + spot.y / 1500.0);   // to and fro, every four seconds or so
-  float quick = 2.35 * time + TURN * (spot.y / 1100.0 - spot.x / 6000.0) + 1.3;
+  float live = 0.5 + 0.5 * gust;
+  float slow = 2.2 * time + TURN * (spot.x / 4800.0 + spot.y / 1700.0);   // to and fro, every three seconds or so
+  float quick = 3.9 * time + TURN * (spot.y / 1300.0 - spot.x / 5600.0) + 1.3;
   vec2 sway = vec2(
-    sin(slow) + 0.35 * sin(quick),
-    0.26 * sin(1.305 * time + TURN * (spot.x / 2200.0 - spot.y / 2800.0) + 2.0) + 0.14 * sin(quick + 0.9)
+    sin(slow) + 0.38 * sin(quick),
+    0.24 * sin(1.7 * time + TURN * (spot.x / 2600.0 - spot.y / 3200.0) + 2.0) + 0.16 * sin(quick + 0.9)
   );
-  // Leaves stirring where they are: small turns about fixed spots (a turn has no swelling in it), under a pixel and
-  // a half, so that a plant isn't one stiff piece.
-  float a = spot.x / 41.0 + 0.5;
-  float b = spot.y / 37.0 + 1.2;
-  float c = spot.x / 29.0 - spot.y / 53.0 + 2.0;
-  float d = spot.x / 61.0 + spot.y / 31.0;
-  vec2 stir =
-    sin(1.9 * time + TURN * (spot.x / 900.0 - spot.y / 700.0)) * 34.0 *
-      vec2(sin(a) * cos(b) / 37.0, -cos(a) * sin(b) / 41.0) +
-    sin(2.7 * time + 1.0 + TURN * (spot.x / 1100.0 + spot.y / 800.0)) * 10.0 *
-      vec2(sin(c) * cos(d) / 31.0 - cos(c) * sin(d) / 53.0, -cos(c) * sin(d) / 29.0 - sin(c) * cos(d) / 61.0);
-  vec2 shift = vec2(8.0, 0.9) * gust * gust + live * (8.0 * sway + stir);
-  vec2 leaf = at - move.r * shift * pixel * ease;
+  // Leaves fluttering where they are: small turns about fixed spots a leaf or two apart (a turn has no swelling in
+  // it), so that a plant isn't one stiff piece.
+  float a = spot.x / 37.0 + 0.5;
+  float b = spot.y / 33.0 + 1.2;
+  float c = spot.x / 26.0 - spot.y / 47.0 + 2.0;
+  float d = spot.x / 55.0 + spot.y / 28.0;
+  vec2 flutter =
+    sin(2.9 * time + TURN * (spot.x / 900.0 - spot.y / 700.0)) * ${n(WIND.flutter[0])} *
+      vec2(sin(a) * cos(b) / 33.0, -cos(a) * sin(b) / 37.0) +
+    sin(4.3 * time + 1.0 + TURN * (spot.x / 1100.0 + spot.y / 800.0)) * ${n(WIND.flutter[1])} *
+      vec2(sin(c) * cos(d) / 28.0 - cos(c) * sin(d) / 47.0, -cos(c) * sin(d) / 26.0 - sin(c) * cos(d) / 55.0);
+  // In all never more than the map's red was made for (farthestCarry, above, adds it up).
+  vec2 shift = vec2(-${n(WIND.lean[0])}, ${n(WIND.lean[1])}) * gust * gust + live * (${n(WIND.swing)} * sway + flutter);
+  vec2 leaf = at - sways * ease * shift / SIZE;
 
   vec3 color = texture2D(picture, leaf).rgb;
+  // What stands at the place this was taken from: sky or not, and how much of the rays it shows.
+  vec2 there = texture2D(motion, leaf).gb;
 
-  // The clouds. Where the sky is open, the picture's own cloud is taken out (what it has over the bare sky, as far
-  // as the belt says a cloud stands there) and the belt's cloud, wherever it has got to, is laid over what is left.
-  // With the belt where it started the two are the same cloud, so the picture is unchanged.
-  if (move.g > 0.002) {
-    float along = fract(at.x - drift);
-    vec3 light = texture2D(clouds, vec2(along, row(at.y))).rgb * (170.0 / 255.0) - 48.0 / 255.0;
-    float thick = texture2D(clouds, vec2(along, row(at.y) + 0.5)).r;
-    float stood = 0.02 + sqrt(0.0004 + 0.16 * texture2D(clouds, vec2(leaf.x, row(leaf.y) + 0.5)).r);
-    vec3 own = clamp((stood - 0.04) / 0.16, 0.0, 1.0) * (color - texture2D(sky, leaf).rgb);
-    color += move.g * (light + thick * (BLUE - color + own) - own);
+  // The clouds. Where the sky is open, what the picture's own cloud adds is taken out and what the belt's cloud
+  // adds, wherever it has got to, is put in. With the belt where it started the two are the same, so the picture is
+  // unchanged; and since only open sky is touched, a cloud passes behind the leaves and the pergola.
+  if (there.x > 0.002) color += there.x * (cloud(at, drift) - cloud(leaf, 0.0));
+
+  // The sun's rays: a few shafts fanning out from the sun, the whole fan slowly rising and falling and each shaft
+  // brightening and fading in its own time.
+  if (there.y > 0.002) {
+    vec2 ray = spot - SUN;
+    float away = length(ray);
+    float angle = atan(-ray.y, ray.x) - (0.11 * sin(0.33 * time) + 0.05 * sin(0.19 * time + 1.3));
+    float shafts =
+      pow(max(0.0, sin(7.0 * angle + 0.6)), 3.0) * (0.75 + 0.25 * sin(0.41 * time + 0.5)) +
+      0.7 * pow(max(0.0, sin(11.0 * angle - 1.9 + 0.35 * sin(0.23 * time))), 4.0) * (0.7 + 0.3 * sin(0.37 * time + 2.1)) +
+      0.5 * pow(max(0.0, sin(17.0 * angle + 2.7)), 5.0) * (0.6 + 0.4 * sin(0.53 * time + 4.0));
+    float reach = smoothstep(40.0, 240.0, away) * exp(-away / 900.0);
+    color += there.y * ease * reach * shafts * vec3(0.150, 0.112, 0.066);
   }
 
   gl_FragColor = vec4(color, 1.0);
@@ -135,7 +165,7 @@ function program(gl: WebGLRenderingContext) {
   return gl.getProgramParameter(made, gl.LINK_STATUS) ? made : null
 }
 
-type Sources = { motion: string; clouds: string; sky: string }
+type Sources = { motion: string; clouds: string }
 
 function load(src: string) {
   const made = new Image()
@@ -143,14 +173,28 @@ function load(src: string) {
   return made
 }
 
+/** The part of a picture an `object-fit: cover` image shows in a frame, as where it starts and how much it spans. */
+export function partShown(frame: number, picture: number, [alongX, alongY]: readonly [number, number]) {
+  const spanX = frame > picture ? 1 : frame / picture
+  const spanY = frame > picture ? picture / frame : 1
+  // The image is also drawn larger about its centre (the overscan), which hides a little more on every side.
+  const inner = (span: number, along: number) => along * (1 - span) + (0.5 - 0.5 / OVERSCAN) * span
+  return { from: [inner(spanX, alongX), inner(spanY, alongY)] as const, cover: [spanX / OVERSCAN, spanY / OVERSCAN] as const }
+}
+
 /** Starts the motion on the canvas; resolves to the function that stops it (or null if it couldn't start). */
-async function animate(image: HTMLImageElement, canvas: HTMLCanvasElement, sources: Sources, cancelled: () => boolean) {
+async function animate(
+  image: HTMLImageElement,
+  canvas: HTMLCanvasElement,
+  sources: Sources,
+  shape: { picture: number; position: readonly [number, number] },
+  cancelled: () => boolean,
+) {
   if (!image.complete) await new Promise((done) => image.addEventListener('load', done, { once: true }))
   const map = load(sources.motion)
   const belt = load(sources.clouds)
-  const bare = load(sources.sky)
   try {
-    await Promise.all([image, map, belt, bare].map((each) => each.decode()))
+    await Promise.all([image, map, belt].map((each) => each.decode()))
   } catch {
     return null
   }
@@ -165,16 +209,11 @@ async function animate(image: HTMLImageElement, canvas: HTMLCanvasElement, sourc
   const corner = gl.getAttribLocation(shader, 'corner')
   gl.enableVertexAttribArray(corner)
   gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0)
-  for (const [unit, [name, source]] of Object.entries({
-    picture: image,
-    motion: map,
-    clouds: belt,
-    sky: bare,
-  }).entries()) {
+  for (const [unit, [name, source]] of Object.entries({ picture: image, motion: map, clouds: belt }).entries()) {
     texture(gl, unit, source)
     gl.uniform1i(gl.getUniformLocation(shader, name), unit)
   }
-  gl.uniform2f(gl.getUniformLocation(shader, 'pixel'), 1 / image.naturalWidth, 1 / image.naturalHeight)
+  const from = gl.getUniformLocation(shader, 'from')
   const cover = gl.getUniformLocation(shader, 'cover')
   const time = gl.getUniformLocation(shader, 'time')
   const ease = gl.getUniformLocation(shader, 'ease')
@@ -183,19 +222,14 @@ async function animate(image: HTMLImageElement, canvas: HTMLCanvasElement, sourc
   const fit = () => {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
-    // No sharper than the picture itself: more pixels would only cost battery.
-    const scale = Math.min(window.devicePixelRatio || 1, 2, (image.naturalWidth * 1.25) / w)
+    // No sharper than a dense screen shows: more pixels would only cost battery.
+    const scale = Math.min(window.devicePixelRatio || 1, 2)
     canvas.width = Math.round(w * scale)
     canvas.height = Math.round(h * scale)
     gl.viewport(0, 0, canvas.width, canvas.height)
-    const frame = w / h
-    const picture = image.naturalWidth / image.naturalHeight
-    // The part of the picture an object-fit: cover image shows, centred.
-    gl.uniform2f(
-      cover,
-      (frame > picture ? 1 : frame / picture) / OVERSCAN,
-      (frame > picture ? picture / frame : 1) / OVERSCAN,
-    )
+    const part = partShown(w / h, shape.picture, shape.position)
+    gl.uniform2f(from, part.from[0], part.from[1])
+    gl.uniform2f(cover, part.cover[0], part.cover[1])
   }
   fit()
 
@@ -204,7 +238,7 @@ async function animate(image: HTMLImageElement, canvas: HTMLCanvasElement, sourc
   let inView = true
   let clock = 0
   let last = 0
-  let shown = false
+  let visible = false
   const draw = (now: number) => {
     request = requestAnimationFrame(draw)
     if (now - last < FRAME_MS - 2) return
@@ -213,12 +247,12 @@ async function animate(image: HTMLImageElement, canvas: HTMLCanvasElement, sourc
     const t = Math.min(clock / 2.5, 1)
     gl.uniform1f(time, clock)
     gl.uniform1f(ease, t * t * (3 - 2 * t))
-    // How far round the belt has gone, as a part of the picture's width.
+    // How far round the belt has gone, as a part of its length. The clouds go with the wind, to the left.
     const travelled = CLOUD_SPEED * (clock - CLOUD_START * (1 - Math.exp(-clock / CLOUD_START)))
-    gl.uniform1f(drift, (travelled / image.naturalWidth) % 1)
+    gl.uniform1f(drift, (travelled / 2000) % 1)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-    if (!shown) {
-      shown = true
+    if (!visible) {
+      visible = true
       canvas.style.opacity = '1'
     }
   }
@@ -259,18 +293,24 @@ async function animate(image: HTMLImageElement, canvas: HTMLCanvasElement, sourc
 
 export function HeroScene({
   src,
+  large,
   motion,
   clouds,
-  sky,
   width,
   height,
+  position = [0.5, 0.5],
 }: Sources & {
   src: string
+  /** The same picture at twice the size, for dense screens. */
+  large?: string
   width: number
   height: number
+  /** Which part of the picture to keep when the frame is of another shape: 0 to 1 across, 0 to 1 down. */
+  position?: readonly [number, number]
 }) {
   const imageRef = useRef<HTMLImageElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [alongX, alongY] = position
 
   useEffect(() => {
     const image = imageRef.current
@@ -278,15 +318,17 @@ export function HeroScene({
     if (!image || !canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let stop: (() => void) | null = null
     let gone = false
-    animate(image, canvas, { motion, clouds, sky }, () => gone).then((made) => {
-      if (gone) made?.()
-      else stop = made
-    })
+    animate(image, canvas, { motion, clouds }, { picture: width / height, position: [alongX, alongY] }, () => gone).then(
+      (made) => {
+        if (gone) made?.()
+        else stop = made
+      },
+    )
     return () => {
       gone = true
       stop?.()
     }
-  }, [motion, clouds, sky])
+  }, [motion, clouds, width, height, alongX, alongY])
 
   return (
     <>
@@ -294,13 +336,15 @@ export function HeroScene({
       <img
         ref={imageRef}
         src={src}
+        srcSet={large ? `${src} ${width}w, ${large} ${width * 2}w` : undefined}
+        sizes={large ? '100vw' : undefined}
         alt=""
         width={width}
         height={height}
         fetchPriority="high"
         decoding="async"
         className="absolute inset-0 h-full w-full object-cover"
-        style={{ transform: `scale(${OVERSCAN})` }}
+        style={{ transform: `scale(${OVERSCAN})`, objectPosition: `${alongX * 100}% ${alongY * 100}%` }}
       />
       <canvas
         ref={canvasRef}

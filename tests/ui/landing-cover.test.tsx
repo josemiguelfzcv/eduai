@@ -1,0 +1,68 @@
+import { before, describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { LyceoMark } from '../../app/components/LyceoMark'
+
+// The landing's cover as the page draws it. (How it moves is looked at in a browser; tests/landing-cover.test.ts
+// holds its pictures and its rules. The logo has its own tests.)
+
+const root = join(__dirname, '../..')
+const source = (path: string) => readFileSync(join(root, path), 'utf8')
+const outline = (markup: string) => /<path d="([^"]+)"/.exec(markup)?.[1] ?? ''
+
+describe('the landing’s cover', () => {
+  let Hero: typeof import('../../app/components/landing/Hero').Hero
+  let SiteNav: typeof import('../../app/components/landing/SiteNav').SiteNav
+  before(async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL ??= 'https://example.supabase.co'
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= 'stand-in'
+    Hero = (await import('../../app/components/landing/Hero')).Hero
+    SiteNav = (await import('../../app/components/landing/SiteNav')).SiteNav
+  })
+
+  test('shows the terrace at sunset, sharp on dense screens, keeping its top', () => {
+    const html = renderToStaticMarkup(<Hero />)
+    const image = /<img[^>]*>/.exec(html)?.[0] ?? ''
+    assert.match(image, / src="\/images\/lyceo\/landing\/01_cover_terrace_at_sunset\.webp"/)
+    assert.match(
+      image,
+      / srcSet="\/images\/lyceo\/landing\/01_cover_terrace_at_sunset\.webp 1668w, \/images\/lyceo\/landing\/01_cover_terrace_at_sunset_2x\.webp 3336w"/,
+    )
+    assert.match(image, / sizes="100vw"/)
+    assert.match(image, / width="1668" height="1082"/)
+    assert.match(image, / alt=""/)
+    assert.match(image, /object-position:50% 0%/)
+    // The canvas that moves it lies over the image and says nothing to a screen reader.
+    assert.match(html, /<canvas aria-hidden="true"[^>]*><\/canvas>/)
+    assert.equal((html.match(/<img/g) ?? []).length, 1)
+  })
+
+  test('the words are real text over the picture, as the cover sets them', () => {
+    const html = renderToStaticMarkup(<Hero />)
+    assert.match(html, /<h1 id="hero-title"[^>]*>For minds<br\/>in <em class="italic">motion\.<\/em><\/h1>/)
+    assert.match(html, />The Lyceum, reimagined<\/p>/)
+    assert.ok(html.includes('Inspired by the thinkers of yesterday.<br/>Built for the curious minds of tomorrow.'))
+    assert.match(html, /<button type="button"[^>]*>Enter the Academy<svg/)
+    assert.match(html, /<a href="#academy"[^>]*>Explore Lyceo<\/a>/)
+    // Nothing of the old cover's light is left behind (the sun's rays are the scene's now).
+    assert.ok(!html.includes('sun-breathe'))
+    assert.ok(!source('app/globals.css').includes('sun-breathe'))
+  })
+
+  test('the menu: the logo, the four places, then Log in, all of it over the sky', () => {
+    const html = renderToStaticMarkup(<SiteNav />)
+    const brand = html.indexOf('aria-label="Lyceo, back to the top"')
+    const nav = html.indexOf('<nav aria-label="Lyceo"')
+    const login = html.indexOf('>Log in</button>')
+    assert.ok(brand > 0 && nav > brand && login > nav)
+    // The logo is the mark and the name.
+    const link = html.slice(brand, nav)
+    assert.equal(outline(link), outline(renderToStaticMarkup(<LyceoMark />)))
+    assert.match(link, />Lyceo<\/span><\/a>/)
+    // Log in follows the menu in the same row, so it can never run into it.
+    assert.match(html, /<\/nav><button type="button" class="[^"]*shrink-0[^"]*"[^>]*>Log in<\/button><\/div><\/header>$/)
+    for (const place of ['Product', 'The Lyceum', 'Resources', 'About']) assert.ok(html.slice(nav, login).includes(place), place)
+  })
+})

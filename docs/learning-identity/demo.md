@@ -158,6 +158,18 @@ In the reveal the statue stands on the hall's pedestal at a place measured once 
 
 Each of these waits for the policy, for instrumentation and for its own design and approval, in the order the audit proposes.
 
+## What putting it in the app's navigation would take
+
+Today the section is reached only at `/dev/identity`, on the made-up student, and the sidebar shows it only there. For a signed-in student to find it among My Academy, Study Plan and Global Progress:
+
+1. **A result to show.** The Learning Identity Policy (not supplied), an extractor that turns what Lyceo records into its evidence, and somewhere to keep the result, the day it was revealed and its history: steps 2 to 7 of the [audit](audit.md)'s sequence, which ends with an evaluation before any real student sees a result. Keeping it is a migration, to be designed and approved first. Until then there is nothing true to put on these pages for a real student.
+2. **A source of `IdentityData`.** A server route that reads the above for the signed-in student, and nothing of anyone else, and answers with `mode: 'live'`. The pages take it as they take the fixture.
+3. **The figures.** Study time, active days, accuracy and skills from the student's own record, by the definitions proposed above. Lyceo does not record reading time today.
+4. **A real address and a flag.** The same pages mounted among the app's routes, as `/progress` is, behind a flag that is off by default, with the reveal remembered on the server and not in the tab.
+5. **Its place in the sidebar.** One line in `GLOBAL_PLACES` (`app/components/shell/Sidebar.tsx`), shown when the flag is on. Whether the temple then stands at the foot of the sidebar everywhere or only inside the section is still to be decided: today only the section asks for it, and on a window between 760 and about 900px tall it makes the list of courses scroll.
+6. **What must not ship as it is.** Your circle (made-up people, and no social backend), the synthetic insights and timeline, the provisional texts of the catalogue and the provisional artwork.
+7. **Checks that could not be made here.** Safari, a real GPU, a pass with a screen reader, and how soft the temple and the statue are on a Retina screen.
+
 ## Checks
 
 ```bash

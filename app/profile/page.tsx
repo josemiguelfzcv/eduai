@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { AppShell, LoadingNote, useRequiredUser } from '../components/AppShell'
+import { DeleteAccount } from '../components/DeleteAccount'
+import { useFeatures } from '../components/study/client'
 import { LEARNING_STYLES, MAJORS, normalizeMajor } from '../lib/learning-styles'
 import { supabase } from '../lib/supabase'
 
 export default function Profile() {
   const user = useRequiredUser()
+  const features = useFeatures()
   const [loaded, setLoaded] = useState(false)
   const [major, setMajor] = useState('')
   const [style, setStyle] = useState('')
@@ -80,7 +83,7 @@ export default function Profile() {
                 <label
                   key={s.id}
                   className={`cursor-pointer rounded-xl border-2 p-4 transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-gold ${
-                    style === s.id ? 'border-aegean bg-aegean/5' : 'border-line bg-[#fffdf8] hover:border-ink-soft'
+                    style === s.id ? 'border-forest bg-forest/5' : 'border-line bg-[#fffdf8] hover:border-ink-soft'
                   }`}
                 >
                   <input
@@ -102,10 +105,17 @@ export default function Profile() {
             <button type="submit" className="btn btn-primary px-6" disabled={status === 'saving'}>
               {status === 'saving' ? 'Saving' : 'Save'}
             </button>
-            {status === 'saved' && <p className="text-teal">Saved. Your next lesson will use this.</p>}
-            {status === 'error' && <p className="text-terracotta">Couldn&apos;t save. Check your connection and try again.</p>}
+            {status === 'saved' && <p className="text-moss">Saved. Your next lesson will use this.</p>}
+            {status === 'error' && (
+              <p className="text-terracotta">Couldn&apos;t save. Check your connection and try again.</p>
+            )}
           </div>
         </form>
+      )}
+      {features?.accountDeletion && (
+        <div className="mt-16 max-w-3xl">
+          <DeleteAccount startOpen={typeof window !== 'undefined' && window.location.search.includes('delete=1')} />
+        </div>
       )}
     </AppShell>
   )

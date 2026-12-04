@@ -1,0 +1,865 @@
+/*
+  The Learning Workspace: how a lecture's lesson reads, and Ask Lyceo beside it. Sans throughout, a near-white page,
+  as little chrome as possible: a type scale, blocks spaced by what they are, formulas without frames, and a box kept
+  only where it holds something together.
+
+  Every rule here is under a class that starts with "lw", and those classes are only ever put on the lesson, on the
+  Ask Lyceo panel and on the development pages that show them. Nothing here can restyle My Academy.
+
+  Sizes are in px: the app's rem is 17px, and these were chosen in px.
+
+  Two widths. Text keeps a line a reader can follow (about 80 characters) at every width of the page, so opening,
+  closing or resizing a side panel never rewraps a paragraph. What is not prose (a figure, a table, code, a long
+  formula, a box that holds one) may be wider: it keeps the text's width when that is enough and grows to both sides
+  of it when it needs more, up to the page column.
+*/
+
+.lw {
+  --lw-measure: 600px;
+  --lw-wide: 960px;
+  --lw-gap: 19px;
+  --lw-apart: 28px;
+  --lw-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  color: var(--color-ws-ink);
+  font-family: var(--font-sans);
+}
+
+/* ---------- the page ---------- */
+
+/* The page column: as wide as the widest thing a lesson can hold. */
+.lw-column {
+  max-width: var(--lw-wide);
+  margin-inline: auto;
+}
+/* What sits in the text's own column: the lecture's title, a section's title, a notice, the buttons at the end. */
+.lw-measure {
+  max-width: var(--lw-measure);
+  margin-inline: auto;
+}
+.lw :is(.lw-title, .lw-h2, .lw-h3) {
+  font-family: var(--font-sans);
+  color: var(--color-ws-ink);
+  text-wrap: balance;
+}
+.lw-title {
+  font-size: 34px;
+  font-weight: 680;
+  letter-spacing: -0.024em;
+  line-height: 1.1;
+}
+.lw-h2 {
+  font-size: 24px;
+  font-weight: 660;
+  letter-spacing: -0.017em;
+  line-height: 1.2;
+}
+.lw strong {
+  font-weight: 640;
+}
+.lw-kicker {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--color-ws-soft);
+}
+/* How far the lesson has been read: a thin bar, quiet until it fills. */
+.lw-progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e9ebe5;
+}
+.lw-progress > div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-grove-soft);
+  transition: width 500ms;
+}
+/*
+  Under the learning loop the bar has two lengths: what is read (as above) and, behind it and lighter, what is
+  written. The numbers are said beside it, so the two tones never carry the difference alone.
+*/
+.lw-progress-two {
+  position: relative;
+}
+.lw-progress-two > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-grove-soft) 34%, #e9ebe5);
+  transition: width 500ms;
+}
+.lw-progress-two > div {
+  position: relative;
+}
+/* Three things a lesson says "how far" about, each under its own name: read, written, and what the answers show. */
+.lw-three {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lw-three > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+}
+.lw-three dt {
+  color: var(--color-ws-soft);
+}
+.lw-three dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-weight: 600;
+  color: var(--color-ws-ink);
+}
+.lw-three-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lw-three-state > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+/* What stands where the lesson will be: Lyceo is still reading the material, or the student is choosing how deep it goes. */
+.lw-notice {
+  padding: 26px 28px 28px;
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 14px;
+  background: var(--color-ws-panel);
+  font-size: 16px;
+  line-height: 1.6;
+}
+/* A round control in the lesson's header: the lectures on either side, and the lecture's own menu. */
+.lw-round {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 999px;
+  background: var(--color-ws-panel);
+  color: var(--color-ws-ink);
+  transition: border-color 150ms;
+}
+:is(a, button).lw-round:hover {
+  border-color: #b9bfb6;
+}
+
+/* A section, and the space that separates it from the one before. */
+.lw-sections > * + * {
+  margin-top: 64px;
+}
+
+/*
+  "Ask about this", beside a section's title and on a box: its mark alone, so a title gets the whole line. It says
+  its name when it is pointed at or reached with the keyboard.
+*/
+.lw-ask {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding: 5px 6px;
+  border-radius: 999px;
+  color: var(--color-grove);
+}
+.lw-ask:hover {
+  background: color-mix(in srgb, var(--color-grove) 7%, transparent);
+}
+.lw-ask > span {
+  display: none;
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 4px);
+  z-index: 1;
+  transform: translateY(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #1c2520;
+  color: #fffaf0;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.lw-ask:is(:hover, :focus-visible) > span {
+  display: block;
+}
+
+/* ---------- the flow: space by what a block is ---------- */
+
+.lw-flow > * {
+  margin-block: 0;
+}
+.lw-flow > * + * {
+  margin-top: var(--lw-gap);
+}
+/* A subheading belongs to what follows it. */
+.lw-flow > .lw-h3 {
+  margin-top: 40px;
+}
+.lw-flow > .lw-h3 + * {
+  margin-top: 10px;
+}
+/* What is set apart gets room on both sides: formulas, code, tables, boxes, figures. */
+.lw-flow > :is(.lw-code, .lw-box, .lw-math, .lw-table),
+.lw-flow > :is(.lw-code, .lw-box, .lw-math, .lw-table) + * {
+  margin-top: var(--lw-apart);
+}
+.lw-flow > .lw-figure,
+.lw-flow > .lw-figure + * {
+  margin-top: 36px;
+}
+/* A subheading keeps its distance from whatever came before it, a formula or a figure included. */
+.lw-flow > * + .lw-h3 {
+  margin-top: 40px;
+}
+/* Text that opens a section starts right under its title; what is set apart keeps its room there too. */
+.lw-flow > :is(.lw-p, .lw-list, .lw-h3):first-child {
+  margin-top: 0;
+}
+
+/* Text in its column; what is not text as wide as it needs, centred on the same axis. */
+.lw-flow > :is(.lw-p, .lw-list, .lw-h3) {
+  max-width: var(--lw-measure);
+  margin-inline: auto;
+}
+.lw-flow > :is(.lw-code, .lw-table, .lw-box) {
+  max-width: var(--lw-measure);
+  margin-inline: auto;
+}
+.lw-flow > .lw-code,
+.lw-flow > .lw-table {
+  width: max-content;
+  min-width: min(100%, var(--lw-measure));
+  max-width: 100%;
+}
+/*
+  A box grows only for what it holds that isn't prose (a long formula, a table, code): its paragraphs don't count
+  towards its width, or every box would be as wide as its longest sentence set on one line.
+*/
+@supports (contain: inline-size) {
+  .lw-flow > .lw-box {
+    width: max-content;
+    min-width: min(100%, var(--lw-measure));
+    max-width: 100%;
+  }
+  .lw-box :is(.lw-p, .lw-list, .lw-h3, .lw-box-head, .lw-box-aside, .lw-figure, .lw-box) {
+    contain: inline-size;
+  }
+}
+
+/* ---------- text ---------- */
+
+.lw :is(.lw-p, .lw-list) {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--color-ws-ink);
+}
+.lw-h3 {
+  font-size: 19px;
+  font-weight: 640;
+  letter-spacing: -0.008em;
+  line-height: 1.3;
+}
+.lw-list {
+  padding-left: 1.5em;
+}
+ul.lw-list {
+  list-style: disc;
+}
+ol.lw-list {
+  list-style: decimal;
+}
+.lw-list > li {
+  padding-left: 0.3em;
+}
+.lw-list > li + li {
+  margin-top: 0.5em;
+}
+ul.lw-list > li::marker {
+  color: var(--color-ws-green);
+}
+ol.lw-list > li::marker {
+  color: var(--color-ws-soft);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- formulas ---------- */
+
+/* Beside the sans, KaTeX's letters need to be a little larger to sit level with the text. */
+.lw .lesson-text .katex {
+  font-size: 1.09em;
+}
+/* A displayed formula stands on the page itself: space sets it apart, not a frame. A long one scrolls in place. */
+.lw-math {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  max-width: 100%;
+  padding-block: 4px;
+}
+.lw .lesson-math {
+  max-width: 100%;
+  padding: 4px 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.lw .lesson-math .katex-display > .katex {
+  font-size: 1.12em;
+}
+
+/* ---------- code and tables ---------- */
+
+.lw-code {
+  overflow-x: auto;
+  padding: 14px 18px;
+  background: var(--color-ws-code);
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 10px;
+  font-family: var(--lw-mono);
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--color-ws-ink);
+  tab-size: 4;
+}
+.lw-table {
+  overflow-x: auto;
+}
+/* A table is as wide as what it holds, not as wide as the page: three short columns are not spread across a line. */
+.lw-table > table {
+  width: auto;
+  min-width: min(100%, 24em);
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-ws-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lw-table thead tr {
+  border-bottom: 1.5px solid color-mix(in srgb, var(--color-ws-ink) 34%, transparent);
+}
+.lw-table th {
+  padding: 8px 32px 8px 0;
+  font-size: 0.87em;
+  font-weight: 600;
+  color: var(--color-ws-soft);
+  vertical-align: bottom;
+}
+.lw-table tbody tr {
+  border-bottom: 1px solid var(--color-ws-rule);
+}
+.lw-table td {
+  padding: 10px 32px 10px 0;
+  vertical-align: top;
+}
+.lw-table :is(th, td):last-child {
+  padding-right: 0;
+}
+
+/* ---------- boxes: a container only where it holds something together ---------- */
+
+.lw-box {
+  --lw-box: var(--color-ws-green);
+}
+.lw-box[data-box='theorem'] {
+  --lw-box: var(--color-ws-gold);
+}
+.lw-box[data-box='note'] {
+  --lw-box: var(--color-ws-warm);
+}
+.lw-box[data-box='practice'] {
+  --lw-box: var(--color-ws-blue);
+}
+
+/* The header: what kind of box this is, said in words, then its own title. No band, no icon, no capitals. */
+.lw-box-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.lw-box-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+.lw-box-kind {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  color: var(--lw-box);
+}
+.lw-box-name {
+  display: block;
+  margin-top: 1px;
+  font-size: 16.5px;
+  font-weight: 630;
+  line-height: 1.45;
+  color: var(--color-ws-ink);
+}
+/* A title can start in lower case (what is left of "Lyceo example: the same…"). */
+.lw-box-name::first-letter {
+  text-transform: uppercase;
+}
+.lw-box-body {
+  margin-top: 10px;
+}
+.lw-flow-box > * {
+  margin-block: 0;
+}
+.lw-flow-box > * + * {
+  margin-top: 15px;
+}
+.lw-flow-box > :is(.lw-math, .lw-code, .lw-table),
+.lw-flow-box > :is(.lw-math, .lw-code, .lw-table) + * {
+  margin-top: 22px;
+}
+
+/* A definition, a result, a warning: a quiet tint of its own colour says where it starts and ends. */
+.lw-box:is([data-box='definition'], [data-box='theorem'], [data-box='note']) {
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--lw-box) 6%, #ffffff);
+}
+/* A worked example and a question to try are one piece each: these keep a surface of their own. */
+.lw-box:is([data-box='example'], [data-box='practice']) {
+  padding: 22px 26px 24px;
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 14px;
+  background: var(--color-ws-panel);
+}
+/*
+  A unit's Quick Check (the learning loop): a box of the lesson's own kind at the end of the unit, one question at a
+  time. It keeps the surface of a question to try, and the lesson's green for its name.
+*/
+.lw-box[data-box='check'] {
+  padding: 22px 26px 24px;
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 14px;
+  background: var(--color-ws-panel);
+}
+.lw-check:focus {
+  outline: none;
+}
+.lw-check-prompt {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--color-ws-ink);
+}
+.lw-check-prompt > p + p {
+  margin-top: 10px;
+}
+.lw-check-done {
+  font-size: 16px;
+  font-weight: 620;
+  line-height: 1.5;
+  color: var(--color-ws-green);
+}
+.lw-choices {
+  display: grid;
+  gap: 8px;
+}
+.lw-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 11px;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--color-ws-ink);
+}
+label.lw-choice {
+  cursor: pointer;
+  transition: border-color 150ms, background-color 150ms;
+}
+label.lw-choice:hover {
+  border-color: #b9bfb6;
+}
+.lw-choice > input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.lw-choice:has(input:checked) {
+  border-color: var(--color-grove);
+  background: color-mix(in srgb, var(--color-ws-green) 6%, #ffffff);
+}
+.lw-choice:has(input:focus-visible) {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+}
+.lw-choice-letter {
+  flex: none;
+  width: 1.1em;
+  font-weight: 650;
+  color: var(--color-ws-soft);
+}
+.lw-choice:has(input:checked) .lw-choice-letter {
+  color: var(--color-grove);
+}
+.lw-choice-text {
+  min-width: 0;
+}
+.lw-choice-yours {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ws-soft);
+}
+.lw-choice[data-picked='right'] {
+  border-color: var(--color-ws-green);
+  background: color-mix(in srgb, var(--color-ws-green) 7%, #ffffff);
+}
+.lw-choice[data-picked='wrong'] {
+  border-color: color-mix(in srgb, var(--color-ws-warm) 70%, #ffffff);
+  background: color-mix(in srgb, var(--color-ws-warm) 6%, #ffffff);
+}
+.lw-check-input {
+  display: block;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid #cfd4cb;
+  border-radius: 11px;
+  background: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--color-ws-ink);
+}
+.lw-check-input-short {
+  max-width: 18rem;
+}
+.lw-check-input::placeholder {
+  color: #8a918a;
+}
+.lw-check-input:focus-visible {
+  border-color: var(--color-grove);
+  outline: 3px solid var(--color-gold);
+  outline-offset: 1px;
+}
+.lw-check-quiet {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-ws-soft);
+  text-decoration: underline;
+  text-decoration-color: #c9cec6;
+  text-underline-offset: 4px;
+}
+.lw-check-quiet:hover {
+  color: var(--color-ws-ink);
+}
+.lw-check-quiet:disabled {
+  opacity: 0.6;
+}
+.lw-check-ask {
+  margin-bottom: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--color-ws-gold);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-ws-ink);
+}
+.lw-check-given {
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--color-ws-ink);
+}
+.lw-check-given > span:first-child {
+  margin-right: 6px;
+  color: var(--color-ws-soft);
+}
+/* The verdict: said in words first, its colour second. */
+.lw-verdict {
+  margin-top: 14px;
+  padding-left: 12px;
+  border-left: 3px solid var(--color-ws-rule);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--color-ws-ink);
+}
+.lw-verdict[data-verdict='correct'] {
+  border-left-color: var(--color-ws-green);
+}
+.lw-verdict[data-verdict='correct'] > strong {
+  color: var(--color-ws-green);
+}
+.lw-verdict:is([data-verdict='incorrect'], [data-verdict='partial']) {
+  border-left-color: var(--color-ws-warm);
+}
+.lw-verdict:is([data-verdict='incorrect'], [data-verdict='partial']) > strong {
+  color: var(--color-ws-warm);
+}
+.lw-check-solution {
+  margin-top: 14px;
+}
+.lw-check-solution > summary {
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 620;
+  color: var(--color-grove);
+}
+.lw-check-solution > .lw-check-prompt {
+  margin-top: 8px;
+}
+.lw-check-last {
+  margin-top: 16px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-ws-soft);
+}
+.lw-check-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-ws-soft);
+}
+/* An explanation the student asked for: a note above the new problem that goes with it, not a card in a card. */
+.lw-check-explain {
+  margin-bottom: 20px;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--color-ws-gold);
+}
+.lw-check-explain-title {
+  margin-bottom: 6px;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  color: var(--color-ws-ink);
+}
+.lw-check-source {
+  margin-top: 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-ws-soft);
+}
+/* What to keep: a list between two rules, the lesson's own summary. */
+.lw-box[data-box='takeaways'] {
+  padding: 20px 0 22px;
+  border-block: 1px solid var(--color-ws-rule);
+}
+.lw-box[data-box='takeaways'] ul.lw-list > li::marker {
+  color: var(--color-ws-gold);
+}
+/* The takeaways of an example: a note at its end, not a card inside a card. */
+.lw-box-aside {
+  margin-top: 20px;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--color-ws-gold);
+}
+.lw-box-aside > p {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  color: var(--color-ws-ink);
+}
+.lw-box-aside > div {
+  margin-top: 6px;
+}
+
+/* A box inside a box, and a figure inside one, take the box's width; they never set it. */
+.lw-box .lw-h3 {
+  font-size: 16.5px;
+}
+.lw-flow-box > .lw-h3 {
+  margin-top: 24px;
+}
+.lw-flow-box > .lw-h3 + * {
+  margin-top: 8px;
+}
+.lw-flow-box > .lw-figure,
+.lw-flow-box > .lw-figure + * {
+  margin-top: 24px;
+}
+.lw-flow-box > :first-child:not(.lw-math) {
+  margin-top: 0;
+}
+.lw-box-aside .lw-flow-box > * + * {
+  margin-top: 8px;
+}
+.lw-box-aside .lw-list > li + li {
+  margin-top: 0.3em;
+}
+
+/* ---------- figures: part of the page, in a quiet frame ---------- */
+
+.lw-figure-frame {
+  overflow: hidden;
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 14px;
+  background: var(--color-ws-panel);
+  font-family: var(--font-sans);
+  color: var(--color-ws-ink);
+}
+.lw-figure-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 18px 22px 0;
+}
+.lw-figure-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 620;
+  letter-spacing: -0.006em;
+  line-height: 1.3;
+  color: var(--color-ws-ink);
+  text-wrap: balance;
+}
+/* Whose figure it is, under its title: Lyceo's own, or drawn from values the lecture states. */
+.lw-figure-tag {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--color-ws-soft);
+}
+.lw-figure-body {
+  padding: 10px 22px 18px;
+}
+.lw-figure-goal,
+.lw-figure-look {
+  max-width: 62ch;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-ws-ink);
+}
+.lw-figure-look {
+  margin-top: 4px;
+  font-style: italic;
+  color: #3d443e;
+}
+.lw-figure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-ws-rule);
+}
+/*
+  The place a figure takes, held at about the figure's own height until the figure is there (figures/Slot). What is
+  in it fills it: the placeholder while the figure's code arrives, then the figure's own frame, so one frame is seen
+  from start to end and nothing under it moves.
+*/
+.lw-figure-slot,
+.lw-figure-place {
+  display: flex;
+  flex-direction: column;
+}
+.lw-figure-slot > *,
+.lw-figure-place > * {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+/* A figure whose place is held, and one that couldn't be drawn. */
+.lw-figure-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  border: 1px solid var(--color-ws-rule);
+  border-radius: 14px;
+  background: var(--color-ws-panel);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--color-ws-soft);
+}
+.lw-figure-missing {
+  flex-grow: 0;
+  width: 100%;
+  max-width: var(--lw-measure, 600px);
+  margin-inline: auto;
+  padding: 12px 16px;
+  border: 1px dashed #cfd4cb;
+  border-radius: 12px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-ws-soft);
+}
+
+/* ---------- inside a side panel: the same type, smaller ---------- */
+
+/* An answer of Ask Lyceo: simply the text, as in a chat. */
+.lw-answer :is(.lw-p, .lw-list) {
+  font-size: 15px;
+  line-height: 1.62;
+}
+.lw-answer > * {
+  margin-block: 0;
+}
+.lw-answer > * + * {
+  margin-top: 0.8em;
+}
+.lw-answer .lw-list > li + li {
+  margin-top: 0.35em;
+}
+.lw-answer .lw-h3 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.lw-answer .lw-code {
+  padding: 12px 14px;
+  font-size: 12.5px;
+}
+.lw-answer .lw-table > table {
+  font-size: 13.5px;
+}
+.lw-answer .lw-table :is(th, td) {
+  padding-right: 16px;
+}
+.lw-answer .lw-table :is(th, td):last-child {
+  padding-right: 0;
+}
+/* A box in an answer: its title and a rule down the side. */
+.lw-note {
+  padding-left: 12px;
+  border-left: 2px solid color-mix(in srgb, var(--color-ws-gold) 60%, transparent);
+}
+.lw-note-title {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+.lw-note > * + * {
+  margin-top: 8px;
+}
+
+/* ---------- movement ---------- */
+
+/* Nothing here moves on its own; what eases when the student acts stops easing for whoever asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .lw-progress > div,
+  .lw-progress-two > span,
+  label.lw-choice,
+  .lw-round {
+    transition: none;
+  }
+}

@@ -1,0 +1,1232 @@
+/*
+  The Tree of Knowledge on the approved picture (a development prototype). The picture is the scene; what is added
+  to it is laid on its own wood and stone: medallions that take the picture's light and cast shadows on its bark,
+  the course's name on its pedestal, the golden light in the grooves of its bark.
+
+  Every rule is under a class that starts with "tok-plate", or under ".tok-on-plate" (the tree's own root while this
+  scene is shown): nothing here can restyle the painted tree, the Knowledge Map list or another part of Lyceo.
+
+  Sizes inside ".tok-plate-world" are pixels of the picture; the camera scales that world. Names and controls stay
+  the size they are on screen.
+*/
+
+.tok-plate-scene {
+  --tok-k: 1;
+  --tok-ns: 1;
+  --tok-push: 0;
+  --tok-px: 0;
+  --tok-py: 0;
+  position: absolute;
+  inset: -64px 0 0 0;
+  /* Clipped, and never scrolled: a browser bringing a focused medallion "into view" must not shift the picture. */
+  overflow: hidden;
+  overflow: clip;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #33402b;
+}
+
+.tok.tok-fill .tok-plate-scene {
+  inset: 0;
+}
+
+/* On the page, the picture runs up behind the top bar (which is clear): the tree's root reaches the window's top
+   while the tree is shown, and the heading and the inspector keep their places under the bar. */
+.tok.tok-on-plate[data-view='tree']:not(.tok-fill) {
+  margin-top: -64px;
+  height: 100dvh;
+}
+
+.tok.tok-on-plate[data-view='tree']:not(.tok-fill) .tok-plate-scene {
+  inset: 0;
+}
+
+.tok.tok-on-plate[data-view='tree']:not(.tok-fill) .tok-head {
+  top: 76px;
+}
+
+.tok.tok-on-plate[data-view='tree']:not(.tok-fill) .tok-panel {
+  top: 76px;
+}
+
+.tok.tok-on-plate[data-view='tree']:not(.tok-fill) .tok-card {
+  margin-top: 32px;
+}
+
+.tok-plate-scene:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--tok-gold);
+}
+
+/* ---------- the two pictures: the whole tree, and the close-up that comes in over it ---------- */
+
+.tok-plate-stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* The whole tree stays under the close-up while that comes in, and rests once it is covered. */
+.tok-plate-scene[data-stage='close'] .tok-plate-stage[data-stage-of='course'] {
+  visibility: hidden;
+  transition: visibility 0s linear 1100ms;
+}
+
+/* The close-up arrives as the camera nears the limb: it comes in over the whole tree while that is still moving,
+   and keeps moving the same way until it rests (it grows by a few hundredths: --tok-enter). Leaving, it draws back
+   and clears, and the whole tree is there underneath, already gliding out. */
+.tok-plate-stage[data-stage-of='close'] {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(var(--tok-enter, 0.97));
+  transition:
+    opacity 420ms ease-in,
+    transform 520ms ease-in,
+    visibility 0s linear 520ms;
+}
+
+.tok-plate-scene[data-stage='close'] .tok-plate-stage[data-stage-of='close'] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 560ms cubic-bezier(0.3, 0.1, 0.3, 1) 320ms,
+    transform 1300ms cubic-bezier(0.16, 0.72, 0.24, 1) 320ms,
+    visibility 0s;
+}
+
+/* In a window too small to show all the close-up's seats beside the inspector, its camera follows what is being
+   looked at (the scene marks its picture for that): it glides there. Where they all fit, it never moves. */
+.tok-plate-stage[data-stage-of='close'] .tok-plate-world[data-pans] {
+  transition: transform 620ms var(--tok-ease);
+}
+
+/* With reduced motion one picture simply takes the other's place: no wait either. */
+.tok-on-plate[data-motion='reduced'] .tok-plate-stage,
+.tok-on-plate[data-motion='reduced'] .tok-plate-title,
+.tok-on-plate[data-motion='reduced'] .tok-plate-fronds,
+.tok-on-plate[data-motion='reduced'] .tok-head {
+  transition-delay: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tok-on-plate .tok-plate-stage,
+  .tok-on-plate .tok-plate-title,
+  .tok-on-plate .tok-plate-fronds,
+  .tok-on-plate .tok-head {
+    transition-delay: 0s !important;
+  }
+}
+
+/* Between the two, light: the camera passes under the canopy toward the low sun. */
+.tok-plate-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0;
+  background: radial-gradient(ellipse 74% 84% at var(--fx, 50%) var(--fy, 50%), rgba(255, 238, 186, 0.9) 0%, rgba(250, 210, 124, 0.5) 40%, rgba(240, 190, 96, 0) 80%);
+  animation: tok-plate-veil 1100ms ease-in-out 140ms both;
+}
+
+.tok-plate-veil[data-to='course'] {
+  animation-duration: 760ms;
+  animation-delay: 0ms;
+}
+
+@keyframes tok-plate-veil {
+  0% {
+    opacity: 0;
+  }
+  44% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- the approved hanging foliage: near the lens, in front of the close-up, and between the pictures ---------- */
+
+.tok-plate-fronds {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+.tok-plate-fronds[data-on] {
+  opacity: 1;
+  transition: opacity 900ms ease 620ms;
+}
+
+/* Each hangs from a point above or beside the scene and sways about it; leaning moves it more than the picture. */
+.tok-plate-frond {
+  position: absolute;
+  aspect-ratio: 760 / 888;
+  background: center / contain no-repeat;
+  pointer-events: none;
+  animation: tok-plate-hang 9s ease-in-out infinite;
+}
+
+/* Over the middle of the scene, from above: between the title and the inspector, clear of the limbs. */
+.tok-plate-frond[data-at='top'] {
+  left: 43%;
+  top: 0;
+  width: clamp(190px, 21%, 330px);
+  margin-top: clamp(-150px, -9.5%, -86px);
+  transform-origin: 18% 12%;
+  translate: calc(var(--tok-px) * -13px) calc(var(--tok-py) * -6px);
+  filter: brightness(0.84) saturate(0.94) blur(0.5px);
+}
+
+/* Right by the lens, from the left edge, under the limbs: larger, darker, out of focus. */
+.tok-plate-frond[data-at='left'] {
+  left: 0;
+  top: 52%;
+  width: clamp(250px, 30%, 440px);
+  margin-left: clamp(-190px, -12%, -110px);
+  transform-origin: 12% 10%;
+  translate: calc(var(--tok-px) * -24px) calc(var(--tok-py) * -11px);
+  filter: brightness(0.76) saturate(0.92);
+  animation-duration: 11.5s;
+  animation-delay: -4s;
+}
+
+@keyframes tok-plate-hang {
+  0%,
+  100% {
+    rotate: -1.4deg;
+  }
+  38% {
+    rotate: 1.1deg;
+  }
+  64% {
+    rotate: 1.7deg;
+  }
+}
+
+/* The leaves the camera passes through between the two pictures: they open outward as it goes in, and close back
+   as it comes out. */
+.tok-plate-passage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tok-plate-passage i {
+  position: absolute;
+  width: 46%;
+  aspect-ratio: 760 / 888;
+  background: center / contain no-repeat;
+  opacity: 0;
+  filter: brightness(0.72);
+  animation: tok-plate-pass 1050ms cubic-bezier(0.4, 0.1, 0.5, 1) 180ms both;
+}
+
+.tok-plate-passage i:nth-child(1) {
+  left: -6%;
+  top: -18%;
+  --go: -34% -30%;
+  transform-origin: 20% 20%;
+}
+
+.tok-plate-passage i:nth-child(2) {
+  right: -10%;
+  top: -22%;
+  --go: 36% -28%;
+  transform: scaleX(-1);
+  transform-origin: 80% 20%;
+}
+
+.tok-plate-passage i:nth-child(3) {
+  left: 6%;
+  bottom: -52%;
+  --go: -22% 40%;
+  transform-origin: 30% 60%;
+}
+
+.tok-plate-passage[data-to='course'] i {
+  animation-direction: reverse;
+  animation-duration: 760ms;
+  animation-delay: 0ms;
+}
+
+@keyframes tok-plate-pass {
+  0% {
+    opacity: 0;
+    scale: 1;
+    translate: 0 0;
+  }
+  36% {
+    opacity: 0.94;
+  }
+  100% {
+    opacity: 0;
+    scale: 2.7;
+    translate: var(--go);
+  }
+}
+
+/* While the camera glides, the scene sets will-change on the world, and takes it off when the glide ends: the
+   browser then draws the medallions and names again at the size they have arrived at, so they stay sharp. */
+.tok-plate-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.tok-plate-img,
+.tok-plate-live {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.tok-plate-mirror {
+  left: 100%;
+  transform: scaleX(-1);
+}
+
+/* An experiment of the development gallery: the whole tree framed looser than the picture allows. Above the picture's
+   top edge the scene has no picture to show, so it shows the picture again, mirrored at that edge and out of focus;
+   a little below the edge the picture itself goes out of focus, so no line shows where it ends. A stand-in for a
+   taller picture, to judge the framing by; the product never draws it. It is two strips of the picture (its own
+   rows under the edge, and those rows mirrored above it) blurred as one, so the blur has picture on both sides. */
+.tok-plate-past {
+  --feather: 96px;
+  --strip: calc(var(--past) + var(--feather) + 64px);
+  position: absolute;
+  left: 0;
+  top: calc(var(--past) * -1);
+  width: 100%;
+  height: calc(var(--past) + var(--feather));
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 var(--past), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 var(--past), transparent 100%);
+}
+
+/* The middle of the two strips is the picture's own edge. */
+.tok-plate-past > span {
+  position: absolute;
+  left: 0;
+  top: calc(var(--past) - var(--strip));
+  width: 100%;
+  height: calc(var(--strip) * 2);
+  filter: blur(16px);
+}
+
+.tok-plate-past i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: var(--strip);
+  background: var(--plate) no-repeat 0 0 / 100% auto;
+  transform: scaleY(-1);
+}
+
+.tok-plate-past i + i {
+  top: var(--strip);
+  transform: none;
+}
+
+/* The living picture fades in over the still one once its first frame is drawn. */
+.tok-plate-live {
+  opacity: 0;
+  transition: opacity 700ms ease;
+}
+
+.tok-plate-live[data-on] {
+  opacity: 1;
+}
+
+/* ---------- shadows: on the bark only, darker where metal meets wood ---------- */
+
+.tok-plate-shadows {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+.tok-plate-shadows i {
+  --r: calc(var(--s) * var(--tok-ns) * 0.5px);
+  position: absolute;
+  left: calc(var(--x) * 1px);
+  top: calc(var(--y) * 1px);
+  width: 0;
+  height: 0;
+  transition: opacity 500ms var(--tok-ease);
+}
+
+.tok-plate-shadows i[data-dim] {
+  opacity: 0.35;
+}
+
+/* The shadow it casts, away from the light. */
+.tok-plate-shadows i::before {
+  content: '';
+  position: absolute;
+  width: calc(var(--r) * 2.8);
+  height: calc(var(--r) * 2.8);
+  left: calc(var(--r) * -1.4 - var(--lx) * var(--r) * 0.42);
+  top: calc(var(--r) * -1.4 - var(--ly) * var(--r) * 0.42);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(44, 24, 6, 0.6) 0%, rgba(44, 24, 6, 0.5) 52%, rgba(44, 24, 6, 0.2) 76%, rgba(44, 24, 6, 0) 100%);
+}
+
+/* The dark line where its edge touches the bark. */
+.tok-plate-shadows i::after {
+  content: '';
+  position: absolute;
+  width: calc(var(--r) * 2.36);
+  height: calc(var(--r) * 2.36);
+  left: calc(var(--r) * -1.18);
+  top: calc(var(--r) * -1.18);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(28, 14, 2, 0) 80%, rgba(28, 14, 2, 0.5) 89%, rgba(28, 14, 2, 0) 100%);
+}
+
+/* ---------- the golden light: in the bark's own grooves ---------- */
+
+.tok-plate-energy {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+/* At rest: as bright as the share of the limb's skills that are confirmed. It breathes, slowly: the whole drawing
+   fades a little and back, which a browser does without drawing it again. */
+.tok-plate-rest {
+  will-change: opacity;
+  animation: tok-plate-breathe 7s ease-in-out infinite;
+}
+
+.tok-plate-rest image {
+  transition: opacity 1200ms ease;
+}
+
+@keyframes tok-plate-breathe {
+  0%,
+  100% {
+    opacity: 0.86;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* A skill confirmed: the light climbs the limb's strand of the trunk and runs the limb to its medallion, then
+   settles back to the limb's light at rest. */
+.tok-plate-run {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: tok-plate-run var(--run, 700ms) cubic-bezier(0.45, 0.05, 0.3, 1) var(--delay, 0ms) forwards;
+}
+
+@keyframes tok-plate-run {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Its bright head: a short stretch of light that travels ahead of the glow. */
+.tok-plate-head {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-dasharray: 0.2 1.4;
+  stroke-dashoffset: 0.2;
+  animation: tok-plate-head var(--run, 700ms) cubic-bezier(0.45, 0.05, 0.3, 1) var(--delay, 0ms) forwards;
+}
+
+@keyframes tok-plate-head {
+  to {
+    stroke-dashoffset: -1.05;
+  }
+}
+
+.tok-plate-flare {
+  animation: tok-plate-flare 3000ms ease-out forwards;
+}
+
+@keyframes tok-plate-flare {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.tok-plate-flare .tok-plate-bright {
+  filter: brightness(1.35) saturate(1.25);
+}
+
+/* The bloom of light on the bark where it arrives. */
+.tok-plate-bloom {
+  position: absolute;
+  left: calc(var(--x) * 1px);
+  top: calc(var(--y) * 1px);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.tok-plate-bloom::before {
+  content: '';
+  position: absolute;
+  width: calc(var(--s) * 6px);
+  height: calc(var(--s) * 6px);
+  left: calc(var(--s) * -3px);
+  top: calc(var(--s) * -3px);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 244, 204, 0.95) 0%, rgba(250, 214, 120, 0.6) 22%, rgba(244, 196, 92, 0.22) 48%, rgba(244, 196, 92, 0) 100%);
+  opacity: 0;
+  transform: scale(0.25);
+  animation: tok-plate-bloom 1500ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms) forwards;
+}
+
+@keyframes tok-plate-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+/* ---------- the course's name, carved in the pedestal's face ---------- */
+
+.tok-plate-inscription {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-weight: 600;
+  text-transform: uppercase;
+  text-align: center;
+  line-height: 1.12;
+  white-space: nowrap;
+}
+
+.tok-plate-inscription span {
+  grid-area: 1 / 1;
+}
+
+/* The lit lower lip of each cut: the light comes from the upper left. */
+.tok-plate-cut-light {
+  color: rgba(255, 248, 228, 0.62);
+  transform: translate(0.9px, 1.1px);
+}
+
+/* The cut itself: darker stone, and the stone's own dappled light still crosses it. */
+.tok-plate-cut {
+  color: rgba(104, 76, 34, 0.94);
+  mix-blend-mode: multiply;
+  text-shadow: -0.5px -0.6px 0.6px rgba(64, 42, 14, 0.55);
+}
+
+/* ---------- medallions: the approved travertine in its brass rim, on the bark, in the picture's light ---------- */
+
+.tok-plate-node {
+  position: absolute;
+  left: calc(var(--x) * 1px);
+  top: calc(var(--y) * 1px);
+  width: 0;
+  height: 0;
+  z-index: 2;
+  transition: opacity 500ms var(--tok-ease);
+}
+
+.tok-plate-node.is-open {
+  z-index: 4;
+}
+
+.tok-plate-node.is-selected {
+  z-index: 6;
+}
+
+.tok-plate-node:hover,
+.tok-plate-node:focus-within {
+  z-index: 8;
+}
+
+/* While something else has the student's attention, a medallion steps back: darker and quieter. */
+.tok-plate-node.is-dim .tok-plate-occlude {
+  filter: brightness(0.84) saturate(0.72);
+  transition: filter 500ms var(--tok-ease);
+}
+
+/* Medallions that come out together arrive one after another. */
+.tok-plate-node[data-rank='part'],
+.tok-plate-node[data-rank='skill'] {
+  animation: tok-plate-arrive 560ms var(--tok-ease) calc(var(--wait, 280ms) + var(--i, 0) * 90ms) backwards;
+}
+
+.tok-plate-node[data-rank='skill'] {
+  --wait: 60ms;
+}
+
+@keyframes tok-plate-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+/* A branch that just joined the course: its medallion settles onto its limb. */
+.tok-plate-node.is-new {
+  animation: tok-plate-arrive 900ms var(--tok-ease) 200ms backwards;
+}
+
+.tok-plate-occlude {
+  --box: calc(var(--s) * 2.5px);
+  position: absolute;
+  left: calc(var(--box) / -2);
+  top: calc(var(--box) / -2);
+  width: var(--box);
+  height: var(--box);
+  display: grid;
+  place-items: center;
+  /* Only the medallion itself takes the pointer: this box is wider, to hold its glow. */
+  pointer-events: none;
+}
+
+/* Foliage that hangs in front of the limb hides what it covers: the picture's own leaves, cut by its depth. */
+.tok-plate-occlude[data-masked] {
+  -webkit-mask-image: var(--occlusion);
+  mask-image: var(--occlusion);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: calc(var(--pw) * 1px) calc(var(--ph) * 1px);
+  mask-size: calc(var(--pw) * 1px) calc(var(--ph) * 1px);
+  -webkit-mask-position: calc((var(--x) - var(--s) * 1.25) * -1px) calc((var(--y) - var(--s) * 1.25) * -1px);
+  mask-position: calc((var(--x) - var(--s) * 1.25) * -1px) calc((var(--y) - var(--s) * 1.25) * -1px);
+}
+
+.tok-plate-medal {
+  --d: calc(var(--s) * 1px);
+  /* What the state lays on the stone (nothing, for plain travertine), and the colour of what is engraved in it. */
+  --tint: none;
+  --tint-a: 0;
+  --ink: #24483a;
+  --ink-lip: rgba(255, 250, 236, 0.6);
+  --gloss: 0.1;
+  --glint: 0.22;
+  --aura: rgba(0, 0, 0, 0);
+  position: relative;
+  width: var(--d);
+  height: var(--d);
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  pointer-events: auto;
+  isolation: isolate;
+  background: var(--medal) center / 100% 100% no-repeat;
+  /* It lies on the bark, turned as the bark faces under it: narrowed along the way the bark leans (--ta, --tf). */
+  transform: scale(var(--tok-ns)) rotate(calc(var(--ta) * 1deg)) scaleX(var(--tf)) rotate(calc(var(--ta) * -1deg));
+  box-shadow: 0 0 calc(var(--s) * 0.2px) calc(var(--s) * 0.015px) var(--aura);
+  /* As lit as the bark it sits on; and the dark line of its own thickness, on the side away from the light. */
+  filter: brightness(calc(0.86 + var(--lit) * 0.46)) saturate(0.97) drop-shadow(calc(var(--lx) * -1.1px) calc(var(--ly) * -1.5px + 0.4px) 1.4px rgba(22, 11, 2, 0.62));
+  transition:
+    transform 300ms var(--tok-ease),
+    filter 300ms var(--tok-ease);
+}
+
+/* Under the hand, or chosen, it turns a little toward the viewer. */
+.tok-plate-medal:hover {
+  transform: scale(calc(var(--tok-ns) * 1.06)) rotate(calc(var(--ta) * 1deg)) scaleX(calc((var(--tf) + 1) / 2)) rotate(calc(var(--ta) * -1deg));
+  filter: brightness(calc(0.93 + var(--lit) * 0.46)) saturate(1) drop-shadow(calc(var(--lx) * -1.1px) calc(var(--ly) * -1.5px + 0.4px) 1.4px rgba(22, 11, 2, 0.62));
+}
+
+.tok-plate-node.is-selected .tok-plate-medal {
+  transform: scale(calc(var(--tok-ns) * 1.08)) rotate(calc(var(--ta) * 1deg)) scaleX(calc((var(--tf) + 1) / 2)) rotate(calc(var(--ta) * -1deg));
+}
+
+.tok-plate-medal:focus-visible {
+  outline: 3px solid var(--tok-ivory);
+  outline-offset: 4px;
+}
+
+/* Chosen: a fine line of light round the rim, and a little of it on the bark. No halo larger than the medallion. */
+.tok-plate-node.is-selected .tok-plate-medal::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 240, 196, 0.95);
+  box-shadow:
+    0 0 9px 1px rgba(246, 214, 132, 0.6),
+    inset 0 0 6px rgba(246, 214, 132, 0.35);
+  pointer-events: none;
+}
+
+/* A branch's rim says its share of skills confirmed: that much of the brass is polished bright, the part due a
+   review keeps a patina, the rest is left dull. The same share the heading and the inspector say in words. */
+.tok-plate-medal-rim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  background: conic-gradient(
+    rgba(255, 243, 208, 0.82) 0 calc(var(--c) * 1turn - 0.008turn),
+    rgba(204, 206, 168, 0.5) calc(var(--c) * 1turn + 0.008turn) calc((var(--c) + var(--r)) * 1turn - 0.008turn),
+    rgba(38, 24, 8, 0.5) calc((var(--c) + var(--r)) * 1turn + 0.008turn) 1turn
+  );
+  -webkit-mask-image: radial-gradient(ellipse var(--mf-rx) var(--mf-ry) at var(--mf-cx) var(--mf-cy), rgba(0, 0, 0, 0) 98%, #000 100%), var(--medal);
+  mask-image: radial-gradient(ellipse var(--mf-rx) var(--mf-ry) at var(--mf-cx) var(--mf-cy), rgba(0, 0, 0, 0) 98%, #000 100%), var(--medal);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+/* All of it, or none of it: one metal all round, with no seam where a share would begin. */
+.tok-plate-medal[data-share='all'] .tok-plate-medal-rim {
+  background: rgba(255, 243, 208, 0.82);
+}
+
+.tok-plate-medal[data-share='none'] .tok-plate-medal-rim {
+  background: rgba(38, 24, 8, 0.5);
+}
+
+/* The stone face, where the picture has it. A state's material is laid over the stone, so its grain shows through. */
+.tok-plate-medal-face {
+  position: absolute;
+  left: var(--mf-l);
+  top: var(--mf-t);
+  width: var(--mf-w);
+  height: var(--mf-h);
+  border-radius: 50%;
+  transform: rotate(var(--mf-turn));
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+
+.tok-plate-medal-face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--tint);
+  opacity: var(--tint-a);
+  mix-blend-mode: multiply;
+  box-shadow: inset calc(var(--lx) * -1.6px) calc(var(--ly) * -1.6px) 2.6px rgba(20, 10, 0, 0.4);
+  transition: opacity 500ms ease;
+}
+
+/* The sheen of a polished or glazed face, on the light's side. */
+.tok-plate-medal-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle at calc(50% + var(--lx) * 26%) calc(50% + var(--ly) * 26%), rgba(255, 250, 230, var(--gloss)) 0%, rgba(255, 246, 214, calc(var(--gloss) * 0.35)) 26%, rgba(255, 246, 214, 0) 54%);
+}
+
+/* Engraved: the cut is dark, and its far lip catches the light. */
+.tok-plate-medal-glyph {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(calc(var(--lx) * -0.7px) calc(var(--ly) * -0.7px) 0 var(--ink-lip));
+}
+
+.tok-plate-medal-number {
+  font: 600 calc(var(--s) * 0.44px) / 1 var(--font-display);
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.01em;
+}
+
+/* The picture's own light across it: the scene around the medallion, gathered small as a rounded surface gathers
+   it. Where the sky is bright beside it, so is that side of it. */
+.tok-plate-medal-light {
+  --span: calc(var(--s) * 6px);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  opacity: 0.3;
+  background-image: var(--light-map);
+  background-repeat: no-repeat;
+  background-size: var(--span) auto;
+  background-position: calc(var(--s) * 0.5px - var(--x) / var(--pw) * var(--span)) calc(var(--s) * 0.5px - var(--y) / var(--pw) * var(--span));
+  filter: contrast(1.25) saturate(0.6);
+  -webkit-mask-image: var(--medal);
+  mask-image: var(--medal);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+/* The sun's glint on the rim, on the light's side. It shifts a little as the viewer leans, as polished metal does. */
+.tok-plate-medal-glint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    circle at calc(50% + var(--lx) * 43% + var(--tok-px) * 4%) calc(50% + var(--ly) * 43% + var(--tok-py) * 4%),
+    rgba(255, 250, 230, var(--glint)) 0%,
+    rgba(255, 244, 208, calc(var(--glint) * 0.4)) 10%,
+    rgba(255, 240, 200, 0) 24%
+  );
+  -webkit-mask-image: var(--medal);
+  mask-image: var(--medal);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+/* Gilt: confirmed. Gold leaf on the stone, and the only finish with a little light of its own. */
+.tok-plate-medal[data-finish='gold'] {
+  --tint: radial-gradient(circle at 36% 28%, #fbeab0 0%, #edc463 36%, #cd9a3c 78%, #a87a28 100%);
+  --tint-a: 0.93;
+  --ink: #62400e;
+  --ink-lip: rgba(255, 246, 206, 0.7);
+  --gloss: 0.3;
+  --glint: 0.46;
+  --aura: rgba(248, 214, 122, 0.34);
+}
+
+/* Gilt with a patina: confirmed, and due for a review. */
+.tok-plate-medal[data-finish='patina'] {
+  --tint: radial-gradient(circle at 36% 28%, #f6efca 0%, #d6c886 40%, #a3a468 80%, #7f8656 100%);
+  --tint-a: 0.96;
+  --ink: #474420;
+  --ink-lip: rgba(246, 240, 206, 0.55);
+  --gloss: 0.2;
+  --glint: 0.3;
+}
+
+/* Green enamel: learning. */
+.tok-plate-medal[data-finish='enamel'] {
+  --tint: radial-gradient(circle at 38% 30%, #5fb487 0%, #2c7a54 36%, #175238 74%, #0d3825 100%);
+  --tint-a: 0.98;
+  --ink: #f4e3ad;
+  --ink-lip: rgba(6, 30, 18, 0.55);
+  --gloss: 0.3;
+  --glint: 0.34;
+}
+
+/* Bronze: needs practice. A warm, quiet metal; never a warning colour. */
+.tok-plate-medal[data-finish='bronze'] {
+  --tint: radial-gradient(circle at 36% 28%, #eab887 0%, #c17d47 38%, #96572a 78%, #74401c 100%);
+  --tint-a: 0.97;
+  --ink: #2f1a08;
+  --ink-lip: rgba(250, 226, 190, 0.45);
+  --gloss: 0.22;
+  --glint: 0.3;
+}
+
+/* The light arriving: a flash as it reaches the medallion, then its new finish. */
+.tok-plate-node.is-lighting .tok-plate-medal {
+  animation: tok-plate-light 1500ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms) backwards;
+}
+
+@keyframes tok-plate-light {
+  0% {
+    filter: brightness(calc(0.86 + var(--lit) * 0.46)) saturate(0.97);
+  }
+  12% {
+    filter: brightness(1.9) saturate(1.15);
+    transform: scale(calc(var(--tok-ns) * 1.18));
+  }
+  100% {
+    filter: brightness(calc(0.86 + var(--lit) * 0.46)) saturate(0.97);
+  }
+}
+
+/* ---------- names: forest-green plaques, tucked behind their medallions, always the size they are on screen ---------- */
+
+.tok-plate-names {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tok-plate-name {
+  position: absolute;
+  left: calc(var(--x) * 1px);
+  top: calc(var(--y) * 1px);
+  width: 0;
+  height: 0;
+  transform: scale(calc(1 / var(--tok-k)));
+  transform-origin: 0 0;
+  pointer-events: none;
+  transition: opacity 320ms var(--tok-ease);
+}
+
+.tok-plate-name.is-quiet {
+  opacity: 0;
+}
+
+.tok-plate-name > span {
+  /* From the medallion's middle to its edge, on screen. */
+  --half: calc(var(--s) * var(--tok-ns) * var(--tok-k) * 0.5px);
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 178px;
+  padding: 7px 14px 8px;
+  border-radius: 13px;
+  color: var(--tok-ivory);
+  background: linear-gradient(180deg, rgba(30, 64, 44, 0.94), rgba(18, 43, 30, 0.95));
+  box-shadow:
+    inset 0 0 0 1px rgba(214, 186, 120, 0.22),
+    inset 0 1px 0 rgba(255, 240, 200, 0.12),
+    0 8px 18px -8px rgba(6, 14, 8, 0.8);
+  font: 600 14px/17.5px var(--font-sans);
+  letter-spacing: 0.003em;
+  text-wrap: balance;
+}
+
+.tok-plate-name[data-rank='skill'] > span {
+  max-width: 220px;
+  padding: 5px 11px 6px;
+  border-radius: 11px;
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 16px;
+}
+
+/* Beside it: the plaque starts behind the medallion's edge, as a tag fixed to it. */
+.tok-plate-name[data-side='right'] > span {
+  left: calc(var(--half) - 13px);
+  top: 0;
+  padding-left: 24px;
+  transform: translateY(-50%);
+}
+
+.tok-plate-name[data-side='left'] > span {
+  right: calc(var(--half) - 13px);
+  top: 0;
+  padding-right: 24px;
+  transform: translateY(-50%);
+  text-align: right;
+}
+
+.tok-plate-name[data-side='below'] > span {
+  left: 0;
+  top: calc(var(--half) + 7px);
+  transform: translateX(calc(-50% + var(--shift, 0px)));
+  text-align: center;
+}
+
+.tok-plate-name[data-side='above'] > span {
+  left: 0;
+  bottom: calc(var(--half) + 7px);
+  transform: translateX(calc(-50% + var(--shift, 0px)));
+  text-align: center;
+}
+
+.tok-plate-name b {
+  font-weight: inherit;
+  overflow-wrap: anywhere;
+}
+
+.tok-plate-name .tok-check {
+  flex: none;
+  color: #f3d27a;
+}
+
+/* ---------- over the scene: depth of field, the picture's edges, dust in the light ---------- */
+
+/* Pushed in on a limb, the rest of the picture falls out of focus and into shade. */
+.tok-plate-dof {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: var(--tok-push);
+  background: radial-gradient(ellipse 62% 72% at var(--fx, 50%) var(--fy, 50%), rgba(8, 20, 12, 0) 58%, rgba(8, 20, 12, 0.5) 100%);
+  -webkit-backdrop-filter: blur(3px) saturate(0.9);
+  backdrop-filter: blur(3px) saturate(0.9);
+  -webkit-mask-image: radial-gradient(ellipse 60% 70% at var(--fx, 50%) var(--fy, 50%), rgba(0, 0, 0, 0) 62%, #000 100%);
+  mask-image: radial-gradient(ellipse 60% 70% at var(--fx, 50%) var(--fy, 50%), rgba(0, 0, 0, 0) 62%, #000 100%);
+}
+
+.tok-plate-scene[data-pushed] .tok-plate-dof {
+  visibility: visible;
+}
+
+.tok-plate-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 120% 100% at 50% 46%, rgba(10, 22, 12, 0) 62%, rgba(10, 22, 12, 0.34) 100%),
+    linear-gradient(180deg, rgba(10, 24, 14, 0.3) 0, rgba(10, 24, 14, 0) 120px);
+}
+
+.tok-plate-motes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ---------- over the close-up: where the student is, as approved (forest green on a haze of light) ---------- */
+
+.tok-plate-title {
+  position: absolute;
+  left: 44px;
+  top: 12px;
+  z-index: 3;
+  max-width: 460px;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    opacity 300ms ease,
+    transform 300ms ease;
+}
+
+.tok.tok-on-plate[data-view='tree']:not(.tok-fill) .tok-plate-title {
+  top: 78px;
+}
+
+.tok-plate-title[data-on] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 520ms ease 700ms,
+    transform 520ms ease 700ms;
+}
+
+.tok-plate-title::before {
+  content: '';
+  position: absolute;
+  inset: -70px -120px -54px -90px;
+  z-index: -1;
+  background: radial-gradient(ellipse 60% 62% at 38% 46%, rgba(252, 248, 236, 0.84), rgba(252, 248, 236, 0.6) 46%, rgba(252, 248, 236, 0) 82%);
+}
+
+.tok-plate-title-kicker {
+  font: 600 12px/1.4 var(--font-sans);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #4a5a4c;
+}
+
+.tok-plate-title-kicker button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #8a6c28;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tok-plate-title-kicker button:hover {
+  background: rgba(195, 163, 100, 0.2);
+}
+
+.tok-plate-title-kicker button:focus-visible {
+  outline: 2px solid var(--tok-forest);
+  outline-offset: 1px;
+}
+
+.tok-plate-title-name {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.06;
+  letter-spacing: -0.018em;
+  color: var(--tok-forest);
+  text-wrap: balance;
+}
+
+.tok-plate-title-tally {
+  margin-top: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: #2f4337;
+}
+
+.tok-plate-title-tally span + span::before {
+  content: '·';
+  margin: 0 9px;
+  color: #8a7a52;
+}
+
+/* ---------- pages: the parts the wood has no place for right now, a press away ---------- */
+
+.tok-plate-pagers {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.tok-plate-pager {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 6px 5px 14px;
+  border-radius: 999px;
+  background: rgba(252, 249, 242, 0.94);
+  border: 1px solid rgba(201, 180, 140, 0.55);
+  box-shadow: 0 14px 30px -18px rgba(40, 30, 10, 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.tok-plate-pager-label {
+  margin-right: 7px;
+  font: 600 11px/1 var(--font-sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #6a6a54;
+}
+
+.tok-plate-pager-now {
+  padding: 0 8px;
+  font: 600 13px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: #2a4234;
+}
+
+.tok-plate-pager button {
+  height: 32px;
+  min-width: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #2a4234;
+  font: 600 13px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.tok-plate-pager button:hover {
+  background: rgba(195, 163, 100, 0.18);
+}
+
+.tok-plate-pager button[aria-current='true'] {
+  background: var(--tok-forest);
+  color: var(--tok-ivory);
+}
+
+.tok-plate-pager button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tok-plate-pager button:focus-visible {
+  outline: 2px solid var(--tok-forest);
+  outline-offset: 2px;
+}
+
+/* ---------- the page's heading, under the canopy: ivory on the shade of the leaves ---------- */
+
+.tok-on-plate[data-view='tree'] .tok-head {
+  max-width: 470px;
+}
+
+.tok-on-plate[data-view='tree'] .tok-head::before {
+  inset: -90px -70px -60px -120px;
+  background: radial-gradient(ellipse 58% 60% at 40% 46%, rgba(8, 22, 14, 0.9), rgba(8, 22, 14, 0.66) 46%, rgba(8, 22, 14, 0) 80%);
+}
+
+.tok-on-plate[data-view='tree'] .tok-title {
+  font-size: 38px;
+}
+
+/* While a branch is explored, the inspector says where the student is and what the counts are: the heading steps
+   out of the picture (it stays the page's heading for a screen reader) and leaves the limb in sight. */
+.tok-on-plate[data-view='tree'] .tok-head {
+  /* It comes back once the close-up's own title has cleared. */
+  transition: opacity 400ms var(--tok-ease) 260ms;
+}
+
+.tok-on-plate[data-view='tree']:has(.tok-panel) .tok-head {
+  opacity: 0;
+  transition-delay: 0s;
+}
+
+.tok-on-plate[data-view='tree'] .tok-lede {
+  font-size: 14px;
+}
+
+.tok-on-plate[data-view='tree'] .tok-kicker {
+  color: rgba(245, 240, 229, 0.82);
+}
+
+.tok-on-plate[data-view='tree'] .tok-kicker b {
+  color: #ecd391;
+}
+
+.tok-on-plate[data-view='tree'] .tok-title {
+  color: #fbf6ea;
+  text-shadow: 0 2px 18px rgba(4, 12, 6, 0.55);
+}
+
+.tok-on-plate[data-view='tree'] .tok-lede,
+.tok-on-plate[data-view='tree'] .tok-tally {
+  color: rgba(245, 240, 229, 0.9);
+}
+
+.tok-on-plate[data-view='tree'] .tok-tally strong {
+  color: #fbf6ea;
+}
+
+/*
+  Reduced motion: the tree's own stylesheet stops every animation and glide under ".tok" (the system setting, or
+  data-motion='reduced'). The scene then leaves out the living picture, the dust and the travelling light as well:
+  the still picture, the same medallions, the same counts.
+*/

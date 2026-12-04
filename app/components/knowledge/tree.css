@@ -1,0 +1,710 @@
+/*
+  The Tree of Knowledge (Discovery Mode): a monumental olive in a courtyard, its lectures as branches and its skills
+  as medallions. Every rule here is under a class that starts with "tok", put only on the tree's page and on its
+  development gallery: nothing here can restyle another part of Lyceo.
+
+  Colours: the approved palette — forest #193D2B, antique gold #C3A364, ivory #F5F0E5, limestone #D7CCB8, olive
+  #78916A, golden light #EBD59A, marble #FCFAF6, ink #202D24 — next to the app's own tokens where they agree.
+
+  Sizes are in px. The world (trunk, limbs, medallions) is drawn at its own scale and the camera scales it; labels
+  and controls stay the size they are on screen.
+*/
+
+.tok {
+  --tok-forest: #193d2b;
+  --tok-gold: #c3a364;
+  --tok-ivory: #f5f0e5;
+  --tok-limestone: #d7ccb8;
+  --tok-olive: #78916a;
+  --tok-light: #ebd59a;
+  --tok-marble: #fcfaf6;
+  --tok-ink: #202d24;
+  --tok-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  position: relative;
+  height: calc(100dvh - 64px);
+  min-height: 560px;
+  overflow: hidden;
+  color: var(--tok-ink);
+  font-family: var(--font-sans);
+}
+
+.tok.tok-fill {
+  height: 100%;
+}
+
+/* ---------- the scene: everything the camera moves over, up behind the top bar ---------- */
+
+.tok-scene {
+  position: absolute;
+  inset: -64px 0 0 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  background: #efe6d4;
+}
+
+.tok.tok-fill .tok-scene {
+  inset: 0;
+}
+
+.tok-scene.is-dragging {
+  cursor: grabbing;
+}
+
+.tok-scene:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--tok-gold);
+}
+
+.tok-env {
+  position: absolute;
+  inset: -5%;
+  pointer-events: none;
+  transform-origin: 50% 60%;
+}
+
+.tok-env img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+  filter: blur(2.6px) saturate(1.02) brightness(0.98) contrast(1.04);
+}
+
+/* Warm haze over the courtyard: the light comes from the upper left, the ground falls into shade. */
+.tok-haze {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 55% at 16% 0%, rgba(255, 236, 190, 0.5), rgba(255, 232, 180, 0) 70%),
+    radial-gradient(ellipse 46% 40% at 50% 34%, rgba(255, 228, 160, 0.22), rgba(255, 228, 160, 0) 75%),
+    linear-gradient(180deg, rgba(246, 238, 222, 0.26) 0%, rgba(246, 238, 222, 0) 28%, rgba(40, 30, 16, 0) 62%, rgba(42, 30, 14, 0.34) 100%);
+}
+
+.tok-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  --tok-ns: 1;
+  --tok-ls: 1;
+}
+
+/* While the camera moves, the browser keeps the picture it has and scales it; it redraws once the move ends. */
+.tok-world.is-moving {
+  will-change: transform;
+}
+
+.tok-svg {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.tok-svg .is-dim {
+  opacity: 0.4;
+}
+
+/* Light over the whole scene: a sun-warmed upper left, a soft vignette. */
+.tok-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 48% 42% at 20% 12%, rgba(255, 226, 150, 0.32), rgba(255, 226, 150, 0) 70%),
+    radial-gradient(ellipse 120% 90% at 50% 45%, rgba(0, 0, 0, 0) 58%, rgba(36, 26, 12, 0.26) 100%);
+  mix-blend-mode: soft-light;
+}
+
+.tok-foreground {
+  position: absolute;
+  pointer-events: none;
+  filter: blur(5px);
+  opacity: 0.85;
+}
+
+/* ---------- medallions ---------- */
+
+.tok-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px));
+  transition:
+    transform 600ms var(--tok-ease),
+    opacity 420ms var(--tok-ease);
+}
+
+.tok-node.is-leaf {
+  z-index: 3;
+}
+
+.tok-node.is-focus {
+  z-index: 4;
+}
+
+.tok-node.is-selected {
+  z-index: 6;
+}
+
+.tok-node:hover,
+.tok-node:focus-within {
+  z-index: 8;
+}
+
+.tok-node.is-dim {
+  opacity: 0.42;
+}
+
+/* A leaf opening grows out of the olive it was on its branch. */
+@starting-style {
+  .tok-node[data-from] {
+    transform: translate(calc(var(--ox) * 1px), calc(var(--oy) * 1px));
+    opacity: 0;
+  }
+}
+
+.tok-node-scale {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: scale(var(--tok-ns));
+  transform-origin: 0 0;
+}
+
+.tok-medallion {
+  --s: 64px;
+  position: absolute;
+  left: calc(var(--s) / -2);
+  top: calc(var(--s) / -2);
+  width: var(--s);
+  height: var(--s);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition:
+    transform 260ms var(--tok-ease),
+    box-shadow 260ms var(--tok-ease),
+    filter 260ms var(--tok-ease);
+}
+
+.tok-node.is-leaf .tok-medallion {
+  --s: 48px;
+}
+
+.tok-medallion:hover {
+  transform: translateY(-1.5px) scale(1.05);
+  filter: brightness(1.05);
+}
+
+.tok-node.is-selected .tok-medallion {
+  transform: scale(1.1);
+}
+
+.tok-medallion:focus-visible {
+  outline: 3px solid var(--tok-ivory);
+  outline-offset: 3px;
+  border-radius: 50%;
+}
+
+/* The glyph engraved in the medallion. */
+.tok-medallion .tok-glyph {
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 1px 0 rgba(255, 252, 236, 0.55)) drop-shadow(0 -1px 0 rgba(40, 26, 6, 0.4));
+}
+
+/* Polished gold: confirmed. Warm and lit, with a glow of its own. */
+.tok-medallion[data-finish='gold'] {
+  color: #6b4a12;
+  background:
+    radial-gradient(circle at 34% 28%, #fff6d2 0%, #f6dc8c 16%, #dcae4f 40%, #b07f2a 66%, #7d5717 86%, #5c3f10 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 250, 225, 0.95),
+    inset 0 -4px 7px rgba(84, 52, 8, 0.55),
+    0 0 0 2px #c9a24e,
+    0 0 0 3.5px rgba(70, 46, 10, 0.45),
+    0 10px 20px -8px rgba(40, 24, 4, 0.7),
+    0 0 26px 6px rgba(246, 212, 120, 0.5);
+}
+
+/* Gold with a patina: confirmed, and due for a review. Still gold; its light is quieter. */
+.tok-medallion[data-finish='patina'] {
+  color: #4f4320;
+  background:
+    radial-gradient(circle at 34% 28%, #f6edcf 0%, #e0cd94 18%, #bca664 42%, #8f7c44 68%, #66582f 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 250, 230, 0.8),
+    inset 0 -4px 7px rgba(60, 48, 18, 0.5),
+    0 0 0 2px #b59d62,
+    0 0 0 3.5px rgba(60, 48, 20, 0.4),
+    0 10px 20px -8px rgba(40, 30, 10, 0.6),
+    0 0 14px 2px rgba(230, 208, 150, 0.32);
+}
+
+/* Green enamel in a gold rim: learning, the skill is growing. */
+.tok-medallion[data-finish='enamel'] {
+  color: #e9f4df;
+  background:
+    radial-gradient(circle at 34% 28%, #c8f0cf 0%, #6fc28e 14%, #2f8a5c 38%, #18603f 64%, #0d3e28 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(230, 255, 236, 0.7),
+    inset 0 -4px 7px rgba(4, 30, 16, 0.6),
+    0 0 0 2.5px #c9a24e,
+    0 0 0 4px rgba(60, 44, 12, 0.45),
+    0 10px 20px -8px rgba(10, 30, 18, 0.7),
+    0 0 20px 3px rgba(120, 210, 150, 0.35);
+}
+
+/* Bronze: needs practice. A warm, quiet metal, still on its way to gold — never a warning colour. */
+.tok-medallion[data-finish='bronze'] {
+  color: #3f2610;
+  background:
+    radial-gradient(circle at 34% 28%, #f7dcc0 0%, #d9a776 18%, #b07a49 42%, #85552e 68%, #5a3719 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 238, 220, 0.8),
+    inset 0 -4px 7px rgba(60, 30, 8, 0.5),
+    0 0 0 2px #b38a52,
+    0 0 0 3.5px rgba(60, 38, 14, 0.42),
+    0 10px 20px -8px rgba(40, 22, 6, 0.65);
+}
+
+/* Limestone: discovered, not checked yet. Uncarved stone, no light of its own. */
+.tok-medallion[data-finish='stone'] {
+  color: #6f6655;
+  background:
+    radial-gradient(circle at 34% 28%, #ffffff 0%, #f4efe3 22%, #ddd4c2 52%, #bfb39c 80%, #a59882 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    inset 0 -4px 7px rgba(90, 78, 58, 0.35),
+    0 0 0 2px #cdbf9f,
+    0 0 0 3.5px rgba(90, 76, 52, 0.3),
+    0 10px 18px -8px rgba(50, 40, 26, 0.55);
+}
+
+.tok-node.is-selected .tok-medallion[data-finish] {
+  filter: brightness(1.08);
+}
+
+.tok-node.is-selected .tok-medallion::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  border: 2px solid rgba(245, 240, 229, 0.92);
+  box-shadow: 0 0 18px 4px rgba(235, 213, 154, 0.55);
+  pointer-events: none;
+}
+
+/* The ring around a lecture's medallion: the share of its skills confirmed, then those due for review. */
+.tok-ring {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(
+    #f3d27a 0 calc(var(--c) * 1turn),
+    #cdb98a calc(var(--c) * 1turn) calc((var(--c) + var(--r)) * 1turn),
+    rgba(255, 252, 240, 0.34) calc((var(--c) + var(--r)) * 1turn) 1turn
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  filter: drop-shadow(0 0 3px rgba(243, 210, 122, 0.6));
+}
+
+.tok-badge {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #f5f0e5;
+  color: #5c4a1e;
+  box-shadow: 0 0 0 1.5px #b59d62, 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+/* ---------- labels ---------- */
+
+.tok-label-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translateY(calc(var(--half) * var(--tok-ns) * 1px)) scale(var(--tok-ls));
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* Over, right of, or left of its medallion, where there was no room under it. */
+.tok-label-anchor[data-side='above'] {
+  transform: translateY(calc(var(--half) * var(--tok-ns) * -1px)) scale(var(--tok-ls));
+}
+
+.tok-label-anchor[data-side='right'] {
+  transform: translateX(calc(var(--half) * var(--tok-ns) * 1px)) scale(var(--tok-ls));
+}
+
+.tok-label-anchor[data-side='left'] {
+  transform: translateX(calc(var(--half) * var(--tok-ns) * -1px)) scale(var(--tok-ls));
+}
+
+.tok-label-anchor[data-side='above'] .tok-label {
+  top: auto;
+  bottom: 7px;
+}
+
+.tok-label-anchor[data-side='right'] .tok-label {
+  left: 7px;
+  top: -14px;
+  transform: none;
+}
+
+.tok-label-anchor[data-side='left'] .tok-label {
+  left: auto;
+  right: 7px;
+  top: -14px;
+  transform: none;
+}
+
+.tok-label {
+  position: absolute;
+  left: 0;
+  top: 7px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 230px;
+  padding: 4px 12px 5px;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: var(--tok-ivory);
+  background: linear-gradient(180deg, rgba(33, 70, 48, 0.96), rgba(21, 49, 34, 0.96));
+  border: 1px solid rgba(201, 167, 98, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.16),
+    0 7px 16px -8px rgba(8, 18, 10, 0.75);
+  font: 500 13px/18px var(--font-sans);
+  letter-spacing: 0.005em;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 200ms var(--tok-ease),
+    visibility 0s linear 200ms;
+}
+
+.tok-label[data-shown],
+.tok-node:hover .tok-label,
+.tok-node:focus-within .tok-label,
+.tok-node.is-selected .tok-label {
+  visibility: visible;
+  opacity: 1;
+  transition:
+    opacity 200ms var(--tok-ease),
+    visibility 0s;
+}
+
+.tok-node:not(.is-leaf) .tok-label {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.tok-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tok-label .tok-check {
+  color: #f3d27a;
+  flex: none;
+}
+
+/* ---------- the page's own text and controls, over the scene ---------- */
+
+.tok-head {
+  position: absolute;
+  left: 44px;
+  top: 12px;
+  z-index: 10;
+  max-width: 720px;
+  pointer-events: none;
+}
+
+.tok-head::before {
+  content: '';
+  position: absolute;
+  inset: -70px -170px -56px -90px;
+  z-index: -1;
+  background: radial-gradient(ellipse 62% 64% at 36% 44%, rgba(250, 245, 234, 0.95), rgba(250, 245, 234, 0.84) 52%, rgba(250, 245, 234, 0) 84%);
+}
+
+.tok-kicker {
+  font: 600 12px/1.4 var(--font-sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #4a5a4c;
+}
+
+.tok-kicker b {
+  color: #9a7b34;
+  font-weight: 600;
+}
+
+.tok-title {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-size: 42px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.018em;
+  color: var(--tok-forest);
+}
+
+.tok-lede {
+  margin-top: 8px;
+  max-width: 620px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #34443a;
+}
+
+.tok-tally {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13.5px;
+  color: #34443a;
+}
+
+.tok-tally strong {
+  color: var(--tok-forest);
+  font-weight: 650;
+}
+
+.tok-tally i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 0;
+  box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.tok-demo-badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #7a2f14;
+  color: #fff7ec;
+  font: 600 11px/1.6 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: 4px;
+}
+
+.tok-dock {
+  position: absolute;
+  bottom: 22px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(252, 249, 242, 0.94);
+  border: 1px solid rgba(201, 180, 140, 0.55);
+  box-shadow: 0 14px 30px -18px rgba(40, 30, 10, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.tok-dock button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #2a4234;
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background-color 180ms var(--tok-ease), color 180ms var(--tok-ease);
+}
+
+.tok-dock button:hover {
+  background: rgba(195, 163, 100, 0.16);
+}
+
+.tok-dock button[aria-pressed='true'] {
+  background: var(--tok-forest);
+  color: var(--tok-ivory);
+}
+
+.tok-dock button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tok-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  z-index: 9;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(25, 61, 43, 0.82);
+  color: var(--tok-ivory);
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- the inspector ---------- */
+
+.tok-panel {
+  position: absolute;
+  right: 22px;
+  top: 16px;
+  bottom: 22px;
+  z-index: 12;
+  width: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px 22px;
+  border-radius: 22px;
+  background: rgba(251, 248, 241, 0.97);
+  border: 1px solid #e6dcc8;
+  box-shadow: 0 34px 70px -40px rgba(40, 30, 10, 0.6);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.tok-panel-tile {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 14px;
+}
+
+.tok-panel-tile[data-finish='gold'] {
+  background: linear-gradient(145deg, #fbe7aa, #d4a54a);
+  color: #5c3f10;
+}
+.tok-panel-tile[data-finish='patina'] {
+  background: linear-gradient(145deg, #efe4c2, #b9a468);
+  color: #4f4320;
+}
+.tok-panel-tile[data-finish='enamel'] {
+  background: linear-gradient(145deg, #4fa877, #18603f);
+  color: #eef8e8;
+}
+.tok-panel-tile[data-finish='bronze'] {
+  background: linear-gradient(145deg, #e8c19a, #a06c3d);
+  color: #3f2610;
+}
+.tok-panel-tile[data-finish='stone'] {
+  background: linear-gradient(145deg, #faf7ef, #d6ccb8);
+  color: #6f6655;
+}
+
+.tok-section-title {
+  font: 600 11.5px/1.4 var(--font-sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #6b6a5e;
+}
+
+/* ---------- the list ---------- */
+
+.tok-listview {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow-y: auto;
+  padding: 18px 48px 110px;
+  border-top: 1px solid #e6dcc8;
+}
+
+/* In the list, the page is the paper it sits on. */
+.tok[data-view='list'] {
+  background: linear-gradient(180deg, #f7f1e5 0%, #f4ede0 100%);
+}
+
+.tok[data-view='list'] .tok-head::before {
+  display: none;
+}
+
+/* ---------- states ---------- */
+
+.tok-card {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 11;
+  width: min(440px, calc(100% - 48px));
+  transform: translate(-50%, -50%);
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: rgba(251, 248, 241, 0.96);
+  border: 1px solid #e6dcc8;
+  box-shadow: 0 30px 60px -36px rgba(40, 30, 10, 0.6);
+  text-align: center;
+}
+
+.tok-growing {
+  animation: tok-breathe 2.2s ease-in-out infinite;
+}
+
+@keyframes tok-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Visually hidden, read by screen readers. */
+.tok-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- reduced motion: nothing glides, nothing breathes; the tree is the same tree ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .tok *,
+  .tok *::before,
+  .tok *::after {
+    transition-duration: 0s !important;
+    animation: none !important;
+  }
+}
+
+.tok[data-motion='reduced'] *,
+.tok[data-motion='reduced'] *::before,
+.tok[data-motion='reduced'] *::after {
+  transition-duration: 0s !important;
+  animation: none !important;
+}

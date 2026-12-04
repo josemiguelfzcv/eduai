@@ -80,11 +80,11 @@ export const ILLUSTRATIVE = 'An example written for this demonstration. It is no
 export const DEMO_DATA = 'Made-up figures for this demonstration. Nothing here was measured.'
 
 /**
- * "You", on the student's own archetype, wherever it is shown: ivory on gold, as the designs draw it. On that gold
- * its small letters read at about 2.6 to 1, short of the 4.5 to 1 that text of this size asks for; a deeper gold
- * (#946c1b) reaches it. Kept as designed until that is decided.
+ * "You", on the student's own archetype, wherever it is shown: ivory on gold, as the designs draw it, on a gold
+ * deeper than theirs. On the designs' gold its small letters read at about 2.7 to 1; on this one, approved for
+ * that reason, at 4.6 to 1, past the 4.5 that text of this size asks for.
  */
-export const YOU_MARK = 'rounded-full bg-[#c5953a] px-3.5 py-[1px] text-[0.74rem] font-bold uppercase tracking-[0.16em] text-[#fffaf0]'
+export const YOU_MARK = 'rounded-full bg-[#946c1b] px-3.5 py-[1px] text-[0.74rem] font-bold uppercase tracking-[0.16em] text-[#fffaf0]'
 
 /**
  * A dialog over the page. The browser's own dialog keeps focus inside it, closes on Escape and draws above

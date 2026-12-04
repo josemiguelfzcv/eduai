@@ -76,6 +76,14 @@ describe('the families and the archetypes', () => {
     assert.deepEqual(you(<FamilyDetail family="builders" />), [mark])
     assert.deepEqual(you(<ArchetypeDetail archetype="architect" />), [mark])
     assert.deepEqual(you(<ArchetypeDetail archetype="climber" />), [mark])
+    // Ivory on a gold deep enough for its small letters to be read: 4.5 to 1 or better.
+    const [gold, ivory] = [/bg-\[(#[0-9a-f]{6})\]/, /text-\[(#[0-9a-f]{6})\]/].map((re) => mark.match(re)?.[1] ?? '')
+    assert.deepEqual([gold, ivory], ['#946c1b', '#fffaf0'])
+    const light = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    assert.ok((light(ivory) + 0.05) / (light(gold) + 0.05) >= 4.5, `${ivory} on ${gold}`)
     // On the family's page the student's archetype has the gold edge of My Archetype's card, and only theirs has it.
     const family = draw(<FamilyDetail family="builders" />)
     const own = family.match(/<a[^>]*aria-label="The Architect, your archetype"[^>]*>/)?.[0] ?? ''

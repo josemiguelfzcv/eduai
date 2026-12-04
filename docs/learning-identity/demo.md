@@ -58,8 +58,7 @@ The references are the files of the handoff package (revision 2). They are not i
 - Text keeps Lyceo's reading size and typefaces (Newsreader and Inter). The mockups' sans is another face, and their small text is smaller. Pages scroll where their content needs it; nothing was shrunk to avoid it.
 - Each pattern under "Why this is you" opens onto its example, so its row carries a small chevron the mockup does not draw.
 - A catalogue entry that is not the student's is described in the third person ("Learns by…"). Only the student's own says "You…".
-
-**Kept as designed, and short of a standard.** The "You" mark on the student's archetype is ivory on the mockup's gold. Its small letters read at about 2.6 to 1, and text of that size asks for 4.5 to 1. A deeper gold (`#946c1b`) reaches it. It is one line (`YOU_MARK` in `app/components/identity/parts.tsx`) and waits for the founder's decision.
+- The "You" mark on the student's archetype is ivory on gold, as the mockups draw it, on a deeper gold (`#946c1b`). On the mockups' gold its small letters read at about 2.7 to 1; on this one, approved by the founder for that reason, at 4.6 to 1. It is written once: `YOU_MARK` in `app/components/identity/parts.tsx`.
 
 ## The four states
 

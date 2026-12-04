@@ -21,7 +21,7 @@ export function Performance() {
     return (
       <div data-view="performance">
         <Panel title="Performance">
-          <EmptyNote>There is no practice to show yet. This page fills in once you have answered your first Quick Check.</EmptyNote>
+          <EmptyNote>{data.mode === 'demo' ? 'There is no practice to show yet. This page fills in once you have answered your first Quick Check.' : 'Practice results are not connected to Learning Identity yet.'}</EmptyNote>
         </Panel>
         <Closing />
       </div>

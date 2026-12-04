@@ -90,13 +90,13 @@ export function Overview() {
         </div>
       ) : (
         <Panel title="Your figures">
-          <EmptyNote>There is no study to count yet. The figures appear with your first lesson or practice.</EmptyNote>
+          <EmptyNote>{demo ? 'There is no study to count yet. The figures appear with your first lesson or practice.' : 'Learning Identity metrics are not connected yet.'}</EmptyNote>
         </Panel>
       )}
 
       <div className="mt-3.5 grid grid-cols-1 gap-3.5 @4xl:grid-cols-[1.08fr_1fr]">
         <Panel title="Your learning rhythm" subtitle="Active study time in Lyceo">
-          {record && s && s.study.minutes > 0 ? <RhythmChart bars={rhythm(record, period)} /> : <EmptyNote>No study in this period.</EmptyNote>}
+          {record && s && s.study.minutes > 0 ? <RhythmChart bars={rhythm(record, period)} /> : <EmptyNote>{!record && !demo ? 'Study time is not available here yet.' : 'No study in this period.'}</EmptyNote>}
         </Panel>
 
         <Panel icon={<LaurelMark size={38} className="-ml-0.5 -mt-0.5 text-[#b8963f]" />} title="What Lyceo knows about you">

@@ -23,6 +23,7 @@ import {
   PlusIcon,
   SidebarIcon,
 } from '../learn/icons'
+import { FingerprintIcon } from '../identity/glyphs'
 import { LyceoMark } from '../LyceoMark'
 import { useAcademy } from './academy'
 import { useLocation, type Section } from './location'
@@ -54,9 +55,14 @@ export const GLOBAL_PLACES: Place[] = [
   { href: '/progress', label: 'Global Progress', icon: ChartIcon, match: (p) => p.startsWith('/progress') },
 ]
 
-const NO_MORE: Place[] = []
-const MorePlaces = createContext<Place[]>(NO_MORE)
-/** Places shown after the three, for whatever is drawn inside. Only the development galleries use it. */
+const archetypePlace: Place = {
+  href: '/learning-identity/archetype', label: 'Learning Archetype', icon: FingerprintIcon,
+  match: (path) => path === '/learning-identity' || path.startsWith('/learning-identity/'),
+}
+
+const DEFAULT_EXTRA_PLACES: Place[] = [archetypePlace]
+const MorePlaces = createContext<Place[]>(DEFAULT_EXTRA_PLACES)
+/** The gallery supplies its own Identity link. The normal sidebar opens the student's My Archetype tab. */
 export const SidebarPlaces = MorePlaces.Provider
 /**
  * A picture for the foot of the sidebar, behind its navigation. Only a section whose design has one gives it.

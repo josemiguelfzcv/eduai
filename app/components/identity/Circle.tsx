@@ -55,6 +55,7 @@ const ROUND =
 export function CircleCard() {
   const { data } = useIdentity()
   const [open, setOpen] = useState<'list' | 'connect' | null>(null)
+  if (data.mode !== 'demo') return null
   const members = data.circle
   return (
     <aside aria-label="Your circle" className="flex items-center gap-4 rounded-[16px] border border-[#ecdcc3] bg-[#fdf4e8]/95 px-5 py-2.5 shadow-[0_6px_20px_-12px_rgba(120,80,25,0.34)]">
@@ -90,6 +91,7 @@ export function CircleCard() {
 export function CircleRow({ family }: { family: FamilyId }) {
   const { data, paths } = useIdentity()
   const [open, setOpen] = useState<'list' | 'connect' | null>(null)
+  if (data.mode !== 'demo') return null
   const members = data.circle.filter((m) => ARCHETYPES[m.archetype].family === family)
   return (
     <section aria-label="Your circle" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[18px] border border-[#ecdcc3] bg-[#fdf4e8] px-6 py-3 shadow-[0_6px_20px_-12px_rgba(120,80,25,0.34)]">

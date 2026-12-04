@@ -144,7 +144,7 @@ create table session_events (
 
 ## Design notes
 
-- [Learning Identity](docs/learning-identity/README.md): an evolving profile of how a student learns, read from what they do in Lyceo. In design: the audit of what Lyceo records today is written and the interface can be seen on a made-up student, and nothing classifies a student yet.
+- [Learning Identity](docs/learning-identity/README.md): an evolving profile of how a student learns, read from what they do in Lyceo. Open **Learning Archetype** in My Academy to explore the catalogue. The development gallery demonstrates an example assignment.
 
 ## What's next
 

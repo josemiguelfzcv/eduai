@@ -145,7 +145,7 @@ export function SummaryHero() {
  * can be said. Nothing here measures how far along the student is.
  */
 export function FormingHero() {
-  const { paths } = useIdentity()
+  const { data, paths } = useIdentity()
   const id = useId()
   return (
     <section className="li-hero" aria-labelledby={id} data-phase="forming">
@@ -156,7 +156,9 @@ export function FormingHero() {
           Your story is taking shape.
         </h2>
         <p className="mt-3 max-w-[36rem] text-[1.02rem] leading-[1.5] text-ivory/90">
-          With every question, every challenge and every discovery, Lyceo learns a little more about how you learn. It has not seen enough to show you an archetype, and it will not guess.
+          {data.mode === 'live'
+            ? 'You can explore all twelve learning archetypes. Personal archetype results are not available yet.'
+            : 'With every question, every challenge and every discovery, Lyceo learns a little more about how you learn. It has not seen enough to show you an archetype, and it will not guess.'}
         </p>
         <p className="m-0 mt-auto pt-4">
           <Link href={paths.families} className="li-gold inline-flex h-[46px] items-center gap-3 rounded-[12px] px-[clamp(22px,3.5cqw,44px)] font-display text-[1.16rem] font-semibold no-underline">

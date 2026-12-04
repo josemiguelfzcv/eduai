@@ -57,7 +57,7 @@ describe('what keeps the demonstration to itself', () => {
       assert.ok(!/LYCEO_TREE|LYCEO_KNOWLEDGE|knowledgeTree|features\b/i.test(read(f).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), f)
     }
     // No page a student opens leads to it, and the app's own frame does not know it.
-    assert.ok(!read('app/components/shell/Frame.tsx').includes('identity'))
+    assert.ok(!read('app/components/shell/Frame.tsx').includes('/dev/identity'))
     assert.ok(!read('app/lib/features.ts').toLowerCase().includes('identity'))
   })
 
@@ -101,12 +101,13 @@ describe('what keeps the demonstration to itself', () => {
     assert.ok(!sources('app/components/identity').some((f) => /TopBar/.test(read(f))))
   })
 
-  test('the sidebar shows a fourth place only where a gallery adds one', () => {
+  test('the academy links to My Archetype and the gallery supplies its own destination', () => {
     const sidebar = read('app/components/shell/Sidebar.tsx')
-    assert.match(sidebar, /const MorePlaces = createContext<Place\[\]>\(NO_MORE\)/)
+    assert.match(sidebar, /const MorePlaces = createContext<Place\[\]>\(DEFAULT_EXTRA_PLACES\)/)
     assert.equal((sidebar.match(/\{places\.map\(\(place\) => \{/g) ?? []).length, 2)
     assert.equal((sidebar.match(/label: '(My Academy|Study Plan|Global Progress)'/g) ?? []).length, 3)
-    assert.ok(!sidebar.includes('Learning Identity'))
+    assert.match(sidebar, /href: '\/learning-identity\/archetype', label: 'Learning Archetype'/)
+    assert.ok(!sidebar.includes('/dev/identity'))
     const users = sources('app').filter((f) => f !== 'app/components/shell/Sidebar.tsx' && read(f).includes('SidebarPlaces'))
     assert.deepEqual(users, ['app/dev/identity/Demo.tsx'])
   })

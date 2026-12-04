@@ -107,13 +107,13 @@ export function SiteNav() {
                   onPick={() => setMenu(false)}
                 />
                 <MenuLink
-                  href="/professors"
+                  href="/professors/login"
                   title="Lyceo Professors"
                   note="Plan courses and review class learning"
                   onPick={() => setMenu(false)}
                 />
                 <MenuLink
-                  href="/business"
+                  href="/business/login"
                   title="Lyceo Business"
                   note="Onboard employees and develop team skills"
                   onPick={() => setMenu(false)}

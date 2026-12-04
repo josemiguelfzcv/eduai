@@ -48,10 +48,10 @@ export function SiteFooter() {
               </a>
             </li>
             <li>
-              <a href="/professors" className="text-ink-soft no-underline hover:text-ink">Lyceo Professors</a>
+              <a href="/professors/login" className="text-ink-soft no-underline hover:text-ink">Lyceo Professors</a>
             </li>
             <li>
-              <a href="/business" className="text-ink-soft no-underline hover:text-ink">Lyceo Business</a>
+              <a href="/business/login" className="text-ink-soft no-underline hover:text-ink">Lyceo Business</a>
             </li>
             <li>
               <a href="#lyceum" className="text-ink-soft no-underline hover:text-ink">

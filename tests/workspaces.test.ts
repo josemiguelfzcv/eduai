@@ -5,7 +5,9 @@ import { join, posix } from 'node:path'
 import nextConfig from '../next.config'
 
 // Lyceo Professors and Lyceo Business: two interactive previews with example content. They are static pages kept
-// beside the app (public/workspaces), reached from the landing's Product menu at /professors and /business.
+// beside the app (public/workspaces) at /professors and /business. Each has a way in of its own (/professors/login,
+// /business/login), which is where the landing leads: a page that says it is a preview and opens it on an example
+// profile, asking for nothing.
 //
 // They run on the app's own origin, which is where a signed-in student's session is kept. So what they may do there
 // is held here: they ask nothing of the network, run no code they did not ship, and keep only their own two entries
@@ -33,23 +35,99 @@ describe('where the two workspaces are', () => {
     assert.ok(Array.isArray(rewrites))
     assert.deepEqual(
       rewrites,
-      WORKSPACES.map((w) => ({ source: w.address, destination: `/workspaces/${w.folder}/index.html` })),
+      WORKSPACES.flatMap((w) => [
+        { source: w.address, destination: `/workspaces/${w.folder}/index.html` },
+        { source: `${w.address}/login`, destination: `/workspaces/${w.folder}/login.html` },
+      ]),
     )
     for (const r of rewrites) assert.ok(existsSync(join(PUBLIC, r.destination)), r.destination)
     // Neither address is also a page of the app: a page there would be shown instead of the workspace.
     for (const w of WORKSPACES) assert.ok(!existsSync(join(ROOT, 'app', w.folder)), w.folder)
   })
 
-  test("the landing's Product menu leads to both, after the app's own two entries, and so does its footer", () => {
+  test("the landing leads to each one's way in, from the Product menu and from the footer", () => {
     const nav = read('app/components/landing/SiteNav.tsx')
     const entries = [...nav.matchAll(/<MenuLink\s+href="([^"]+)"\s+title="([^"]+)"/g)].map((m) => `${m[2]} → ${m[1]}`)
-    assert.deepEqual(entries, ['My Academy → #academy', 'The learning experience → #learning', 'Lyceo Professors → /professors', 'Lyceo Business → /business'])
+    assert.deepEqual(entries, ['My Academy → #academy', 'The learning experience → #learning', 'Lyceo Professors → /professors/login', 'Lyceo Business → /business/login'])
     const footer = read('app/components/landing/Closing.tsx')
-    for (const w of WORKSPACES) assert.match(footer, new RegExp(`<a href="${w.address}"[^>]*>${w.name}</a>`))
+    for (const w of WORKSPACES) assert.match(footer, new RegExp(`<a href="${w.address}/login"[^>]*>${w.name}</a>`))
+    // Nothing on the landing opens a workspace past its way in.
+    for (const file of ['SiteNav', 'Closing', 'Hero']) assert.ok(!/href[=:] ?['"]\/(?:professors|business)['"]/.test(read(`app/components/landing/${file}.tsx`)), file)
   })
 
-  test('each leads back to Lyceo', () => {
-    for (const w of WORKSPACES) assert.match(body(`${w.folder}/app.js`), /<a class="nav-item" href="\/">Lyceo home<\/a>/)
+  test('each leads back to Lyceo, and so does its way in', () => {
+    for (const w of WORKSPACES) {
+      assert.match(body(`${w.folder}/app.js`), /<a class="nav-item" href="\/">Lyceo home<\/a>/)
+      const entry = body(`${w.folder}/login.html`)
+      assert.match(entry, /<a class="entry-brand" href="\/" aria-label="Lyceo home">/)
+      assert.match(entry, /<a href="\/">Back to Lyceo<\/a>/)
+    }
+  })
+})
+
+describe('the way into each workspace', () => {
+  const ENTRIES = [
+    { folder: 'professors', title: 'Log in · Lyceo Professors', profiles: ['MR · Maya Reed → /professors'], accounts: 'Faculty accounts are not open yet.' },
+    {
+      folder: 'business',
+      title: 'Log in · Lyceo Business',
+      profiles: ['AR · Alex Rivera → /business#employee/academy', 'JL · Jordan Lee → /business#manager/overview'],
+      accounts: 'Company accounts are not open yet.',
+    },
+  ]
+
+  test('it says it is a preview, that no account exists yet, and that it wants no password', () => {
+    for (const e of ENTRIES) {
+      const page = body(`${e.folder}/login.html`)
+      assert.ok(page.includes(`<title>${e.title}</title>`), e.folder)
+      assert.ok(page.includes('<span class="eyebrow">Log in</span><span class="entry-badge">Interactive preview</span>'), e.folder)
+      assert.ok(page.includes(e.accounts), e.folder)
+      assert.match(page, /no account(?:,| and) no password/, e.folder)
+      assert.ok(page.includes('Everything in the preview is example content, and what you change stays in this browser.'), e.folder)
+      assert.ok(page.includes('<meta name="robots" content="noindex">'), e.folder)
+    }
+  })
+
+  test('it asks for nothing: there is no field to fill and no button to press, only links', () => {
+    for (const e of ENTRIES) {
+      const page = body(`${e.folder}/login.html`)
+      assert.ok(!/<(?:form|input|button|select|textarea)\b|type="password"|autocomplete=/i.test(page), e.folder)
+    }
+    // Its one script draws the mark, and does nothing else.
+    const script = body('assets/entry.js').replace(/\/\/.*$/gm, '').trim()
+    assert.equal(script, "import { lyceoMark } from './lyceo-mark.js';\n\nfor (const place of document.querySelectorAll('[data-lyceo-mark]')) place.innerHTML = lyceoMark();")
+  })
+
+  test('it opens the workspace on the example profiles the workspace itself names', () => {
+    for (const e of ENTRIES) {
+      const page = body(`${e.folder}/login.html`)
+      const profiles = [...page.matchAll(/<a class="entry-profile" href="([^"]+)">\s*<span class="entry-avatar[^"]*" aria-hidden="true">([A-Z]{2})<\/span>\s*<span class="entry-id"><span class="entry-who">([^<]+)<\/span>/g)].map((m) => `${m[2]} · ${m[3]} → ${m[1]}`)
+      assert.deepEqual(profiles, e.profiles, e.folder)
+    }
+    // The names are the ones each workspace shows behind its avatar, and the two addresses are views it has.
+    assert.ok(body('professors/app.js').includes('<div class="eyebrow">Example professor</div><h2>Maya Reed</h2>'))
+    const business = body('business/app.js')
+    assert.ok(business.includes("route.role==='manager'?'Jordan Lee':'Alex Rivera'"))
+    assert.match(business, /role==='manager'\?\['overview',[^\]]*\]:\['academy',/)
+    assert.ok(business.includes("${manager?'JL':'AR'}"))
+    assert.ok(body('professors/app.js').includes('aria-label="View example professor profile">MR</button>'))
+  })
+
+  test('both ways in are drawn by one stylesheet, with the workspaces’ own type, picture and mark', () => {
+    for (const e of ENTRIES) {
+      const page = body(`${e.folder}/login.html`)
+      assert.deepEqual(
+        [...page.matchAll(/<link rel="(?:icon|stylesheet)"[^>]*href="([^"]+)"/g)].map((m) => m[1]),
+        ['/workspaces/assets/favicon.svg', '/workspaces/assets/fonts.css', '/workspaces/assets/entry.css'],
+      )
+      assert.ok(page.includes('<span data-lyceo-mark></span>'), e.folder)
+      assert.ok(page.includes('<script type="module" src="/workspaces/assets/entry.js"></script>'), e.folder)
+    }
+    const css = body('assets/entry.css')
+    assert.ok(css.includes("url('academy-courtyard.webp')"))
+    assert.ok(css.includes('--serif:Newsreader') && css.includes('--sans:Inter'))
+    // It keeps to a fade and a nudge, and drops both for someone who asked for less motion.
+    assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{[^}]*transition:none/)
   })
 })
 
@@ -84,7 +162,7 @@ describe('what a workspace is made of', () => {
       const source = body(f)
       assert.ok(!outside.test(source), `${f} names an address outside Lyceo: ${outside.exec(source)?.[0]}`)
       // A page's own <script> tag is how it starts; anywhere else one would be code written at run time.
-      const checked = f.endsWith('.html') ? source.replace(/<script type="module" src="\/workspaces\/[a-z]+\/app\.js"><\/script>/, '') : source
+      const checked = f.endsWith('.html') ? source.replace(/<script type="module" src="\/workspaces\/(?:[a-z]+\/app|assets\/entry)\.js"><\/script>/, '') : source
       assert.ok(!reach.test(checked), `${f}: ${reach.exec(checked)?.[0]}`)
     }
   })
@@ -121,6 +199,8 @@ describe('what a workspace is made of', () => {
   test('the files are the ones this test knows: a new one is read before it is served', () => {
     assert.deepEqual(files, [
       'assets/academy-courtyard.webp',
+      'assets/entry.css',
+      'assets/entry.js',
       'assets/favicon.svg',
       'assets/fonts.css',
       'assets/inter-OFL.txt',
@@ -131,6 +211,7 @@ describe('what a workspace is made of', () => {
       'business/app.js',
       'business/data.js',
       'business/index.html',
+      'business/login.html',
       'business/manager.css',
       'business/manager.js',
       'business/styles.css',
@@ -139,6 +220,7 @@ describe('what a workspace is made of', () => {
       'professors/index.html',
       'professors/insights.css',
       'professors/insights.js',
+      'professors/login.html',
       'professors/studio.css',
       'professors/studio.js',
       'professors/styles.css',

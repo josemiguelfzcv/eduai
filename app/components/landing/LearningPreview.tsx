@@ -19,7 +19,7 @@ import {
   SparkleIcon,
   TargetIcon,
 } from '../learn/icons'
-import { LaurelMark } from '../learn/LaurelMark'
+import { LyceoMark } from '../LyceoMark'
 
 // A lecture as the laptop in section 3 shows it: a 966 × 563 screen (the display's shape in the picture), laid out as
 // the design's screen. Drawn with
@@ -51,7 +51,7 @@ export function LearningScreen() {
       {/* The sidebar */}
       <div className="absolute inset-y-0 left-0 w-[196px] bg-[#12301a] text-[#f1e9d8]">
         <span className="flex items-center gap-[8px]" style={at(23, 18)}>
-          <LaurelMark size={0} className="text-[#efe5d1]" style={icon(28)} />
+          <LyceoMark height={25} className="text-[#efe5d1]" />
           <span className="font-display text-[25px] font-medium leading-none [font-variation-settings:'opsz'_36]">
             Lyceo
           </span>

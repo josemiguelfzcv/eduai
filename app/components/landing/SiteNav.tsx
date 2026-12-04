@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDownIcon } from '../learn/icons'
-import { LaurelMark } from '../learn/LaurelMark'
+import { LyceoMark } from '../LyceoMark'
 import { SignInButton } from '../SignInButton'
 
-// The landing's navigation, laid out like the approved hero: the wordmark at the left, Product, The Lyceum, Resources
+// The landing's navigation, laid out like the approved hero: the logo at the left, Product, The Lyceum, Resources
 // and About in the middle, Log in at the right. Sizes follow the hero's own scale (its 1672 × 941 frame fitted to the
 // window, see Hero). Over the hero it sits on the scene; once the page scrolls it settles on a band of ivory.
 
@@ -54,18 +54,14 @@ export function SiteNav() {
         Skip to content
       </a>
 
-      {/* The wordmark: the laurel and the name, centered on the bar. */}
+      {/* The logo: the mark and the name, centered on the bar. */}
       <a
         href="#top"
         aria-label="Lyceo, back to the top"
         className="absolute top-1/2 flex -translate-y-1/2 items-center rounded-lg text-[#1e321d] no-underline"
         style={{ left: v(198), gap: scrolled ? 8 : v(10) }}
       >
-        <LaurelMark
-          size={0}
-          className="shrink-0"
-          style={{ width: scrolled ? 36 : v(50), height: scrolled ? 36 : v(50) }}
-        />
+        <LyceoMark height={0} className="shrink-0" style={{ height: scrolled ? 32 : v(44) }} />
         <span
           className="font-display font-[650] leading-none tracking-[-0.012em] [font-variation-settings:'opsz'_36]"
           style={{ fontSize: scrolled ? 28 : v(39.5) }}

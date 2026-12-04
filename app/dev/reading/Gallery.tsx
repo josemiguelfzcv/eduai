@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AskPanel, type AskContext } from '../../components/learn/AskPanel'
 import { warmLessonFonts } from '../../components/learn/fonts'
 import { ArrowLeftIcon, PlayIcon } from '../../components/learn/icons'
-import { LaurelMark } from '../../components/learn/LaurelMark'
+import { LyceoMark } from '../../components/LyceoMark'
 import { SectionBody, type AskAbout } from '../../components/learn/LessonDocument'
 import {
   LESSON_PRIMARY,
@@ -152,7 +152,7 @@ function Standalone() {
   return (
     <div className="flex h-dvh min-w-[1024px] flex-col overflow-hidden bg-ws-page text-ink">
       <div className="flex h-16 shrink-0 items-center gap-3 px-6">
-        <LaurelMark size={30} className="text-grove" />
+        <LyceoMark height={27} className="text-grove" />
         <p className="text-[1.05rem] font-semibold">Learning Workspace</p>
         <p className="text-[0.84rem] text-ink-soft">development preview, outside the app’s shell</p>
         <span className="flex-1" />

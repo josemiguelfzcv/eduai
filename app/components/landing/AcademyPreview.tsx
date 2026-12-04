@@ -9,7 +9,7 @@ import {
   SearchIcon,
   SparkleIcon,
 } from '../learn/icons'
-import { LaurelMark } from '../learn/LaurelMark'
+import { LyceoMark } from '../LyceoMark'
 
 // My Academy as the tablet in section 2 shows it: a 1200 × 770 screen, laid out on the design's own screen (measured
 // from the design, flattened), inside a tablet the section stands on its picture's ledge. Drawn with the app's pieces: the one sidebar
@@ -70,7 +70,7 @@ export function AcademyScreen() {
       {/* The sidebar */}
       <div className="absolute inset-y-0 left-0 w-[249px] overflow-hidden bg-[#23351e] text-[#f1e9d8]">
         <span className="flex items-center gap-[11px]" style={at(37, 39)}>
-          <LaurelMark size={0} className="text-[#efe5d1]" style={icon(40)} />
+          <LyceoMark height={36} className="text-[#efe5d1]" />
           <span className="font-display text-[35px] font-[650] leading-none [font-variation-settings:'opsz'_36]">
             Lyceo
           </span>

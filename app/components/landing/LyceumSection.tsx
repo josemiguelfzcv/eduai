@@ -1,8 +1,8 @@
 import { LANDING } from '../../lib/art'
-import { LaurelMark } from '../learn/LaurelMark'
+import { LyceoMark } from '../LyceoMark'
 
 // Section 4, as the approved design: a 1920 × 819 frame of the academy's landscape that scales with the window, the
-// words on its sky at the left, and the laurel carved into the stone at the right. Positions are measured on that
+// words on its sky at the left, and Lyceo's mark carved into the stone at the right. Positions are measured on that
 // frame, so sizes are in cqw of the section. The Lyceum isn't built yet, and the section says so.
 
 const v = (px: number) => `${((px / 1920) * 100).toFixed(3)}cqw`
@@ -43,15 +43,14 @@ export function LyceumSection() {
             'radial-gradient(36% 46% at 31% 33%, rgba(250,240,228,0.7), rgba(250,240,228,0.4) 55%, rgba(250,240,228,0) 90%)',
         }}
       />
-      {/* The laurel carved into the stone: gilded, set into the marble. */}
-      <LaurelMark
-        size={0}
+      {/* Lyceo's mark carved into the stone: gilded, set into the marble. */}
+      <LyceoMark
+        height={0}
         className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-[#8c6526] mix-blend-multiply"
         style={{
           left: `${STONE.x * 100}%`,
           top: v(carvingTop),
           width: v(STONE.width * 1920),
-          height: v(STONE.width * 1920),
           filter: 'drop-shadow(0.6px 0.8px 0 rgba(70,45,10,0.45)) drop-shadow(-0.5px -0.5px 0 rgba(255,246,228,0.5))',
         }}
       />

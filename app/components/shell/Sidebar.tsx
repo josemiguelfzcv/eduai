@@ -23,7 +23,7 @@ import {
   PlusIcon,
   SidebarIcon,
 } from '../learn/icons'
-import { LaurelMark } from '../learn/LaurelMark'
+import { LyceoMark } from '../LyceoMark'
 import { useAcademy } from './academy'
 import { useLocation, type Section } from './location'
 import { CourseGlyph } from './glyph'
@@ -143,7 +143,7 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
           aria-label="Lyceo, My Academy"
           className="flex items-center gap-2.5 rounded-lg text-ivory no-underline"
         >
-          <LaurelMark size={38} className="text-[#e9dcae]" />
+          <LyceoMark height={34} className="text-[#e9dcae]" />
           <span className="font-display text-[2.05rem] font-medium leading-none tracking-[-0.01em]">Lyceo</span>
         </Link>
         <button
@@ -460,7 +460,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
   return (
     <div className="flex h-full flex-col items-center gap-1.5 overflow-y-auto pb-4 pt-[17px] [scrollbar-width:none]">
       <Link href="/dashboard" aria-label="Lyceo, My Academy" title="Lyceo" className="rounded-lg text-[#e9dcae]">
-        <LaurelMark size={38} />
+        <LyceoMark height={31} />
       </Link>
       <button
         type="button"

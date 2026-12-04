@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LaurelMark } from '../../components/learn/LaurelMark'
+import { LyceoMark } from '../../components/LyceoMark'
 import { SectionBody, type AskAbout } from '../../components/learn/LessonDocument'
 import { LessonLine, LessonSection, LessonSections, LessonSheet } from '../../components/learn/LessonParts'
 import { AcademyProvider } from '../../components/shell/academy'
@@ -81,7 +81,7 @@ function Standalone() {
   return (
     <div className="flex h-dvh min-w-[1024px] flex-col overflow-hidden bg-ws-page text-ink">
       <div className="flex h-16 shrink-0 items-center gap-3 px-6">
-        <LaurelMark size={30} className="text-grove" />
+        <LyceoMark height={27} className="text-grove" />
         <p className="text-[1.05rem] font-semibold">Figures</p>
         <p className="text-[0.84rem] text-ink-soft">development gallery</p>
         <span className="flex-1" />

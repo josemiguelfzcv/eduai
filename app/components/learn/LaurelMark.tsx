@@ -1,6 +1,7 @@
-// The laurel wreath: Lyceo's mark. Two branches rise from stems crossed at the bottom and open into a wide U, each
-// with pairs of oval leaves (the outer one a little larger) and a single leaf at the tip. Drawn from geometry, so it
-// stays crisp at any size and takes the color it's given.
+// A laurel wreath, as an ornament and as an icon (Lyceo's own mark, the wreath round a column, is LyceoMark). Two
+// branches rise from stems crossed at the bottom and open into a wide U, each with pairs of oval leaves (the outer
+// one a little larger) and a single leaf at the tip. Drawn from geometry, so it stays crisp at any size and takes
+// the color it's given.
 
 type Leaf = { x: number; y: number; angle: number; length: number; width: number }
 
@@ -84,21 +85,5 @@ export function LaurelMark({
         </g>
       ))}
     </svg>
-  )
-}
-
-/** Lyceo's wordmark: the laurel and the name. `large` is the landing's. */
-export function LyceoWordmark({ tone = 'dark', large = false }: { tone?: 'dark' | 'light'; large?: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center ${large ? 'gap-3' : 'gap-2.5'} ${tone === 'light' ? 'text-ivory' : 'text-grove'}`}
-    >
-      <LaurelMark size={large ? 50 : 36} />
-      <span
-        className={`font-display font-semibold leading-none tracking-[-0.02em] ${large ? 'text-[2.5rem]' : 'text-[1.85rem]'}`}
-      >
-        Lyceo
-      </span>
-    </span>
   )
 }

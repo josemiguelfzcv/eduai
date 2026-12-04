@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { LyceoWordmark } from '../learn/LaurelMark'
+import { LyceoWordmark } from '../LyceoMark'
 import { SignInButton } from '../SignInButton'
 
 /**

@@ -5,7 +5,7 @@ import { clockBody } from '../../lib/clock'
 import type { LessonMessage } from '../../lib/views'
 import { deleteJSON } from '../../lib/supabase'
 import { ChatIcon, CloseIcon, MoreIcon, PlusIcon, SendIcon } from './icons'
-import { LaurelMark } from './LaurelMark'
+import { LyceoMark } from '../LyceoMark'
 import { RichText } from './LessonDocument'
 import { postEvents } from './stream'
 
@@ -325,7 +325,7 @@ function LyceoMessage({ text, at, pending = false }: { text: string; at: string 
   return (
     <div>
       <p className="flex items-center gap-1.5 text-[13.5px] font-semibold leading-none text-ws-ink">
-        <LaurelMark size={20} className="text-grove" /> Lyceo
+        <LyceoMark height={17} className="text-grove" /> Lyceo
       </p>
       <div className="mt-2">
         {pending ? (

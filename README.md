@@ -145,6 +145,7 @@ create table session_events (
 ## Design notes
 
 - [Learning Identity](docs/learning-identity/README.md): an evolving profile of how a student learns, read from what they do in Lyceo. Open **Learning Archetype** in My Academy to explore the catalogue. The development gallery demonstrates an example assignment.
+- [Tree of Knowledge](docs/knowledge-tree/README.md): a course as an olive tree, drawn on approved pictures: the whole tree, and a close view of each of its limbs. Which pictures they are, what was measured on them, how the scene is framed and what was decided when they were put in.
 
 ## What's next
 

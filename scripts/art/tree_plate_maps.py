@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """
 Derives, from an approved picture of the Lyceum olive, everything the Tree of Knowledge's cinematic scene needs to
-treat that one picture as a place with depth. Two pictures are measured, each a scene of its own:
+treat that one picture as a place with depth. Seven pictures are measured, each a scene of its own:
 
-  olive    the whole tree on its pedestal (Course View): five limbs, each with a medallion
-  branch   the close-up under the canopy (Branch View): two limbs seen from near, with six places for the parts of a
-           branch along them and smaller places beside each for the skills of a concept
+  olive        the whole tree on its pedestal (Course View): five limbs, each with the place of its medallion
+  crown, east-high, west, east, west-low
+               the close-up of each of those five limbs (Branch View): the picture a branch opens in, by the limb it
+               took on the whole tree. Places for the parts of a branch along its wood, and smaller places beside each
+               for the skills of a concept
+  branch       the close-up made before the limbs had pictures of their own: kept for a limb that has none
 
 For each it writes:
 
@@ -24,7 +27,9 @@ Every position is measured on the picture. Nothing here invents wood, leaves or 
 
   python3 scripts/art/tree_plate_maps.py <scene> <approved.png> <out dir> --depth <depth.npy | depth model .onnx> [--debug check.jpg]
 
-then the pictures go to public/images/lyceo/tree/<scene>/ and scene.json to app/lib/knowledge-tree/plate/<scene>.json.
+then the pictures go to public/images/lyceo/tree/<scene>/ (a limb's close-up to public/images/lyceo/tree/limbs/<limb>/)
+and scene.json to app/lib/knowledge-tree/plate/<scene>.json (a limb's to plate/limb-<limb>.json). Where the approved
+runtime picture was delivered as a file of its own, that file replaces the plate.webp written here, byte for byte.
 
 It is an art-preparation tool, run by hand when an approved picture changes: not part of the app, its build or
 its tests. It needs numpy, opencv-python and Pillow; and, only to estimate depth, onnxruntime with Depth Anything V2
@@ -50,110 +55,294 @@ from PIL import Image
 # ---------------------------------------------------------------------------------------------------------------
 
 # ---- Course View: the whole tree ----
+#
+# The overview approved on 2026-12-04 (tree-overview-master.png): the same olive as before with a wider field around
+# it. The picture it replaces sits inside this one at about 77% of its size.
 
 # Limbs in the order they are taken as a course grows: the first area of a course takes the first limb. "trunk" is
 # the strand of the trunk that feeds the limb, from the roots up: the way the golden light takes to reach it.
+# "anchor" is where the limb's medallion sits. Those five places came with the approved picture (its branches.json)
+# and are kept to the pixel: the script measures the bark under each, and moves none.
 #
-# Five limbs. The picture has a sixth thick one (upper left, from about (860, 336) up to (310, 55)); it is left
-# free because the page's heading sits over that part of the picture.
+# Five limbs. The picture has two more thick ones (upper left, from about (860, 345) up to (380, 125); and straight
+# up, from about (985, 220) to (1100, 5)); they are left free.
 OLIVE_LIMBS = [
     {
         "id": "crown",
-        "trunk": [(1005, 655), (968, 560), (950, 480), (962, 410), (990, 352)],
-        "path": [(1000, 345), (975, 280), (945, 225), (910, 165), (880, 110), (850, 55), (825, 10)],
-        "subs": {"west": {"from": 4, "path": [(868, 96), (820, 66), (770, 62), (720, 72), (668, 96)]}},
-        "anchor": {"at": (907, 160), "size": 74, "label": "right"},
-        "slots": [
-            {"at": (870, 92), "on": "main", "label": "right"},
-            {"at": (738, 68), "on": "west", "label": "below"},
-            {"at": (962, 255), "on": "main", "label": "left"},
-        ],
+        "trunk": [(966, 590), (937, 517), (923, 456), (932, 402), (953, 358)],
+        "path": [(961, 352), (942, 302), (918, 260), (891, 214), (868, 171), (852, 130), (848, 92), (854, 56)],
+        "subs": {},
+        "anchor": {"at": (870, 176), "label": "below"},
     },
     {
         "id": "east-high",
-        "trunk": [(1150, 648), (1196, 582), (1176, 520), (1112, 466), (1046, 430), (1022, 395), (1036, 356)],
-        "path": [(1085, 322), (1140, 286), (1172, 240), (1192, 196), (1218, 150), (1252, 110), (1292, 80)],
+        "trunk": [(1077, 584), (1112, 534), (1096, 486), (1047, 445), (997, 417), (978, 391), (989, 361)],
+        "path": [(1026, 335), (1068, 307), (1093, 272), (1112, 238), (1134, 206), (1158, 174), (1188, 146), (1220, 118)],
         "subs": {},
-        "anchor": {"at": (1192, 198), "size": 74, "label": "left"},
-        "slots": [
-            {"at": (1150, 274), "on": "main", "label": "left"},
-            {"at": (1236, 126), "on": "main", "label": "left"},
-            # Tucked between two leaves that hang in front of the limb: they cover its edges.
-            {"at": (1300, 96), "on": "main", "label": "right", "size": 46},
-        ],
+        "anchor": {"at": (1136, 207), "label": "below"},
     },
     {
         "id": "west",
-        "trunk": [(985, 655), (972, 560), (940, 480), (900, 400), (862, 336), (806, 276)],
-        "path": [(792, 264), (742, 250), (696, 254), (646, 276), (596, 298), (546, 284), (500, 256), (456, 237), (400, 226), (340, 216), (282, 209), (218, 207)],
+        "trunk": [(950, 590), (940, 517), (915, 456), (884, 394), (855, 345), (811, 299)],
+        "path": [(800, 289), (761, 279), (726, 281), (687, 298), (648, 313), (612, 304), (573, 284), (538, 269), (494, 259), (447, 251)],
         "subs": {},
-        "anchor": {"at": (588, 294), "size": 74, "label": "below"},
-        "slots": [
-            {"at": (694, 254), "on": "main", "label": "above"},
-            {"at": (470, 242), "on": "main", "label": "above"},
-            {"at": (352, 217), "on": "main", "label": "below"},
-        ],
+        "anchor": {"at": (613, 300), "label": "below"},
     },
     {
         "id": "east",
-        "trunk": [(1255, 648), (1226, 560), (1196, 482), (1162, 412)],
-        "path": [(1150, 350), (1196, 306), (1250, 282), (1310, 273), (1360, 258), (1386, 222), (1396, 182), (1420, 150), (1460, 124)],
-        "subs": {"far": {"from": 4, "path": [(1372, 256), (1430, 252), (1490, 240), (1545, 216), (1600, 207), (1650, 212)]}},
-        "anchor": {"at": (1322, 272), "size": 74, "label": "below"},
-        "slots": [
-            {"at": (1396, 188), "on": "main", "label": "left"},
-            {"at": (1474, 246), "on": "far", "label": "below"},
-            {"at": (1582, 209), "on": "far", "label": "below"},
-        ],
+        "trunk": [(1157, 584), (1135, 517), (1112, 457), (1085, 404)],
+        "path": [(1076, 356), (1111, 323), (1153, 304), (1198, 298), (1245, 288), (1290, 284), (1322, 281), (1352, 272), (1384, 258), (1418, 249), (1456, 250)],
+        "subs": {},
+        "anchor": {"at": (1322, 283), "label": "below"},
     },
     {
         "id": "west-low",
-        "trunk": [(985, 655), (975, 560), (946, 492)],
-        "path": [(905, 446), (850, 426), (800, 428), (750, 445), (700, 452), (655, 437), (600, 425), (548, 452)],
-        "subs": {"hook": {"from": 4, "path": [(700, 456), (672, 486), (647, 516), (615, 545), (566, 560)]}},
-        "anchor": {"at": (792, 428), "size": 74, "label": "below"},
-        "slots": [
-            {"at": (700, 452), "on": "main", "label": "above"},
-            {"at": (612, 426), "on": "main", "label": "above"},
-            {"at": (640, 522), "on": "hook", "label": "right"},
-        ],
+        "trunk": [(950, 590), (942, 517), (920, 465)],
+        "path": [(888, 430), (846, 414), (807, 416), (768, 428), (742, 432), (712, 430), (678, 420), (640, 414)],
+        "subs": {},
+        "anchor": {"at": (742, 428), "label": "below"},
     },
 ]
 
 # The pedestal's front face, between its two laurels: the lower edge of its cornice and the upper edge of its base,
 # measured on the picture (they meet far to the left: the face recedes that way).
 OLIVE_PEDESTAL = {
-    "top": (838.0, -0.115),  # y at x = 600, slope
-    "bottom": (933.0, -0.027),
-    "x0": 640,
-    "x1": 1082,
+    "top": (726.4, -0.0935),  # y at x = 600, slope
+    "bottom": (793.4, -0.015),
+    "x0": 700,
+    "x1": 1000,
     "band": (0.22, 0.78),  # the share of the face's height the inscription takes
-    "aspect": 8.2,  # width : height of that band on the stone itself (it is seen at an angle)
+    "aspect": 7.6,  # width : height of that band on the stone itself (it is seen at an angle)
+    # The upper edge of the stone, as two lines that meet at the corner of its pier: under it nothing is bark.
+    "edge": {"from": 505, "corner": (1134, 628), "left": -0.116, "right": 0.169},
 }
 
 
 OLIVE = {
-    "id": "lyceum-olive-v1",
+    "id": "lyceum-olive-v2",
     "kind": "course",
-    "sun": (385, 292),
+    "sun": (483, 310),
     # The whole trunk, from the roots up to where the limbs leave it: the light of the whole course climbs all of it.
-    "trunk": {"path": [(1085, 668), (1090, 600), (1085, 520), (1070, 440), (1062, 370), (1068, 318)], "width": 330},
+    # "top": where the limbs part from it; its own light fades out there.
+    "trunk": {"path": [(1027, 600), (1031, 548), (1027, 486), (1015, 425), (1009, 371), (1013, 332)], "width": 260, "top": 315},
     "limbs": OLIVE_LIMBS,
     "pedestal": OLIVE_PEDESTAL,
-    "child_size": 44,
-    "leg_width": 92,
-    "ref_depth": 0.21,
+    # The approved medallion's disc: 5.4% of the picture's width, the same on every limb.
+    "anchor_size": 90,
+    "leg_width": 72,
+    "ref_depth": 0.16,
+    "bark_depth": (0.07, 0.42),
+    "close_gaps": 400,
+    "energy_quality": (78, 60),
+    # The sunlit steps at the left have the wood's colour.
+    "not_wood": [(0, 640, 520, 941)],
 }
 
-# ---- Branch View: the close-up under the canopy ----
+# ---- Branch View: the close-up of each limb ----
 #
-# The trunk is at the right, two limbs sweep from it to the left, the sun is low behind them. A branch of the course
-# is shown here whichever limb of the whole tree it took: the picture is one place, used for all of them.
+# Five pictures approved with the overview, each the close view of one limb of the tree: a branch of the course opens
+# in the picture of the limb it took. Their compositions differ, so each has its own marks.
 #
-# "seats" are the places for a branch's parts, in the order the parts take them: spread over both limbs from the
-# first, so a branch with three parts is not all on one limb. Each also gets up to four smaller places beside it,
-# along the same limb, for the skills of a concept. "reach" is the part of the picture's width that stays clear of
-# the inspector on a 14-inch screen: nothing a student must click is placed outside it.
+# "limbs" are the stretches of wood that carry places. "trunk" is the wood that leads to each from the side of the
+# picture the tree's trunk is on: the way the golden light takes. "seats" are the places for a branch's parts, in the
+# order the parts take them: spread over the wood from the first, so a branch with three parts is not all on one
+# limb. Each also gets up to four smaller places beside it, along the same limb, for the skills of a concept.
+# "reach" is the part of the picture's width that stays clear of the inspector on a 14-inch screen: nothing a student
+# must click is placed outside it. No place is in the picture's lower left corner, where the page says where the
+# student is.
+CLOSE_DEFAULTS = {
+    "kind": "branch",
+    "seat_size": 78,
+    "bead_size": 38,
+    "beads": 4,
+    "leg_width": 104,
+    # Up close a depth estimate reads a thin branch as far away: the wood is told by its colour and by the marks.
+    "bark_depth": (0.02, 0.985),
+    "far_still": 0.05,
+    # Gaps in the bark up to this many pixels are flecks of light, not the limb's edge.
+    "close_gaps": 1800,
+    "reach_y": (104, 836),
+    # A limb's light is a soft glow over a whole picture's width: its file is kept light.
+    "energy_quality": (78, 60),
+}
+
+
+def close_up(scene_id, **marks):
+    return {**CLOSE_DEFAULTS, "id": scene_id, **marks}
+
+
+# The west limb (the kit's "stability"): the trunk at the right, the limb sweeping left across the picture toward the
+# low sun, a thinner branch rising from it at the upper left.
+WEST_MAIN = [(1400, 385), (1320, 345), (1240, 325), (1160, 330), (1100, 350), (1040, 385), (980, 430), (920, 465), (860, 478), (800, 468), (740, 440), (680, 405), (620, 380), (560, 368), (500, 375), (440, 398), (380, 425), (320, 438), (260, 425), (200, 405), (140, 392), (80, 378), (20, 350)]
+WEST_TRUNK = [(1640, 930), (1620, 800), (1560, 650), (1500, 520), (1460, 440)]
+CLOSE_WEST = close_up(
+    "lyceum-limb-west-v1",
+    sun=(222, 478),
+    limbs=[
+        {"id": "main", "trunk": WEST_TRUNK, "path": WEST_MAIN, "subs": {}, "reach": 34},
+        {
+            "id": "upper",
+            "trunk": WEST_TRUNK + WEST_MAIN[:10],
+            "path": [(778, 440), (768, 395), (752, 345), (730, 298), (711, 261), (667, 228), (611, 211), (556, 200), (500, 183), (444, 161), (389, 150), (333, 156), (278, 183), (244, 206), (200, 217), (144, 211), (89, 189), (33, 167)],
+            "subs": {},
+        },
+        {
+            "id": "lower",
+            "trunk": [(1640, 930), (1600, 780), (1520, 640), (1450, 590)],
+            "path": [(1400, 572), (1300, 572), (1240, 585), (1200, 610), (1150, 650), (1100, 688), (1050, 712), (1000, 720), (950, 705), (900, 682), (850, 666), (800, 668), (760, 688)],
+            "subs": {},
+        },
+    ],
+    seats=[
+        {"at": (450, 395), "on": "main", "label": "right", "fallback": "below"},
+        {"at": (389, 150), "on": "upper", "label": "right", "fallback": "above"},
+        {"at": (970, 437), "on": "main", "label": "right", "fallback": "below"},
+        {"at": (1000, 720), "on": "lower", "label": "right", "fallback": "below"},
+        {"at": (710, 425), "on": "main", "label": "right", "fallback": "below"},
+    ],
+    reach=(318, 1078),
+    ref_depth=0.6,
+    # The sunlit columns at the lower left have the wood's colour.
+    not_wood=[(0, 600, 430, 941)],
+)
+
+# The crown (the kit's "modeling"): the trunk climbing from the bottom centre to the upper right, two limbs leaving
+# it to the left, one above the other, the sun low behind the upper one.
+CROWN_TRUNK = [(960, 930), (950, 820), (930, 700), (915, 600), (905, 520), (895, 470)]
+CLOSE_CROWN = close_up(
+    "lyceum-limb-crown-v1",
+    sun=(75, 300),
+    limbs=[
+        {
+            "id": "high",
+            "trunk": CROWN_TRUNK,
+            "path": [(860, 420), (815, 380), (765, 352), (710, 338), (655, 325), (600, 303), (550, 272), (500, 240), (450, 212), (400, 192), (350, 180), (300, 174), (250, 172), (200, 176), (150, 182), (100, 188), (50, 190), (5, 190)],
+            "subs": {},
+            "reach": 30,
+        },
+        {
+            "id": "low",
+            "trunk": [(960, 930), (930, 860), (885, 812)],
+            "path": [(832, 784), (770, 765), (720, 760), (670, 745), (620, 722), (570, 695), (520, 668), (470, 648), (420, 638), (370, 640), (320, 648), (275, 645), (240, 620), (205, 585), (170, 555), (125, 535), (70, 522), (10, 515)],
+            "subs": {},
+            "reach": 30,
+        },
+    ],
+    seats=[
+        {"at": (340, 180), "on": "high", "label": "right", "fallback": "above"},
+        {"at": (560, 690), "on": "low", "label": "right", "fallback": "below"},
+        {"at": (855, 415), "on": "high", "label": "right", "fallback": "above"},
+        {"at": (300, 648), "on": "low", "label": "right", "fallback": "below"},
+        {"at": (600, 305), "on": "high", "label": "right", "fallback": "above"},
+    ],
+    reach=(150, 905),
+    # Its lower limb is low in the picture: no smaller place under this line, so all of them fit above the panel.
+    reach_y=(104, 750),
+    ref_depth=0.45,
+)
+
+# The upper east limb (the kit's "time-response"): one great limb rising from the lower left to the upper right, a
+# fork leaving it upward near the left.
+EAST_HIGH_TRUNK = [(0, 800), (120, 760), (240, 715), (360, 665), (470, 610)]
+CLOSE_EAST_HIGH = close_up(
+    "lyceum-limb-east-high-v1",
+    sun=(40, 200),
+    limbs=[
+        {
+            "id": "main",
+            "trunk": EAST_HIGH_TRUNK,
+            "path": [(560, 600), (640, 550), (720, 505), (800, 430), (880, 380), (960, 335), (1040, 295), (1120, 260), (1200, 228), (1280, 195), (1360, 160), (1440, 125), (1520, 90), (1600, 50), (1668, 20)],
+            "subs": {},
+            "reach": 40,
+        },
+        {
+            "id": "up",
+            "trunk": [(0, 800), (120, 760), (240, 715), (360, 665), (450, 600), (510, 530)],
+            "path": [(540, 470), (525, 420), (524, 385), (556, 333), (586, 278), (611, 222), (658, 167), (706, 111), (742, 56), (756, 5)],
+            "subs": {},
+            "reach": 30,
+        },
+    ],
+    seats=[
+        {"at": (600, 600), "on": "main", "label": "right", "fallback": "below"},
+        {"at": (575, 340), "on": "up", "label": "right", "fallback": "above"},
+        {"at": (1095, 300), "on": "main", "label": "right", "fallback": "below"},
+        {"at": (652, 204), "on": "up", "label": "right", "fallback": "above"},
+        {"at": (850, 445), "on": "main", "label": "right", "fallback": "below"},
+    ],
+    # No place right of 1150: in a short window the inspector covers what is past it, and a picture can't be moved
+    # past its own edge to bring it back.
+    reach=(405, 1150),
+    ref_depth=0.35,
+)
+
+# The east limb (the kit's "frequency-methods"): the trunk at the left, the limb leaving it to the right and parting
+# in two: one branch rising to the upper right, one running on level.
+EAST_MAIN = [(120, 530), (200, 515), (280, 502), (360, 492), (440, 485), (520, 482), (590, 490), (650, 500), (710, 490), (770, 475), (830, 468), (880, 478), (930, 500), (975, 525), (1020, 535), (1060, 518), (1100, 495), (1150, 478), (1200, 470), (1260, 468)]
+CLOSE_EAST = close_up(
+    "lyceum-limb-east-v1",
+    sun=(160, 280),
+    limbs=[
+        {"id": "main", "trunk": [(0, 560), (60, 545)], "path": EAST_MAIN, "subs": {}, "reach": 34},
+        {
+            "id": "high",
+            "trunk": [(0, 560), (60, 545)] + EAST_MAIN[:5] + [(510, 455)],
+            "path": [(560, 425), (610, 395), (660, 365), (705, 335), (745, 298), (785, 262), (825, 232), (865, 205), (910, 185), (960, 177), (1010, 183), (1060, 190), (1110, 186), (1160, 172), (1210, 152), (1260, 142), (1310, 148), (1370, 150)],
+            "subs": {},
+        },
+    ],
+    seats=[
+        {"at": (330, 528), "on": "main", "label": "right", "fallback": "below"},
+        {"at": (705, 350), "on": "high", "label": "right", "fallback": "above"},
+        {"at": (850, 497), "on": "main", "label": "right", "fallback": "below"},
+        {"at": (975, 180), "on": "high", "label": "right", "fallback": "above"},
+        {"at": (590, 500), "on": "main", "label": "right", "fallback": "below"},
+    ],
+    reach=(275, 1020),
+    ref_depth=0.5,
+    # The sunlit temple at the lower right has the wood's colour.
+    not_wood=[(1250, 640, 1672, 941)],
+)
+
+# The lower west limb (the kit's "control-design"): the trunk at the right edge, two limbs leaving it to the left,
+# one above the other, the sun low behind the far end of the upper one.
+CLOSE_WEST_LOW = close_up(
+    "lyceum-limb-west-low-v1",
+    sun=(270, 150),
+    limbs=[
+        {
+            "id": "high",
+            "trunk": [(1668, 420), (1640, 380), (1600, 345)],
+            "path": [(1550, 328), (1480, 315), (1400, 300), (1320, 283), (1240, 270), (1160, 262), (1080, 262), (1010, 272), (940, 290), (870, 305), (800, 310), (740, 300), (690, 278), (640, 250), (590, 222), (540, 198), (490, 182), (440, 176), (390, 182), (340, 196), (290, 210), (240, 212), (195, 195), (150, 155), (105, 118), (50, 95), (5, 82)],
+            "subs": {},
+            "reach": 30,
+        },
+        {
+            "id": "low",
+            "trunk": [(1668, 520), (1640, 505), (1600, 500)],
+            "path": [(1540, 515), (1470, 528), (1400, 532), (1330, 525), (1260, 515), (1190, 510), (1120, 518), (1060, 535), (1000, 560), (945, 588), (895, 605), (845, 608), (795, 595), (750, 568), (710, 535), (670, 500), (630, 475), (585, 460), (540, 455), (495, 457), (450, 465), (405, 468), (365, 450), (330, 425), (295, 400), (255, 382), (210, 376), (165, 388)],
+            "subs": {},
+        },
+    ],
+    seats=[
+        {"at": (480, 182), "on": "high", "label": "right", "fallback": "above"},
+        {"at": (790, 592), "on": "low", "label": "right", "fallback": "below"},
+        {"at": (1010, 272), "on": "high", "label": "right", "fallback": "above"},
+        {"at": (540, 455), "on": "low", "label": "right", "fallback": "below"},
+        {"at": (745, 300), "on": "high", "label": "right", "fallback": "above"},
+        {"at": (1045, 545), "on": "low", "label": "right", "fallback": "below"},
+    ],
+    # No place right of 1150 (see the upper east limb).
+    reach=(425, 1150),
+    ref_depth=0.47,
+    # The sunlit colonnade along the bottom has the wood's colour.
+    not_wood=[(0, 640, 1672, 941)],
+)
+
+# ---- Branch View: the close-up made before the limbs had pictures of their own ----
+#
+# The trunk is at the right, two limbs sweep from it to the left, the sun is low behind them. It is one place, shown
+# for a limb that has no close-up of its own (today none: every limb of the approved overview has one).
 BRANCH = {
     "id": "lyceum-branch-v1",
     "kind": "branch",
@@ -186,9 +375,21 @@ BRANCH = {
     "reach": (116, 892),
     "leg_width": 104,
     "ref_depth": 0.40,
+    "bark_depth": (0.2, 0.75),
+    "far_still": 0.12,
+    # Ivy on the trunk stays put: nothing right of this sways where the bark is near.
+    "still_right_of": 1040,
 }
 
-SCENES = {"olive": OLIVE, "branch": BRANCH}
+SCENES = {
+    "olive": OLIVE,
+    "crown": CLOSE_CROWN,
+    "east-high": CLOSE_EAST_HIGH,
+    "west": CLOSE_WEST,
+    "east": CLOSE_EAST,
+    "west-low": CLOSE_WEST_LOW,
+    "branch": BRANCH,
+}
 
 # The thread: how many pixels of way one unit of its "how far along" holds, and how each limb is told apart.
 THREAD_ID_STEP = 32
@@ -376,24 +577,38 @@ def main():
 
     marble = (L > 150) & (sat < 135) & (a > 5)
     wood = (hue < 19.5) & (a > 5.0) & (sat > 120) & (L < 165) & ~marble
+    # The wood is nearer than the courtyard and farther than the leaves by the lens: how near, the scene says.
+    near_lo, near_hi = scene["bark_depth"]
     if course:
         # The pedestal (stone, not wood): everything under its upper edge.
-        slab = np.where(xx < 1300, 826 - 0.1464 * (xx - 417), 697 + 0.35 * (xx - 1300))
-        pedestal = (yy > slab - 3) & (xx > 405)
-        bark = clean(wood & (depth > 0.09) & (depth < 0.5) & ~pedestal, 3, 7)
+        edge = scene["pedestal"]["edge"]
+        cx, cy = edge["corner"]
+        slab = np.where(xx < cx, cy + edge["left"] * (xx - cx), cy + edge["right"] * (xx - cx))
+        pedestal = (yy > slab - 3) & (xx > edge["from"])
     else:
-        # Up close the limbs and the trunk are all nearer than the courtyard, and farther than the leaves by the lens.
         pedestal = np.zeros((H, W), bool)
-        bark = clean(wood & (depth > 0.2) & (depth < 0.75), 3, 7)
+    # Where a person saw that something of the wood's colour is not wood (sunlit stone, mostly): left out.
+    not_wood = np.zeros((H, W), bool)
+    for x0, y0, x1, y1 in scene.get("not_wood", []):
+        not_wood[y0:y1, x0:x1] = True
+    bark = clean(wood & (depth > near_lo) & (depth < near_hi) & ~pedestal & ~not_wood, 3, 7)
     foliage = clean((hue >= 19.5) & (hue < 70) & (sat > 55) & ~bark, 3, 3)
     sky = (L > 175) & (sat < 95) & (depth < 0.1)
-    dist = cv2.distanceTransform(bark.astype(np.uint8), cv2.DIST_L2, 5)
+    # How far inside the wood each pixel is: what a limb's middle and width are read from. A fleck of light or shade
+    # in the middle of a limb is not its edge: small gaps in the bark are closed first, where the scene asks.
+    solid = bark.copy()
+    if scene.get("close_gaps", 0) > 0:
+        count, labels, stats, _ = cv2.connectedComponentsWithStats((~bark).astype(np.uint8), connectivity=4)
+        small = np.zeros(count, bool)
+        small[1:] = stats[1:, cv2.CC_STAT_AREA] <= scene["close_gaps"]
+        solid = bark | small[labels]
+    dist = cv2.distanceTransform(solid.astype(np.uint8), cv2.DIST_L2, 5)
     depth_soft = cv2.GaussianBlur(depth, (0, 0), 3)
 
     # ---- limbs: centre the marked lines on the bark ----
     limbs = []
     for spec in scene["limbs"]:
-        main, main_w = centre_on_bark(smooth_poly(spec["path"]), dist)
+        main, main_w = centre_on_bark(smooth_poly(spec["path"]), dist, reach=spec.get("reach", 20))
         lines = {"main": (main, main_w)}
         forks = {}
         for name, sub in spec["subs"].items():
@@ -405,11 +620,14 @@ def main():
         limbs.append({"spec": spec, "lines": lines, "forks": forks, "leg": leg})
     by_id = {limb["spec"]["id"]: limb for limb in limbs}
 
-    def describe(at, size, limb, on, floor=50.0, fit=0.98):
-        """A medallion on a limb: its place on the bark, how large it reads there, how the bark faces under it."""
+    def describe(at, size, limb, on, floor=50.0, fit=0.98, exact=False):
+        """
+        A medallion on a limb: its place on the bark, how large it reads there, how the bark faces under it. `exact`:
+        the place and the size were approved as given; they are kept, and only the bark under them is measured.
+        """
         line, wd = limb["lines"][on]
         i = nearest(line, at)
-        x, y = float(line[i][0]), float(line[i][1])
+        x, y = (float(at[0]), float(at[1])) if exact else (float(line[i][0]), float(line[i][1]))
         xi, yi = int(round(x)), int(round(y))
         r = max(12, int(size * 0.5))
         box = (slice(max(0, yi - r), yi + r), slice(max(0, xi - r), xi + r))
@@ -428,7 +646,8 @@ def main():
         rx = float(np.clip(math.degrees(math.atan(gy * tilt)), -18, 18))
         # Perspective: nearer wood carries a larger medallion. And none is much wider than the limb it sits on.
         scale = float(np.clip((d / REF_DEPTH) ** 0.55, 0.78, 1.18))
-        size = max(floor, min(size * scale, float(wd[i]) * fit))
+        if not exact:
+            size = max(floor, min(size * scale, float(wd[i]) * fit))
         lum = float(L[box][bark[box]].mean() / 255.0) if bark[box].any() else float(L[box].mean() / 255.0)
         to_sun = np.array([SUN[0] - x, SUN[1] - y], np.float32)
         to_sun /= np.linalg.norm(to_sun) + 1e-6
@@ -489,7 +708,8 @@ def main():
         t = np.clip(crop, 0, 1)[..., None]
         rgb = (1 - t) * np.array([255, 150, 34], np.float32) + t * np.array([255, 222, 132], np.float32)
         out = np.dstack([rgb, np.clip(crop * 255.0, 0, 255)[..., None]]).astype(np.uint8)
-        Image.fromarray(out, "RGBA").save(os.path.join(args.out, f"energy-{name}.webp"), "WEBP", quality=82, method=6)
+        colour_q, alpha_q = scene.get("energy_quality", (82, 100))
+        Image.fromarray(out, "RGBA").save(os.path.join(args.out, f"energy-{name}.webp"), "WEBP", quality=colour_q, alpha_quality=alpha_q, method=6)
         return {"src": f"energy-{name}.webp", "x": int(x0), "y": int(y0), "width": int(x1 - x0), "height": int(y1 - y0)}
 
     trunk_out = None
@@ -497,14 +717,14 @@ def main():
         TRUNK = scene["trunk"]
         trunk_line = smooth_poly(TRUNK["path"], 8)
         trunk_tube = tube_mask((H, W), trunk_line, np.full(len(trunk_line), TRUNK["width"], np.float32), 1.0)
-        trunk_tube *= (yy > 300).astype(np.float32) * (~pedestal).astype(np.float32)
-        trunk_energy = veins(trunk_tube) * np.clip((yy - 290) / 60.0, 0, 1)
+        trunk_tube *= (yy > TRUNK["top"]).astype(np.float32) * (~pedestal).astype(np.float32)
+        trunk_energy = veins(trunk_tube) * np.clip((yy - (TRUNK["top"] - 10)) / 60.0, 0, 1)
         trunk_sprite = save_energy("trunk", trunk_energy)
         energy_all = np.maximum(energy_all, trunk_energy)
         trunk_out = {"path": path_d(trunk_line[::2], 0), "width": TRUNK["width"], "length": round(length(trunk_line), 1), "energy": trunk_sprite}
 
-    def hide(m, limb):
-        """How much of a medallion the picture's own leaves cover, and where: written into `visible`."""
+    def covered(m, limb):
+        """The picture's own leaves in front of a medallion: where they are, and the share of it they cover."""
         r = m["size"] * 1.25
         near = (depth_soft > m["depth"] + 0.045) & foliage
         if not course:
@@ -513,8 +733,13 @@ def main():
             near = near | limb["fronds"]
         near = cv2.dilate(near.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         disc = ((xx - m["x"]) ** 2 + (yy - m["y"]) ** 2) < r * r
-        visible[disc & near] = 0.0
-        m["hidden"] = round(float((disc & near).sum() / max(1, disc.sum())), 3)
+        return disc & near, round(float((disc & near).sum() / max(1, disc.sum())), 3)
+
+    def hide(m, limb):
+        """How much of a medallion the picture's own leaves cover, and where: written into `visible`."""
+        where, share = covered(m, limb)
+        visible[where] = 0.0
+        m["hidden"] = share
 
     def finish(m, limb):
         way = route(limb, m["on"], m["index"])
@@ -526,7 +751,12 @@ def main():
         spec = limb["spec"]
         tube = np.zeros((H, W), np.float32)
         for name, (line, wd) in limb["lines"].items():
-            tube = np.maximum(tube, tube_mask((H, W), line, wd, 1.05))
+            # A close-up's limb may run on to the picture's edge: its light stops a little past its last place.
+            upto = len(line)
+            if not course and name == "main" and "reach_y" in scene:
+                held = [nearest(line, seat["at"]) for seat in scene["seats"] if seat["on"] == spec["id"]]
+                upto = min(len(line), max(held) + 44) if held else 2
+            tube = np.maximum(tube, tube_mask((H, W), line[:upto], wd[:upto], 1.05))
         # Its strand of the trunk: narrower than the trunk, so the light reads as one stream toward this limb.
         leg_tube = tube_mask((H, W), limb["leg"], np.full(len(limb["leg"]), LEG_WIDTH, np.float32), 1.0) * (~pedestal).astype(np.float32)
         e = veins(np.maximum(tube, leg_tube * 0.9))
@@ -546,18 +776,22 @@ def main():
             limb["fronds"] = fronds
             continue
 
-        anchor = describe(spec["anchor"]["at"], spec["anchor"]["size"], limb, "main")
+        anchor = describe(spec["anchor"]["at"], scene["anchor_size"], limb, "main", exact=True)
         anchor["label"] = spec["anchor"]["label"]
+        at_anchor = anchor["index"]
         slots = []
-        for s in spec["slots"]:
-            m = describe(s["at"], s.get("size", scene["child_size"]), limb, s["on"], floor=float(s.get("size", 32.0)), fit=1.0)
+        for s in spec.get("slots", []):
+            m = describe(s["at"], s.get("size", scene.get("child_size", 44)), limb, s["on"], floor=float(s.get("size", 32.0)), fit=1.0)
             m["label"] = s["label"]
             slots.append(m)
         for m in [anchor, *slots]:
             hide(m, limb)
             finish(m, limb)
 
-        pts = np.array([[anchor["x"], anchor["y"]]] + [[s["x"], s["y"]] for s in slots], np.float32)
+        # What a camera holds to go to this limb: its medallion and the wood on either side of it.
+        main_line = limb["lines"]["main"][0]
+        beside = main_line[max(0, at_anchor - 14) : at_anchor + 15]
+        pts = np.vstack([np.array([[anchor["x"], anchor["y"]]] + [[s["x"], s["y"]] for s in slots], np.float32), beside])
         scene_limbs.append(
             {
                 "id": spec["id"],
@@ -580,6 +814,8 @@ def main():
     scene_seats = []
     if not course:
         x_lo, x_hi = scene["reach"]
+        # And the part of its height that stays clear of the top bar and of the controls along the bottom.
+        y_lo, y_hi = scene.get("reach_y", (0, H))
         mains = []
         spec_of = {}
         for s in scene["seats"]:
@@ -599,19 +835,33 @@ def main():
             # Nearest first. The line runs from the trunk outward, so "further along" is toward the limb's tip. A place
             # is taken on each side in turn unless the seat says which side its limb has room on.
             sides = {"tip": [1], "trunk": [-1]}.get(spec_of[id(m)].get("beads", "both"), [1, -1])
-            tries = [(side, k) for k in range(scene["beads"] + 2) for side in sides]
+            # How far apart along the limb: a small medallion and a gap. Nearer wood carries a larger one (by up to
+            # 18%), so in a limb's own picture the step allows for that and no two ever touch.
+            fitted = "reach_y" in scene
+            step = bead * 1.18 + 6 if fitted else bead + 8
+            tries = [(side, k) for k in range(scene["beads"] + (4 if fitted else 2)) for side in sides]
             for side, k in tries:
                 if len(beads) >= scene["beads"]:
                     break
-                s_at = here + side * (first + k * (bead + 8))
+                s_at = here + side * (first + k * step)
                 if s_at < 0 or s_at > along[-1]:
                     continue
                 at = line[int(np.argmin(np.abs(along - s_at)))]
                 b = describe(at, bead, limb, "main", floor=34.0, fit=1.15)
-                clear = all(math.hypot(b["x"] - o["x"], b["y"] - o["y"]) > (b["size"] + o["size"]) / 2 + 5 for o, ol in mains if ol is limb and o is not m)
+                # Clear of every other place, whichever limb that one is on: where two limbs meet, their places are near.
+                others = mains if "reach_y" in scene else [(o, ol) for o, ol in mains if ol is limb]
+                clear = all(math.hypot(b["x"] - o["x"], b["y"] - o["y"]) > (b["size"] + o["size"]) / 2 + 5 for o, ol in others if o is not m)
                 disc = ((xx - b["x"]) ** 2 + (yy - b["y"]) ** 2) < (b["size"] / 2) ** 2
                 on_wood = float((disc & bark).sum() / max(1, disc.sum()))
                 if not clear or on_wood < 0.5 or b["x"] - b["size"] / 2 < x_lo or b["x"] + b["size"] / 2 > x_hi:
+                    continue
+                if b["y"] - b["size"] / 2 < y_lo or b["y"] + b["size"] / 2 > y_hi:
+                    continue
+                # A small place the picture's leaves would mostly hide is no place for a skill: the next one along.
+                if fitted and covered(b, limb)[1] > 0.12:
+                    continue
+                # Nor is one far from its own place: past a few steps along the limb it no longer reads as beside it.
+                if fitted and math.hypot(b["x"] - m["x"], b["y"] - m["y"]) > 235:
                     continue
                 beads.append(b)
             beads.sort(key=lambda b: b["x"])
@@ -694,8 +944,9 @@ def main():
     if not course:
         # Ivy on the trunk stays put too, and so does the courtyard behind: only what hangs moves.
         on_trunk = cv2.dilate(bark.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))) > 0
-        sway[on_trunk & (xx > 1040)] = 0
-        sway[depth < 0.12] = 0
+        if "still_right_of" in scene:
+            sway[on_trunk & (xx > scene["still_right_of"])] = 0
+        sway[depth < scene["far_still"]] = 0
     sway *= np.clip(0.55 + depth * 1.1, 0.5, 1.0)  # nearer fronds move more
     sway = cv2.GaussianBlur(sway, (0, 0), 3.0)
     sway *= 1.0 - cv2.GaussianBlur(cv2.erode(bark.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 2.0)
@@ -763,6 +1014,8 @@ def main():
         f.write("\n")
 
     if args.debug:
+        # What was taken for bark, beside the picture of what was measured on it.
+        cv2.imwrite(os.path.splitext(args.debug)[0] + "-bark.png", bark.astype(np.uint8) * 255)
         vis = img.copy()
         vis[bark] = (0.7 * vis[bark] + 0.3 * np.array([40, 60, 255])).astype(np.uint8)
         e3 = (energy_all[..., None] * np.array([60, 120, 130], np.float32)).astype(np.float32)

@@ -72,6 +72,18 @@ describe('the frame', () => {
     assert.match(html, /<span aria-current="page"[^>]*>The Builders<\/span>/)
     assert.equal(count(html, /data-tab="archetype"[^>]*aria-current="page"|aria-current="page"[^>]*data-tab="archetype"/g), 1)
   })
+
+  test('on a narrow page the leaves over the heading stay clear of the tabs, and the four tabs draw tighter', () => {
+    const html = framed('overview', <p>page</p>)
+    const leaves = html.match(/<div aria-hidden="true" class="pointer-events-none absolute inset-x-0[^>]*><img[^>]*>/)?.[0] ?? ''
+    assert.ok(leaves.includes('02_philosopher_library.webp'), leaves)
+    // The picture is sized in pixels, not by the page's width: a narrower page shows less of the same strip of
+    // leaves, and never more of the picture (its roofs are lower down).
+    assert.match(leaves, /<img[^>]*style="width:1766px;right:-217px"/)
+    // It fades in from a fixed distance, past where the last tab ends, so no leaf sits behind a label.
+    assert.match(leaves, /mask-image:linear-gradient\(to right, transparent 720px, #000 1010px\)/)
+    assert.equal(count(html, /<a[^>]*data-tab="[a-z]+"[^>]*class="[^"]*@max-3xl:px-2\.5/g), 4)
+  })
 })
 
 describe('My Archetype, once the student has seen their result', () => {

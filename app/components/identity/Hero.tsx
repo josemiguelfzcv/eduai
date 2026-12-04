@@ -238,11 +238,13 @@ export function FamilyHero({ family, mine, lead }: { family: Family; mine: boole
   const stage = family.id === 'builders' ? undefined : ({ '--stage-a': tint.deep, '--stage-b': tint.deep, '--stage-c': '#101c14' } as React.CSSProperties)
   return (
     <section className="li-hero" aria-labelledby={id} style={stage} data-stage="family">
-      <div className="relative flex min-w-0 items-center gap-[clamp(18px,2.6cqw,34px)] py-5 pl-[clamp(24px,3.6cqw,50px)] pr-4">
-        <span style={{ color: tint.onDeep }}>
+      {/* With a figure at the far end the words keep to their side of the stage: on a narrow page they wrap, and the
+          emblem draws smaller, so the figure never stands over them. */}
+      <div className={`relative flex min-w-0 items-center gap-[clamp(18px,2.6cqw,34px)] py-5 pl-[clamp(24px,3.6cqw,50px)] pr-4 ${lead ? 'max-w-[55%]' : ''}`}>
+        <span className="shrink-0 [&>svg]:size-[clamp(60px,7.74cqw,104px)]" style={{ color: tint.onDeep }}>
           <FamilyEmblem family={family.id} solid size={104} weight={1.15} />
         </span>
-        <span aria-hidden="true" className="h-[124px] w-px shrink-0" style={{ background: `${tint.onDeep}66` }} />
+        <span aria-hidden="true" className="h-[clamp(88px,9.2cqw,124px)] w-px shrink-0" style={{ background: `${tint.onDeep}66` }} />
         <div className="min-w-0">
           {mine && <p className="li-kicker">Your family</p>}
           <h2 id={id} className="mt-1 font-display text-[clamp(2.4rem,4.1cqw,3.5rem)] font-semibold leading-[1.04] tracking-[-0.012em] text-ivory">

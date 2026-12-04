@@ -31,18 +31,21 @@ const CONTROL =
 export function IdentityFrame({ tab, trail, children }: { tab: TabId; trail?: Crumb[]; children: React.ReactNode }) {
   const { paths, period, setPeriod, mine, data, calm } = useIdentity()
   const [sharing, setSharing] = useState(false)
-  const fade = 'linear-gradient(to right, transparent 3%, #000 46%), linear-gradient(to bottom, #000 52%, transparent 97%)'
+  // The leaves come in to the right of the tabs, which end some 735px from the section's left edge whatever its
+  // width: on a narrow page they thin out instead of sitting behind a label.
+  const fade = 'linear-gradient(to right, transparent 720px, #000 1010px), linear-gradient(to bottom, #000 52%, transparent 97%)'
   return (
     <div className="li relative" data-calm={calm ? '' : undefined}>
       {/* Leaves against the sun over the top right corner: the crown of an old olive, from a picture Lyceo already
-          had. Only its leaves and light are in the frame; the horizon and the roofs of that picture are not. */}
+          had. Only its leaves and light are in the frame; the horizon and the roofs of that picture are not. The
+          picture is drawn at one size whatever the page's width, so the same strip of it is in the frame. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute right-0 w-[52%] max-w-[860px] select-none overflow-hidden opacity-[0.94]"
+        className="pointer-events-none absolute inset-x-0 select-none overflow-hidden opacity-[0.94]"
         style={{ top: -HEADER, height: 250, maskImage: fade, WebkitMaskImage: fade, maskComposite: 'intersect', WebkitMaskComposite: 'source-in' }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={IDENTITY_ART.canopy} alt="" className="absolute top-0 block max-w-none -scale-x-100 [filter:saturate(1.08)_brightness(1.06)]" style={{ width: '244%', right: '-30%' }} />
+        <img src={IDENTITY_ART.canopy} alt="" className="absolute top-0 block max-w-none -scale-x-100 [filter:saturate(1.08)_brightness(1.06)]" style={{ width: 1766, right: -217 }} />
       </div>
 
       <div className="li-page relative mx-auto w-full max-w-[1440px] px-6 pb-6" style={{ marginTop: -50 }}>
@@ -59,12 +62,12 @@ export function IdentityFrame({ tab, trail, children }: { tab: TabId; trail?: Cr
                 const active = t.id === tab
                 return (
                   <li key={t.id} className="flex items-center">
-                    {i > 0 && <span aria-hidden="true" className="mx-1 h-5 w-px bg-[#d9cdb9]" />}
+                    {i > 0 && <span aria-hidden="true" className="mx-1 h-5 w-px bg-[#d9cdb9] @max-3xl:mx-0.5" />}
                     <Link
                       href={paths.tab(t.id)}
                       aria-current={active ? 'page' : undefined}
                       data-tab={t.id}
-                      className={`relative flex items-center gap-2.5 whitespace-nowrap rounded-t-[10px] px-3.5 pb-[10px] pt-1.5 font-display text-[1.16rem] leading-none no-underline transition-colors ${
+                      className={`relative flex items-center gap-2.5 whitespace-nowrap rounded-t-[10px] px-3.5 pb-[10px] pt-1.5 font-display text-[1.16rem] leading-none no-underline transition-colors @max-3xl:px-2.5 ${
                         active ? 'font-semibold text-[#17432a]' : 'text-[#2b2f29] hover:bg-[#f1e8d7]/70 hover:text-[#17432a]'
                       }`}
                     >

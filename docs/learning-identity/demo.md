@@ -135,6 +135,8 @@ Four more pictures are ones Lyceo already had. They approximate artwork of the m
 
 No picture was generated, and the reference mockups and the older concept images are not in the repository.
 
+The leaves over the heading are drawn at one size whatever the page's width and come in to the right of the tabs, so no leaf sits behind a label. Where the section is narrower than about 1,000px they thin out, and in a 1024px window with the sidebar open there are none.
+
 On a stage the statue is drawn large and close, head and shoulders, at about 1.35 times its earlier size (`--statue-h` in `identity.css`), and its curls stand a little above the stage's top edge. The file is 1024 × 1536, so on a Retina screen it is drawn at about 137% of its pixels; a larger export would be sharper.
 
 In the reveal the statue stands on the hall's pedestal at a place measured once on the two pictures (`HALL_STATUE` in `app/components/identity/art.ts`). The room is one fixed picture; only the figure appears in it.

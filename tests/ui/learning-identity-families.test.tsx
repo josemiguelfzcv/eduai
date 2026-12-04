@@ -84,6 +84,15 @@ describe('the families and the archetypes', () => {
     assert.equal(count(draw(<FamilyDetail family="builders" />, ready), /border-\[#dcaa4b\]/g), 0)
   })
 
+  test('with a figure at the far end of its stage, a family’s words keep to their side of it', () => {
+    // The figure is drawn over the stage, so words that ran on under it would be hidden: they wrap instead.
+    const words = (id: (typeof FAMILY_IDS)[number]) => draw(<FamilyDetail family={id} />).match(/<section class="li-hero"[^>]*data-stage="family"[^>]*><div class="([^"]*)"/)?.[1] ?? ''
+    assert.ok(words('builders').includes('max-w-[55%]'), words('builders'))
+    for (const id of FAMILY_IDS) if (id !== 'builders') assert.ok(words(id) !== '' && !words(id).includes('max-w-'), id)
+    // And the emblem draws smaller on a narrow page, to leave them room.
+    assert.match(draw(<FamilyDetail family="builders" />), /\[&amp;&gt;svg\]:size-\[clamp\(60px,7\.74cqw,104px\)\]/)
+  })
+
   test('each of the twelve has its page, said of anyone unless it is the student’s', () => {
     for (const id of ARCHETYPE_IDS) {
       const a = ARCHETYPES[id]

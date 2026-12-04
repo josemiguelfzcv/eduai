@@ -1,5 +1,6 @@
 import { COMPANY, PROGRAMS, RESOURCES, SCENARIO, SKILLS } from './data.js';
 import { createManagerState, renderManager, bindManager } from './manager.js';
+import { lyceoMark as laurel } from '../assets/lyceo-mark.js';
 
 const STORAGE_KEY = 'lyceo-business-sales-demo-v1';
 const app = document.getElementById('app');
@@ -33,7 +34,6 @@ const paths = {
   trophy:'<path d="M8 3h8v8a4 4 0 0 1-8 0zM8 5H4v3a4 4 0 0 0 4 4M16 5h4v3a4 4 0 0 1-4 4M12 15v5M8 21h8"/>',
 };
 function icon(name, size = 20) { return `<span class="icon" aria-hidden="true"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.book}</svg></span>`; }
-function laurel() { return '<svg class="brand-mark" width="36" height="51" viewBox="0 0 36 51" fill="none" aria-hidden="true"><path d="M30 48C7 41 3 22 21 3" stroke="currentColor" stroke-width="1.2"/><g fill="currentColor"><ellipse cx="17" cy="8" rx="2.6" ry="6" transform="rotate(25 17 8)"/><ellipse cx="11" cy="16" rx="2.6" ry="6" transform="rotate(-10 11 16)"/><ellipse cx="8" cy="25" rx="2.8" ry="6" transform="rotate(-30 8 25)"/><ellipse cx="10" cy="34" rx="2.8" ry="6" transform="rotate(-45 10 34)"/><ellipse cx="17" cy="42" rx="2.8" ry="6" transform="rotate(-60 17 42)"/><ellipse cx="21" cy="14" rx="2.5" ry="6" transform="rotate(58 21 14)"/><ellipse cx="17" cy="23" rx="2.5" ry="6" transform="rotate(65 17 23)"/><ellipse cx="19" cy="32" rx="2.7" ry="6" transform="rotate(60 19 32)"/><ellipse cx="25" cy="39" rx="2.5" ry="5" transform="rotate(50 25 39)"/></g></svg>'; }
 function freshState() { return {version:1, completedLessons:['foundation-1','foundation-2'], answers:{}, practice:{started:false,attempted:false,step:0,picks:[],context:null,saved:false}, history:[], manager:createManagerState()}; }
 let state = freshState();
 try { const cached = JSON.parse(localStorage.getItem(STORAGE_KEY)); if(cached?.version === 1 && Array.isArray(cached.completedLessons) && cached.manager) state = {...freshState(),...cached}; } catch {}

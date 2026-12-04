@@ -125,6 +125,7 @@ describe('what a workspace is made of', () => {
       'assets/fonts.css',
       'assets/inter-OFL.txt',
       'assets/inter-latin-wght-normal.woff2',
+      'assets/lyceo-mark.js',
       'assets/newsreader-OFL.txt',
       'assets/newsreader-latin-wght-normal.woff2',
       'business/app.js',

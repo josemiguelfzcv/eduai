@@ -16,7 +16,7 @@ to them. What a visitor changes is kept in that browser alone.
 | Lyceo Business | `/business`, served from `public/workspaces/business/index.html` |
 | The way in | The landing's Product menu (`app/components/landing/SiteNav.tsx`) and its footer (`Closing.tsx`) |
 | The way back | "Lyceo home", the first line of each sidebar, leads to `/` |
-| What the two share | `public/workspaces/assets/`: the two typefaces (Inter and Newsreader, with their licences), the courtyard picture and the tab's icon |
+| What the two share | `public/workspaces/assets/`: the two typefaces (Inter and Newsreader, with their licences), the courtyard picture, the mark and the tab's icon |
 
 Each is plain HTML, CSS and JavaScript modules, with no build step: the page loads `app.js`, which draws every view
 from `data.js` and moves between them with the address's `#` part. Next.js only hands the files over.
@@ -32,6 +32,13 @@ They are served from the application's own address, which is where a signed-in s
 - Every file they ask for is in the repository, and the list of files is the one the test knows. **A new file fails
   that test until someone has read it and added it to the list.**
 - Each says on its face that it is a preview with example content.
+
+## The logo
+
+Both sidebars were drawn with a laurel sprig. They now carry Lyceo's official mark, the wreath round a column, from
+one file (`assets/lyceo-mark.js`), and the browser tab shows the application's icon. Both are copies of what the
+application draws, and `tests/ui/logo.test.tsx` holds them equal to it. A later delivery of these two folders that
+brings the sprig back fails that test.
 
 ## What is not here
 

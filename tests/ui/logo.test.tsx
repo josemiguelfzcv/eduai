@@ -55,6 +55,27 @@ describe('Lyceo’s logo', () => {
     assert.match(icon, /<circle cx="256" cy="256" r="243" fill="#1f3b2d" stroke="#c2a15a" stroke-width="18"\/>/)
   })
 
+  test('Lyceo Professors and Lyceo Business wear the same mark and the same icon', () => {
+    // The two workspaces are static pages, so they hold a copy of the outline. It is one copy, and it is this one.
+    const shared = source('public/workspaces/assets/lyceo-mark.js')
+    assert.ok(shared.includes(`const OUTLINE = '${outline(mark)}';`))
+    assert.ok(shared.includes('<svg class="brand-mark" width="56" height="41" viewBox="0 0 480 353" fill="currentColor" aria-hidden="true"><path d="${OUTLINE}"/></svg>'))
+    assert.equal(Math.round((41 * 480) / 353), 56)
+    // Each sidebar draws it once, from that file, beside the name. The sprig they were first drawn with is gone.
+    assert.ok(source('public/workspaces/professors/ui.js').includes("export { lyceoMark as laurel } from '../assets/lyceo-mark.js';"))
+    assert.ok(source('public/workspaces/business/app.js').includes("import { lyceoMark as laurel } from '../assets/lyceo-mark.js';"))
+    for (const page of ['professors', 'business']) {
+      const app = source(`public/workspaces/${page}/app.js`)
+      assert.equal((app.match(/\$\{laurel\(\)\}/g) ?? []).length, 1, page)
+      assert.match(app, /<a class="brand"[^>]*>\$\{laurel\(\)\}<(?:span|div)><span class="brand-word">Lyceo<\/span>/, page)
+      assert.match(source(`public/workspaces/${page}/index.html`), /<link rel="icon" type="image\/svg\+xml" href="\/workspaces\/assets\/favicon\.svg">/, page)
+    }
+    for (const file of ['professors/app.js', 'professors/ui.js', 'business/app.js', 'business/manager.js']) {
+      assert.ok(!source(`public/workspaces/${file}`).includes('viewBox="0 0 36 51"'), file)
+    }
+    assert.equal(source('public/workspaces/assets/favicon.svg'), source('app/icon.svg'))
+  })
+
   test('nowhere is an older mark shown as the logo', () => {
     const all = [...pages('app/components'), ...pages('app/dev'), ...pages('app')].filter((path, i, list) => list.indexOf(path) === i)
     // The theta in its roundel is gone.

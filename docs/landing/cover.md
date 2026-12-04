@@ -112,8 +112,10 @@ display face, as the wordmark already was.
 four times, so about 67 × 50 pixels of real detail. `scripts/art/logo_mark.py` traced it from there: the wreath and
 the capital keep the outline found; the neck and the four flutes are set down as the straight, evenly spaced bars
 they measure. It is faithful at the sizes the app uses (17 to 44 pixels tall) and visibly approximate enlarged: the
-leaves are rounder than drawn. **A vector drawing from the logo's author would replace the path in `LyceoMark`, and
-nothing else would need to change.**
+leaves are rounder than drawn. **A vector drawing from the logo's author would replace the path in `LyceoMark`**, and
+with it the three copies of that path a static file has to hold: `app/icon.svg`, and the workspaces'
+`public/workspaces/assets/lyceo-mark.js` and `favicon.svg`. `tests/ui/logo.test.tsx` holds the four equal, so a copy
+left behind fails there.
 
 Where the app shows a logo, it is now this one:
 
@@ -128,6 +130,7 @@ Where the app shows a logo, it is now this one:
 | The older header (privacy, the sample lesson) | `Logo.tsx`, in place of the theta |
 | The browser tab | `app/icon.svg`, in place of the theta |
 | The two development galleries | `dev/figures`, `dev/reading` |
+| Lyceo Professors and Lyceo Business, beside the name in their sidebars, and their browser tab | `public/workspaces/assets/lyceo-mark.js`, `favicon.svg` (see [the workspaces](../workspaces/README.md)) |
 
 The laurel on its own (`LaurelMark`) stays where it was never the logo: as an icon on Learning Identity's approved
 pages, and as the faint wreath in the corner of the green card on My Academy. A test lists both sets of files.

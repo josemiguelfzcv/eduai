@@ -213,7 +213,7 @@ export default function StudyPlanPage() {
         />
       </StatStrip>
 
-      <div className="grid grid-cols-[minmax(0,1.78fr)_minmax(0,1fr)] items-stretch gap-[22px]">
+      <div className="grid grid-cols-[minmax(0,1.78fr)_minmax(0,1fr)] items-stretch gap-4">
         <FeatureCard
           icon={<CalendarIcon size={30} />}
           title="Your week"
@@ -452,7 +452,7 @@ export default function StudyPlanPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-2 items-start gap-[22px]">
+      <div className="grid grid-cols-2 items-start gap-4">
         <Card
           icon={<TargetIcon size={30} />}
           title="Why these steps"
@@ -499,7 +499,7 @@ export default function StudyPlanPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)] items-start gap-[22px]">
+      <div className="grid grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)] items-start gap-4">
         <Card icon={<ActivityIcon size={30} />} title="How you learn" subtitle="What your own answers show so far.">
           {learner.answers ? (
             <dl className="m-0 grid grid-cols-4 gap-5">

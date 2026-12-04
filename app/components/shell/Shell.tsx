@@ -45,10 +45,10 @@ type Shell = {
 const ShellContext = createContext<Shell | null>(null)
 export const useShell = () => useContext(ShellContext)
 
-export const SIDEBAR_OPEN = 280
+export const SIDEBAR_OPEN = 236
 /** The top bar's height. Pages scroll under it, so a page's own top starts this far down. */
-export const HEADER = 64
-export const SIDEBAR_RAIL = 76
+export const HEADER = 54
+export const SIDEBAR_RAIL = 64
 /** Ask Lyceo's width in px: what it opens at, how far its edge can be dragged, and what one press of an arrow moves it. */
 export const ASK = { width: 312, min: 280, max: 480, step: 16 } as const
 
@@ -119,6 +119,7 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
   return (
     <ShellContext.Provider value={shell}>
       <div
+        data-student-workspace=""
         data-tone={tone}
         className={`relative flex h-dvh min-w-[1024px] flex-col overflow-hidden text-ink ${
           tone === 'workspace' ? 'bg-ws-page' : 'bg-[#f8f1e6]'
@@ -126,6 +127,7 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
       >
         <TopBar
           left={open ? SIDEBAR_OPEN : SIDEBAR_RAIL}
+          height={HEADER}
           motion={motion}
           scrolled={scrolled}
           tone={tone}

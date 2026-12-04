@@ -72,7 +72,7 @@ describe('what keeps the demonstration to itself', () => {
     assert.match(sidebar, /<div aria-hidden="true" data-sidebar-foot="" className="pointer-events-none absolute inset-x-0 bottom-0/)
     // It is drawn as it is: across the sidebar at its own proportion, with no filter, no mask and nothing laid over
     // it. What stands before it in its box is above it, and nothing comes after it.
-    const drawn = sidebar.slice(sidebar.indexOf('{foot && ('), sidebar.indexOf('<div className="relative flex h-[70px]'))
+    const drawn = sidebar.match(/\{foot && \([\s\S]*?<\/div>\s*\)\}/)?.[0] ?? ''
     assert.match(drawn, /<img src=\{foot\.src\} alt="" width=\{foot\.width\} height=\{foot\.height\} className="block h-auto w-full" \/>\s*<\/div>\s*\)\}/)
     assert.ok(!/filter|mask|opacity|blend|absolute inset-0/.test(drawn), 'nothing recolours or covers the picture')
     // On a window too short for it, it is not drawn, and the list keeps no room for it: the same height says both.

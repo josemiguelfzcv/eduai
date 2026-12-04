@@ -36,10 +36,10 @@ export function LearnPage({
   const above =
     kicker === null ? null : (kicker ?? (course ? [course.code, course.name].filter(Boolean).join(', ') : null))
   return (
-    <div className="relative px-8 pb-14 pt-5">
+    <div className="relative px-7 pb-12 pt-4">
       {scene && <HeaderScene banner={scene} />}
       <div className="relative max-w-[72rem]">
-        <Breadcrumbs className="mb-5" />
+        <Breadcrumbs className="mb-4" />
         <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div className="min-w-0">
             {above && <p className="text-[0.86rem] text-ink-soft">{above}</p>}
@@ -52,14 +52,14 @@ export function LearnPage({
           </div>
           {actions && <div className="flex flex-wrap gap-2.5">{actions}</div>}
         </header>
-        <div className="mt-6 space-y-5">{children}</div>
+        <div className="mt-4 space-y-4">{children}</div>
       </div>
     </div>
   )
 }
 
 /** A page's scene: a banner across the top right of the page, fading into it on the left and below. */
-export function HeaderScene({ banner, height = 300 }: { banner: Banner; height?: number }) {
+export function HeaderScene({ banner, height = 245 }: { banner: Banner; height?: number }) {
   // Up behind the top bar, like the view from under the portico; the bar's own landscape steps aside meanwhile.
   const holdScene = useShell()?.holdScene
   useEffect(() => holdScene?.(), [holdScene])
@@ -98,7 +98,7 @@ export function Paper({
 }) {
   return (
     <section
-      className={`rounded-[18px] border border-[#eee3d2] bg-[#fffaf3] px-4 py-5 shadow-[0_3px_18px_-8px_rgba(95,65,25,0.2)] sm:px-6 ${className}`}
+      className={`rounded-[18px] border border-[#eee3d2] bg-[#fffaf3] px-4 py-4 shadow-[0_3px_18px_-8px_rgba(95,65,25,0.2)] sm:px-6 ${className}`}
       aria-label={title}
     >
       {(title || aside) && (

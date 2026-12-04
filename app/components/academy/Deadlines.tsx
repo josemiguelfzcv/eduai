@@ -162,15 +162,19 @@ function DeadlineRow({
   )
 }
 
-function DeadlineForm({
+export function DeadlineForm({
   courses,
   courseId,
   onSaved,
   onCancel,
+  kinds = DEADLINE_KINDS,
+  submitLabel = 'Add deadline',
 }: {
   courses: AcademyCourse[]
   courseId?: number
-  onSaved: () => void
+  onSaved: (id: number) => void
+  kinds?: typeof DEADLINE_KINDS
+  submitLabel?: string
   onCancel: () => void
 }) {
   const [course, setCourse] = useState<number>(courseId ?? courses[0]?.id)
@@ -186,8 +190,8 @@ function DeadlineForm({
     setBusy(true)
     setError(null)
     try {
-      await postJSON('/api/academy/deadlines', { courseId: course, title, kind, dueOn, topics })
-      onSaved()
+      const { deadline } = await postJSON<{ deadline: { id: number } }>('/api/academy/deadlines', { courseId: course, title, kind, dueOn, topics })
+      onSaved(deadline.id)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not add the deadline.')
       setBusy(false)
@@ -241,7 +245,7 @@ function DeadlineForm({
             value={kind}
             onChange={(e) => setKind(e.target.value as DeadlineKind)}
           >
-            {DEADLINE_KINDS.map((k) => (
+            {kinds.map((k) => (
               <option key={k.id} value={k.id}>
                 {k.label}
               </option>
@@ -283,7 +287,7 @@ function DeadlineForm({
       )}
       <div className="flex gap-2">
         <button type="submit" className="btn btn-primary" disabled={busy || !title.trim() || !dueOn}>
-          {busy ? 'Adding' : 'Add deadline'}
+          {busy ? 'Adding' : submitLabel}
         </button>
         <button type="button" className="btn btn-quiet" onClick={onCancel}>
           Cancel

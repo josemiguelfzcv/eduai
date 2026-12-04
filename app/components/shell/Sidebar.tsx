@@ -8,6 +8,7 @@ import type { LectureSummary } from '../../lib/views'
 import { CourseForm } from '../academy/CourseForm'
 import {
   CalendarIcon,
+  TargetIcon,
   ChartIcon,
   CheckCircleIcon,
   ChevronDownIcon,
@@ -41,6 +42,7 @@ export type Place = { href: string; label: string; icon: Icon; match: (path: str
 export const GLOBAL_PLACES: Place[] = [
   { href: '/dashboard', label: 'My Academy', icon: HomeIcon, match: (p) => p === '/dashboard' },
   { href: '/study-plan', label: 'Study Plan', icon: CalendarIcon, match: (p) => p.startsWith('/study-plan') },
+  { href: '/exam-readiness', label: 'Exam Readiness', icon: TargetIcon, match: (p) => p === '/exam-readiness' },
   { href: '/progress', label: 'Global Progress', icon: ChartIcon, match: (p) => p.startsWith('/progress') },
 ]
 
@@ -132,14 +134,14 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
           <img src={foot.src} alt="" width={foot.width} height={foot.height} className="block h-auto w-full" />
         </div>
       )}
-      <div className="relative flex h-[70px] shrink-0 items-center justify-between pl-8 pr-3.5">
+      <div className="relative flex h-[58px] shrink-0 items-center justify-between pl-6 pr-3">
         <Link
           href="/dashboard"
           aria-label="Lyceo, My Academy"
           className="flex items-center gap-2.5 rounded-lg text-ivory no-underline"
         >
-          <LyceoMark height={34} className="text-[#e9dcae]" />
-          <span className="font-display text-[2.05rem] font-medium leading-none tracking-[-0.01em]">Lyceo</span>
+          <LyceoMark height={29} className="text-[#e9dcae]" />
+          <span className="font-display text-[1.85rem] font-medium leading-none tracking-[-0.01em]">Lyceo</span>
         </Link>
         <button
           type="button"
@@ -157,13 +159,13 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
           fading so that a line is never cut short over the picture. On a window too short for the picture to be
           drawn, the list has the whole height again, and no room is kept. */}
       <div
-        className={`relative min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin] ${
+        className={`relative min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin] ${
           foot
             ? 'mb-[var(--foot-clear)] [mask-image:linear-gradient(to_bottom,#000_calc(100%_-_10px),transparent)] [@media(max-height:760px)]:mb-0 [@media(max-height:760px)]:[mask-image:none]'
             : ''
         }`}
       >
-        <p className="px-3 font-display text-[1.62rem] font-medium tracking-[-0.01em] text-ivory">My Academy</p>
+        <p className="px-3 font-display text-[1.4rem] font-medium tracking-[-0.01em] text-ivory">My Academy</p>
         <ul className="mt-3 space-y-0.5">
           {places.map((place) => {
             const active = place.match(where.path)
@@ -174,11 +176,11 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
                   href={place.href}
                   ref={active ? activeRef : undefined}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex items-center gap-[18px] rounded-[12px] px-[18px] py-[10px] text-[1.1rem] leading-[1.3] no-underline transition-colors ${
+                  className={`flex items-center gap-[12px] rounded-[12px] px-[12px] py-[8px] text-[1rem] leading-[1.3] no-underline transition-colors ${
                     active ? 'bg-ivory/[0.16] text-ivory' : 'text-ivory/[0.9] hover:bg-ivory/[0.08] hover:text-ivory'
                   }`}
                 >
-                  <Icon size={23} />
+                  <Icon size={19} />
                   {place.label}
                 </Link>
               </li>
@@ -186,14 +188,14 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
           })}
         </ul>
 
-        <div className="mx-3 mb-4 mt-5 border-t border-ivory/[0.16]" />
+        <div className="mx-3 mb-3 mt-4 border-t border-ivory/[0.16]" />
         <button
           type="button"
           onClick={() => setList(list === 'open' ? 'closed' : 'open')}
           aria-expanded={list === 'open'}
           className="flex w-full items-center justify-between rounded-lg px-3 py-1 text-left text-ivory"
         >
-          <span className="font-display text-[1.5rem] font-medium tracking-[-0.01em]">Your Courses</span>
+          <span className="font-display text-[1.3rem] font-medium tracking-[-0.01em]">Your Courses</span>
           {list === 'open' ? <ChevronUpIcon size={18} /> : <ChevronDownIcon size={18} />}
         </button>
 
@@ -209,7 +211,7 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
         ) : courses.length === 0 ? (
           <p className="mt-3 px-3 text-[0.92rem] text-ivory/70">No courses yet.</p>
         ) : (
-          <ul className="mt-3 space-y-1.5">
+          <ul className="mt-2 space-y-1">
             {courses.map((course) => (
               <CourseNav
                 key={course.id}
@@ -233,7 +235,7 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
           <button
             type="button"
             onClick={() => setAdding(true)}
-            className="mt-3 flex w-full items-center gap-[18px] rounded-[12px] px-[18px] py-2.5 text-[1rem] text-ivory/[0.85] hover:bg-ivory/[0.08] hover:text-ivory"
+            className="mt-3 flex w-full items-center gap-[12px] rounded-[12px] px-[12px] py-2.5 text-[1rem] text-ivory/[0.85] hover:bg-ivory/[0.08] hover:text-ivory"
           >
             <PlusIcon size={21} /> Add Course
           </button>
@@ -295,11 +297,11 @@ function CourseNav({
           onClick={onSelect}
           ref={here && where.section === 'overview' && !where.itemId ? activeRef : undefined}
           aria-current={here && where.section === 'overview' ? 'page' : undefined}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 no-underline"
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 no-underline"
         >
-          <CourseGlyph course={course} size={42} tone="mist" />
+          <CourseGlyph course={course} size={34} tone="mist" />
           <span className="min-w-0">
-            <span className="block truncate text-[1.1rem] font-medium leading-tight text-ivory">{title}</span>
+            <span className="block truncate text-[1rem] font-medium leading-tight text-ivory">{title}</span>
             {course.code && <span className="block truncate text-[0.88rem] text-ivory/80">{course.name}</span>}
           </span>
         </Link>
@@ -499,7 +501,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
             aria-current={here && where.section === 'overview' ? 'page' : undefined}
             className={`rounded-[12px] p-[3px] ${here ? 'ring-2 ring-gold' : 'hover:ring-1 hover:ring-ivory/40'}`}
           >
-            <CourseGlyph course={course} size={40} tone="mist" />
+            <CourseGlyph course={course} size={34} tone="mist" />
           </Link>
         )
       })}

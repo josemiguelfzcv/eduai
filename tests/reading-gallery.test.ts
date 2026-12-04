@@ -214,14 +214,14 @@ describe("the Learning Workspace's stylesheet", () => {
     assert.deepEqual(others, [])
   })
 
-  test('sets the sizes that were approved: a sans page at 34, 24, 19 and 16 px, in lines of about 80 characters', () => {
-    assert.equal(value('.lw-title', 'font-size'), '34px')
-    assert.equal(value('.lw-h2', 'font-size'), '24px')
+  test('sets the sizes that were approved: a sans page at 31, 22, 19 and 16 px, in lines of about 80 characters', () => {
+    assert.equal(value('.lw-title', 'font-size'), '31px')
+    assert.equal(value('.lw-h2', 'font-size'), '22px')
     assert.equal(value('.lw-h3', 'font-size'), '19px')
     assert.equal(value('.lw :is(.lw-p, .lw-list)', 'font-size'), '16px')
     assert.equal(value('.lw :is(.lw-p, .lw-list)', 'line-height'), '1.7')
     assert.equal(value('.lw :is(.lw-p, .lw-list)', 'font-family'), 'var(--font-sans)')
-    assert.equal(value('.lw-sections > * + *', 'margin-top'), '64px')
+    assert.equal(value('.lw-sections > * + *', 'margin-top'), '50px')
     // 600 px of 16 px Inter is about 81 characters: the measure is a line's length, whatever the page's width.
     assert.equal(value('.lw', '--lw-measure'), '600px')
     const wide = Number(/--lw-wide:\s*(\d+)px/.exec(code)?.[1])

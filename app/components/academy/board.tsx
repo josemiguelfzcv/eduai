@@ -37,10 +37,10 @@ export function ModulePage({
     <div className="relative">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute right-0 w-[56%] max-w-[900px] select-none overflow-hidden opacity-[0.8]"
+        className="pointer-events-none absolute right-0 w-[45%] max-w-[800px] select-none overflow-hidden opacity-[0.8]"
         style={{
           top: -HEADER,
-          height: 276,
+          height: 220,
           maskImage: fade,
           WebkitMaskImage: fade,
           maskComposite: 'intersect',
@@ -55,14 +55,14 @@ export function ModulePage({
           style={{ objectPosition: BANNERS[2].position }}
         />
       </div>
-      <div className="relative mx-auto w-full max-w-[1340px] px-8 pb-12">
+      <div className="relative mx-auto w-full max-w-[1560px] px-7 pb-10">
         <header>
-          <h1 className="font-display text-[clamp(2.5rem,3.25vw,3rem)] font-semibold leading-[1.1] tracking-[-0.012em] text-[#1c3a26]">
+          <h1 className="font-display text-[clamp(2.1rem,2.7vw,2.55rem)] font-semibold leading-[1.1] tracking-[-0.012em] text-[#1c3a26]">
             {title}
           </h1>
-          <p className="mt-2 max-w-[36rem] text-[1.1rem] leading-[1.4] text-[#3a3f38]">{description}</p>
+          <p className="mt-1.5 max-w-[58rem] text-[1rem] leading-[1.4] text-[#3a3f38]">{description}</p>
         </header>
-        <div className="mt-[22px] space-y-[22px]">{children}</div>
+        <div className="mt-4 space-y-4">{children}</div>
       </div>
     </div>
   )
@@ -89,12 +89,12 @@ export function Stat({
   title?: string
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-[14px] py-[13px] pl-6 pr-2" title={title}>
+    <div className="flex min-w-0 items-center gap-3 py-2.5 pl-5 pr-2" title={title}>
       <span className="shrink-0 text-[#1f4a2c]" aria-hidden="true">
         {icon}
       </span>
       <p className="m-0 min-w-0">
-        <span className="block truncate font-display text-[1.19rem] font-semibold leading-[1.2] tracking-[-0.012em] text-[#1d1c19]">
+        <span className="block truncate font-display text-[1.12rem] font-semibold leading-[1.2] tracking-[-0.012em] text-[#1d1c19]">
           {value}
         </span>
         <span className="block truncate text-[0.93rem] leading-[1.3] text-[#4b4a43]">{label}</span>
@@ -118,23 +118,23 @@ export function Card({ icon, title, subtitle, action, children, className = '' }
   return (
     <section
       aria-labelledby={id}
-      className={`flex min-w-0 flex-col rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] px-6 pb-[18px] pt-[19px] shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)] ${className}`}
+      className={`flex min-w-0 flex-col rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] px-5 py-3.5 shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)] ${className}`}
     >
-      <header className="flex items-start gap-4">
+      <header className="flex items-start gap-3">
         {icon && (
           <span className="mt-[3px] shrink-0 text-[#1f4a2c]" aria-hidden="true">
             {icon}
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <h2 id={id} className="font-display text-[1.42rem] font-semibold leading-[1.15] text-[#1d1c19]">
+          <h2 id={id} className="font-display text-[1.28rem] font-semibold leading-[1.15] text-[#1d1c19]">
             {title}
           </h2>
           {subtitle && <p className="mt-0.5 text-[0.94rem] leading-[1.3] text-[#4b4a43]">{subtitle}</p>}
         </div>
         {action}
       </header>
-      <div className="mt-3 min-h-0 flex-1">{children}</div>
+      <div className="mt-2.5 min-h-0 flex-1">{children}</div>
     </section>
   )
 }
@@ -145,27 +145,27 @@ export function FeatureCard({ icon, title, subtitle, action, children, className
   return (
     <section
       aria-labelledby={id}
-      className={`relative flex min-w-0 flex-col overflow-hidden rounded-[18px] bg-[linear-gradient(165deg,#215231,#16401f_60%,#123619)] p-5 pt-[19px] text-ivory shadow-[0_12px_28px_-16px_rgba(20,45,20,0.75)] ${className}`}
+      className={`relative flex min-w-0 flex-col overflow-hidden rounded-[18px] bg-[linear-gradient(165deg,#215231,#16401f_60%,#123619)] px-4 py-3.5 text-ivory shadow-[0_12px_28px_-16px_rgba(20,45,20,0.75)] ${className}`}
     >
       <LaurelMark
         size={200}
         className="pointer-events-none absolute -right-7 -top-14 rotate-[16deg] text-ivory opacity-[0.08]"
       />
-      <header className="relative flex items-start gap-4 px-0.5">
+      <header className="relative flex items-start gap-3 px-0.5">
         {icon && (
           <span className="mt-[3px] shrink-0 text-ivory" aria-hidden="true">
             {icon}
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <h2 id={id} className="font-display text-[1.42rem] font-semibold leading-[1.15] text-ivory">
+          <h2 id={id} className="font-display text-[1.28rem] font-semibold leading-[1.15] text-ivory">
             {title}
           </h2>
           {subtitle && <p className="mt-0.5 text-[0.94rem] leading-[1.3] text-ivory/85">{subtitle}</p>}
         </div>
         {action}
       </header>
-      <div className="relative mt-4 min-h-0 flex-1 rounded-[14px] bg-[#fdf8f0] text-ink shadow-[0_8px_18px_-12px_rgba(0,0,0,0.55)]">
+      <div className="relative mt-3 min-h-0 flex-1 rounded-[14px] bg-[#fdf8f0] text-ink shadow-[0_8px_18px_-12px_rgba(0,0,0,0.55)]">
         {children}
       </div>
     </section>
@@ -194,7 +194,7 @@ export function Bar({ value, className = '' }: { value: number; className?: stri
 }
 
 /** A share of a whole, as a ring. */
-export function Ring({ value, size = 44, stroke = 6 }: { value: number; size?: number; stroke?: number }) {
+export function Ring({ value, size = 34, stroke = 5 }: { value: number; size?: number; stroke?: number }) {
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const share = Math.min(Math.max(value, 0), 1)
@@ -240,7 +240,7 @@ export function Tag({ tone = 'gold', children }: { tone?: TagTone; children: Rea
 export function DateTile({ iso }: { iso: string }) {
   const { month, day } = dateParts(iso)
   return (
-    <span className="grid w-[52px] shrink-0 place-items-center rounded-[9px] bg-[#f3eadc] pb-[4px] pt-[3px] text-[#1d1c19]">
+    <span className="grid w-[42px] shrink-0 place-items-center rounded-[9px] bg-[#f3eadc] pb-[4px] pt-[3px] text-[#1d1c19]">
       <span className="text-[0.62rem] font-medium uppercase leading-[1.3] tracking-[0.08em] text-[#4b4a43]">
         {month}
       </span>

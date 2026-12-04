@@ -158,7 +158,7 @@ Each of these waits for the policy, for instrumentation and for its own design a
 
 ## Signed-in access and personal results
 
-Open **Learning Archetype** in My Academy to see the four families and twelve archetypes. The normal route uses the student's session and academy navigation. The temple appears in the sidebar inside Learning Identity. The synthetic student and demonstration controls stay under `/dev/identity`.
+Open **Learning Archetype** in My Academy to see the four families and twelve archetypes. All four tabs use the standard student sidebar, with the full height available for course navigation. The original sidebar artwork, synthetic student and demonstration controls are available under `/dev/identity`.
 
 Assigning an archetype to a real student still requires the scoring policy, evidence extraction, evaluation and persistence described in the audit. The catalogue is available before any assignment. The live section has no personal assignment, synthetic circle or performance figures.
 

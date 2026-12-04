@@ -169,7 +169,7 @@ export function MyAcademyBoard() {
     <ModulePage title="My Academy" description={DESCRIPTION}>
       <StatStrip>
         <Stat
-          icon={<CapIcon size={36} />}
+          icon={<CapIcon size={29} />}
           value={`${list.length} ${list.length === 1 ? 'Course' : 'Courses'}`}
           label="This term"
         />
@@ -180,12 +180,12 @@ export function MyAcademyBoard() {
           title={`${read} of ${sections} lesson sections read, across your courses`}
         />
         <Stat
-          icon={<CalendarIcon size={34} />}
+          icon={<CalendarIcon size={29} />}
           value={`${week.length} Upcoming ${week.length === 1 ? 'deadline' : 'deadlines'}`}
           label="Next 7 days"
         />
         <Stat
-          icon={<ChartIcon size={34} />}
+          icon={<ChartIcon size={29} />}
           value={minutesLabel(minutes)}
           label="In your study plan"
           title="The time the next steps of your plan take"
@@ -217,17 +217,17 @@ export function MyAcademyBoard() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-[minmax(0,0.97fr)_minmax(0,1fr)] items-start gap-[22px]">
-            <FeatureCard icon={<BookIcon size={30} />} title="Continue Learning" subtitle="Pick up where you left off.">
+          <div className="grid grid-cols-[minmax(0,0.97fr)_minmax(0,1fr)] items-start gap-4">
+            <FeatureCard icon={<BookIcon size={25} />} title="Continue Learning" subtitle="Pick up where you left off.">
               {resume ? (
                 <Link
                   href={lectureHref(resume.course.id, resume.lecture)}
-                  className="group block rounded-[14px] px-6 pb-5 pt-[18px] text-ink no-underline"
+                  className="group block rounded-[14px] px-4 py-3.5 text-ink no-underline"
                 >
-                  <span className="flex items-center gap-[18px]">
-                    <CourseGlyph course={resume.course} size={52} />
+                  <span className="flex items-center gap-3">
+                    <CourseGlyph course={resume.course} size={42} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-display text-[1.24rem] font-semibold leading-snug">
+                      <span className="block truncate font-display text-[1.15rem] font-semibold leading-snug">
                         {resume.course.code ? `${resume.course.code} · ${resume.course.name}` : resume.course.name}
                       </span>
                       <span className="block truncate text-[1rem] text-[#33342f]">
@@ -236,14 +236,14 @@ export function MyAcademyBoard() {
                     </span>
                     <span
                       aria-hidden="true"
-                      className="grid size-[42px] shrink-0 place-items-center rounded-full bg-[#e3b84b] text-[#2d2206] shadow-[0_4px_10px_-5px_rgba(120,85,10,0.8)] transition-transform group-hover:scale-105 motion-reduce:transition-none"
+                      className="grid size-[34px] shrink-0 place-items-center rounded-full bg-[#e3b84b] text-[#2d2206] shadow-[0_4px_10px_-5px_rgba(120,85,10,0.8)] transition-transform group-hover:scale-105 motion-reduce:transition-none"
                     >
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
                         <path d="M4 2.2v11.6a.6.6 0 0 0 .9.5l9.2-5.8a.6.6 0 0 0 0-1L4.9 1.7a.6.6 0 0 0-.9.5z" />
                       </svg>
                     </span>
                   </span>
-                  <span className="mt-4 flex items-center gap-4 pl-[70px]">
+                  <span className="mt-2.5 flex items-center gap-3 pl-[54px]">
                     <Bar
                       value={resume.lecture.sections ? resume.lecture.completed / resume.lecture.sections : 0}
                       className="flex-1"
@@ -268,7 +268,7 @@ export function MyAcademyBoard() {
             </FeatureCard>
 
             <Card
-              icon={<TargetIcon size={30} />}
+              icon={<TargetIcon size={25} />}
               title="What to study next"
               subtitle="A personalized next step across your courses."
             >
@@ -291,9 +291,9 @@ export function MyAcademyBoard() {
             </Card>
           </div>
 
-          <div className="grid grid-cols-2 items-start gap-[22px]">
+          <div className="grid grid-cols-2 items-start gap-4">
             <Card
-              icon={<CalendarIcon size={30} />}
+              icon={<CalendarIcon size={25} />}
               title="Upcoming deadlines"
               subtitle="Next 7 days across all courses."
               action={<MoreLink href="/study-plan">View all</MoreLink>}
@@ -301,7 +301,7 @@ export function MyAcademyBoard() {
               {week.length ? (
                 <ul className="m-0 list-none divide-y divide-[#ece2d1] p-0">
                   {week.slice(0, 3).map((d) => (
-                    <li key={d.id} className="flex items-center gap-5 py-[5px] first:pt-0 last:pb-0">
+                    <li key={d.id} className="flex items-center gap-3 py-[3px] first:pt-0 last:pb-0">
                       <DateTile iso={d.dueOn} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[0.98rem] font-medium leading-[1.3]">{d.title}</span>
@@ -322,7 +322,7 @@ export function MyAcademyBoard() {
             </Card>
 
             <Card
-              icon={<ActivityIcon size={30} />}
+              icon={<ActivityIcon size={25} />}
               title="Recent activity"
               subtitle="Your latest learning progress."
               action={<MoreLink href="/progress">View all</MoreLink>}
@@ -333,7 +333,7 @@ export function MyAcademyBoard() {
                     <li key={item.key}>
                       <Link
                         href={item.href}
-                        className="flex items-center gap-5 py-[5px] text-ink no-underline hover:text-[#1f4a2c]"
+                        className="flex items-center gap-3 py-[3px] text-ink no-underline hover:text-[#1f4a2c]"
                       >
                         <span className="grid w-[30px] shrink-0 place-items-center text-[#1f4a2c]" aria-hidden="true">
                           {item.done ? <Done /> : <BookIcon size={27} />}
@@ -356,12 +356,12 @@ export function MyAcademyBoard() {
             </Card>
           </div>
 
-          <section aria-labelledby="your-courses">
+          <section aria-labelledby="your-courses" className="@container">
             <div className="flex items-end justify-between gap-6">
               <div>
                 <h2
                   id="your-courses"
-                  className="font-display text-[1.85rem] font-semibold leading-tight tracking-[-0.01em] text-[#1d1c19]"
+                  className="font-display text-[1.58rem] font-semibold leading-tight tracking-[-0.01em] text-[#1d1c19]"
                 >
                   Your Courses
                 </h2>
@@ -381,7 +381,7 @@ export function MyAcademyBoard() {
                     onClick={() => setView(mode)}
                     aria-pressed={view === mode}
                     aria-label={mode === 'grid' ? 'Cards' : 'A list'}
-                    className={`grid h-[38px] w-[52px] place-items-center text-[#1d1c19] ${view === mode ? 'bg-[#e9e6d0]' : 'hover:bg-[#f4ecde]'}`}
+                    className={`grid h-[32px] w-[43px] place-items-center text-[#1d1c19] ${view === mode ? 'bg-[#e9e6d0]' : 'hover:bg-[#f4ecde]'}`}
                   >
                     {mode === 'grid' ? <GridIcon size={21} /> : <ListIcon size={21} />}
                   </button>
@@ -390,7 +390,7 @@ export function MyAcademyBoard() {
             </div>
 
             {view === 'grid' ? (
-              <ul className="m-0 mt-4 grid list-none grid-cols-[repeat(auto-fill,minmax(236px,1fr))] gap-4 p-0">
+              <ul className="m-0 mt-3 grid list-none grid-cols-1 @min-[28rem]:grid-cols-2 @min-[42rem]:grid-cols-3 @min-[56rem]:grid-cols-4 gap-4 p-0">
                 {reading.map((r) => (
                   <li key={r.course.id}>
                     <Link
@@ -402,10 +402,10 @@ export function MyAcademyBoard() {
                         src={art.thumb(r.course.id)}
                         alt=""
                         loading="lazy"
-                        className="h-[72px] w-full rounded-[11px] object-cover"
+                        className="h-[62px] w-full rounded-[11px] object-cover"
                       />
-                      <span className="flex items-center gap-3.5 px-2.5 pt-3.5">
-                        <CourseGlyph course={r.course} size={46} tone="grove" />
+                      <span className="flex items-center gap-2.5 px-2 pt-2.5">
+                        <CourseGlyph course={r.course} size={36} tone="grove" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[1.12rem] font-semibold leading-snug">
                             {courseTitle(r.course)}
@@ -416,7 +416,7 @@ export function MyAcademyBoard() {
                         </span>
                         <ChevronRightIcon size={18} />
                       </span>
-                      <CourseReading reading={r} className="px-2.5 pb-2.5 pt-4" />
+                      <CourseReading reading={r} className="px-2 pb-2 pt-2.5" />
                     </Link>
                   </li>
                 ))}
@@ -480,13 +480,13 @@ function NextStep({
     <StepTrigger
       action={action}
       starter={starter}
-      className={`flex w-full items-center gap-4 rounded-[10px] px-3.5 py-[5px] text-left text-ink no-underline transition-colors disabled:opacity-70 ${
+      className={`flex w-full items-center gap-3 rounded-[10px] px-3 py-[3px] text-left text-ink no-underline transition-colors disabled:opacity-70 ${
         first ? 'bg-[#efe9d3] hover:bg-[#e9e2c8]' : 'hover:bg-[#f4ecde]'
       }`}
     >
       <span
         aria-hidden="true"
-        className="grid size-[27px] shrink-0 place-items-center rounded-[7px] border border-[#cfc5b1] bg-[#fdfaf4] text-[#1f4a2c]"
+        className="grid size-[24px] shrink-0 place-items-center rounded-[7px] border border-[#cfc5b1] bg-[#fdfaf4] text-[#1f4a2c]"
       >
         <StepIcon kind={action.kind} size={15} />
       </span>
@@ -529,7 +529,7 @@ function CourseReading({
 
 function Done() {
   return (
-    <span className="grid size-[27px] place-items-center rounded-full bg-[#1f5a34] text-[#fdf8f0]">
+    <span className="grid size-[24px] place-items-center rounded-full bg-[#1f5a34] text-[#fdf8f0]">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2">
         <path d="m3.5 8.4 3 3 6-6.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>

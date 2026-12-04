@@ -121,7 +121,7 @@ export default function GlobalProgressPage() {
         />
       </StatStrip>
 
-      <div className="grid grid-cols-[minmax(0,1.07fr)_minmax(0,1fr)] items-stretch gap-[22px]">
+      <div className="grid grid-cols-[minmax(0,1.07fr)_minmax(0,1fr)] items-stretch gap-4">
         <FeatureCard
           icon={<BookIcon size={30} />}
           title="Progress by course"
@@ -191,7 +191,7 @@ export default function GlobalProgressPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)] items-stretch gap-[22px]">
+      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)] items-stretch gap-4">
         <Card
           icon={<TargetIcon size={30} />}
           title="Concept status"

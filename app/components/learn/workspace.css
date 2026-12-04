@@ -6,7 +6,7 @@
   Every rule here is under a class that starts with "lw", and those classes are only ever put on the lesson, on the
   Ask Lyceo panel and on the development pages that show them. Nothing here can restyle My Academy.
 
-  Sizes are in px: the app's rem is 17px, and these were chosen in px.
+  Lesson prose and diagrams use an independent reading scale.
 
   Two widths. Text keeps a line a reader can follow (about 80 characters) at every width of the page, so opening,
   closing or resizing a side panel never rewraps a paragraph. What is not prose (a figure, a table, code, a long
@@ -17,8 +17,8 @@
 .lw {
   --lw-measure: 600px;
   --lw-wide: 960px;
-  --lw-gap: 19px;
-  --lw-apart: 28px;
+  --lw-gap: 17px;
+  --lw-apart: 24px;
   --lw-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
   color: var(--color-ws-ink);
   font-family: var(--font-sans);
@@ -42,13 +42,13 @@
   text-wrap: balance;
 }
 .lw-title {
-  font-size: 34px;
+  font-size: 31px;
   font-weight: 680;
   letter-spacing: -0.024em;
   line-height: 1.1;
 }
 .lw-h2 {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 660;
   letter-spacing: -0.017em;
   line-height: 1.2;
@@ -152,7 +152,7 @@
 
 /* A section, and the space that separates it from the one before. */
 .lw-sections > * + * {
-  margin-top: 64px;
+  margin-top: 50px;
 }
 
 /*

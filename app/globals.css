@@ -60,6 +60,12 @@
 }
 
 @layer base {
+  /* Student pages share one scale, including menus rendered into the document body. */
+  html:has([data-student-workspace]) {
+    font-size: 100%;
+    --spacing: 0.23rem;
+  }
+
   html {
     font-size: 17px;
     -webkit-text-size-adjust: 100%;

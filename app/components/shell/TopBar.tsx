@@ -17,11 +17,12 @@ import { useAcademy, useSnapshot } from './academy'
 import { SearchDialog } from './Search'
 
 const SQUARE =
-  'grid size-[42px] place-items-center rounded-[13px] border border-[#e6dccb] bg-[#fdf9f2]/90 text-[#1d1c19] shadow-[0_2px_8px_-5px_rgba(80,55,20,0.4)] backdrop-blur-sm transition-colors hover:bg-[#fffdf8]'
+  'grid size-[36px] place-items-center rounded-[13px] border border-[#e6dccb] bg-[#fdf9f2]/90 text-[#1d1c19] shadow-[0_2px_8px_-5px_rgba(80,55,20,0.4)] backdrop-blur-sm transition-colors hover:bg-[#fffdf8]'
 
 /** The top of every page, over its right side: search, Ask Lyceo where a page offers it, what needs you, and you. */
 export function TopBar({
   left,
+  height,
   motion,
   scrolled,
   tone = 'classic',
@@ -29,6 +30,7 @@ export function TopBar({
 }: {
   /** Where the page begins (the sidebar's width). */
   left: number
+  height: number
   motion: string
   /** The page has scrolled under the bar. */
   scrolled: boolean
@@ -53,8 +55,8 @@ export function TopBar({
 
   return (
     <header
-      className={`pointer-events-none absolute right-0 top-0 z-20 flex h-16 items-center transition-[left] ${motion}`}
-      style={{ left }}
+      className={`pointer-events-none absolute right-0 top-0 z-20 flex items-center transition-[left] ${motion}`}
+      style={{ left, height }}
     >
       {/* Clear over the page; the page's own colour once the page scrolls under it. */}
       <div
@@ -75,7 +77,7 @@ export function TopBar({
           title="Search (⌘K)"
           className={SQUARE}
         >
-          <SearchIcon size={21} />
+          <SearchIcon size={19} />
         </button>
         {ask && (
           <button
@@ -83,7 +85,7 @@ export function TopBar({
             onClick={ask.toggle}
             aria-pressed={ask.visible}
             aria-controls="ask-lyceo"
-            className={`inline-flex h-[42px] items-center gap-2 rounded-[13px] border px-3.5 text-[0.88rem] font-medium backdrop-blur-sm transition-colors ${
+            className={`inline-flex h-[36px] items-center gap-2 rounded-[13px] border px-3.5 text-[0.88rem] font-medium backdrop-blur-sm transition-colors ${
               ask.visible
                 ? 'border-grove/15 bg-grove text-ivory hover:bg-grove-soft'
                 : 'border-[#e0d3bd] bg-[#fdf8f0]/90 text-grove hover:border-gold'
@@ -142,13 +144,13 @@ function Notices() {
         aria-label={count ? `Notices: ${count} that need you soon` : 'Notices: nothing needs you right now'}
         className={`relative ${SQUARE}`}
       >
-        <BellIcon size={21} />
+        <BellIcon size={19} />
         {count > 0 && (
           <span className="absolute right-[9px] top-[8px] size-[9px] rounded-full bg-[#c98a1a] ring-2 ring-[#fdf9f2]" />
         )}
       </button>
       {open && (
-        <div className="absolute right-0 top-[52px] z-50 w-80 overflow-hidden rounded-2xl border border-line bg-panel py-2 shadow-xl">
+        <div className="absolute right-0 top-[44px] z-50 w-80 overflow-hidden rounded-2xl border border-line bg-panel py-2 shadow-xl">
           <p className="px-4 pb-1.5 pt-1 font-display text-[1.1rem] font-semibold">Coming up</p>
           {count === 0 && <p className="px-4 pb-2 text-[0.9rem] text-ink-soft">Nothing needs you right now.</p>}
           {paused && (
@@ -203,7 +205,7 @@ function UserMenu() {
         aria-label="Your account"
         className="flex items-center gap-2 rounded-full text-[#1d1c19]"
       >
-        <span className="grid size-[42px] place-items-center overflow-hidden rounded-full bg-[#1f4a2c] font-display text-[1.02rem] font-medium tracking-[0.02em] text-ivory shadow-sm">
+        <span className="grid size-[36px] place-items-center overflow-hidden rounded-full bg-[#1f4a2c] font-display text-[1.02rem] font-medium tracking-[0.02em] text-ivory shadow-sm">
           {picture ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={picture} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
@@ -216,7 +218,7 @@ function UserMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-[52px] z-50 w-64 overflow-hidden rounded-2xl border border-line bg-panel py-1.5 shadow-xl"
+          className="absolute right-0 top-[44px] z-50 w-64 overflow-hidden rounded-2xl border border-line bg-panel py-1.5 shadow-xl"
         >
           <div className="px-4 py-2.5">
             {name && <p className="truncate font-medium">{name}</p>}

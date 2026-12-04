@@ -59,10 +59,10 @@ export function AppShell({ children, wide = false }: { children: React.ReactNode
   const inShell = useShell()
   if (inShell)
     return (
-      <div className="relative px-8 pb-14 pt-5">
+      <div className="relative px-7 pb-12 pt-4">
         <CourseScene />
         <div className={`relative ${wide ? 'max-w-[76rem]' : 'max-w-[60rem]'}`}>
-          <Breadcrumbs className="mb-6" />
+          <Breadcrumbs className="mb-4" />
           {children}
         </div>
       </div>
@@ -92,7 +92,7 @@ function ClassicShell({ children, wide }: { children: React.ReactNode; wide: boo
         : undefined
 
   return (
-    <div className="min-h-screen">
+    <div data-student-workspace="" className="min-h-screen">
       <header className="border-b border-line">
         <div className={`mx-auto flex items-center justify-between gap-4 px-5 py-4 ${width}`}>
           <Logo href="/dashboard" />

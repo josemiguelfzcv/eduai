@@ -39,6 +39,7 @@ export function useCrumbs(): Crumb[] {
 
   if (path.startsWith('/learning-identity')) return [home, { label: 'Learning Identity' }]
   if (path.startsWith('/study-plan')) return [home, { label: 'Study Plan' }]
+  if (path === '/exam-readiness') return [home, { label: 'Exam Readiness' }]
   if (path.startsWith('/progress')) return [home, { label: 'Global Progress' }]
   if (path.startsWith('/lyceum')) return [home, { label: 'The Lyceum' }]
   if (path.startsWith('/profile')) return [home, { label: 'Profile' }]

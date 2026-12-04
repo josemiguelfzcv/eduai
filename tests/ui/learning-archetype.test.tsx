@@ -174,14 +174,13 @@ describe('how a student gets there', () => {
     assert.match(source('app/components/shell/Breadcrumbs.tsx'), /if \(path\.startsWith\('\/learning-identity'\)\) return \[home, \{ label: 'Learning Identity' \}\]/)
   })
 
-  test('it is drawn inside the app’s frame, and the temple stands at the foot of the sidebar only there', async () => {
+  test('all Learning Identity routes use the regular student sidebar', async () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL ??= 'https://example.supabase.co'
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= 'stand-in'
     const { isInside } = await import('../../app/components/shell/Frame')
     for (const path of ['/learning-identity', '/learning-identity/archetype', '/learning-identity/archetype/families/builders/architect']) assert.ok(isInside(path), path)
     for (const path of ['/', '/learning-identities', '/professors', '/business', '/dev/identity']) assert.ok(!isInside(path), path)
     const frame = source('app/components/shell/Frame.tsx')
-    assert.match(frame, /return path\.startsWith\('\/learning-identity'\) \? <IdentityShellArt>\{frame\}<\/IdentityShellArt> : frame/)
-    assert.equal((frame.match(/IdentityShellArt/g) ?? []).length, 3)
+    assert.doesNotMatch(frame, /IdentityShellArt|SidebarFoot/)
   })
 })

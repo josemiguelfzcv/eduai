@@ -26,7 +26,7 @@ const TAB_ICON: Record<TabId, React.ReactNode> = {
 }
 
 const CONTROL =
-  'h-[42px] rounded-[13px] border border-[#e6dccb] bg-[#fdf9f2]/95 text-[#1d1c19] shadow-[0_2px_8px_-5px_rgba(80,55,20,0.4)] transition-colors hover:bg-[#fffdf8]'
+  'h-[36px] rounded-[13px] border border-[#e6dccb] bg-[#fdf9f2]/95 text-[#1d1c19] shadow-[0_2px_8px_-5px_rgba(80,55,20,0.4)] transition-colors hover:bg-[#fffdf8]'
 
 export function IdentityFrame({ tab, trail, children }: { tab: TabId; trail?: Crumb[]; children: React.ReactNode }) {
   const { paths, period, setPeriod, mine, data, calm } = useIdentity()
@@ -42,15 +42,15 @@ export function IdentityFrame({ tab, trail, children }: { tab: TabId; trail?: Cr
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 select-none overflow-hidden opacity-[0.94]"
-        style={{ top: -HEADER, height: 250, maskImage: fade, WebkitMaskImage: fade, maskComposite: 'intersect', WebkitMaskComposite: 'source-in' }}
+        style={{ top: -HEADER, height: 216, maskImage: fade, WebkitMaskImage: fade, maskComposite: 'intersect', WebkitMaskComposite: 'source-in' }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={IDENTITY_ART.canopy} alt="" className="absolute top-0 block max-w-none -scale-x-100 [filter:saturate(1.08)_brightness(1.06)]" style={{ width: 1766, right: -217 }} />
       </div>
 
-      <div className="li-page relative mx-auto w-full max-w-[1440px] px-6 pb-6" style={{ marginTop: -50 }}>
+      <div className="li-page relative mx-auto w-full max-w-[1440px] px-6 pb-6" style={{ marginTop: 12 - HEADER }}>
         <header className="border-l-[5px] border-[#c9a04a] pl-[18px]">
-          <h1 className="font-display text-[clamp(2.2rem,2.9vw,2.85rem)] font-bold leading-[1.06] tracking-[-0.014em] text-[#171a15]">Learning Identity</h1>
+          <h1 className="font-display text-[clamp(2rem,2.6vw,2.55rem)] font-bold leading-[1.06] tracking-[-0.014em] text-[#171a15]">Learning Identity</h1>
           <p className="mt-[2px] font-display text-[1.26rem] italic leading-[1.25] text-[#2c2f28]">Discover how you learn, and how far you’ve come.</p>
         </header>
 
@@ -97,7 +97,7 @@ export function IdentityFrame({ tab, trail, children }: { tab: TabId; trail?: Cr
               </select>
               <ChevronDownIcon size={16} className="pointer-events-none absolute right-3" />
             </label>
-            <button type="button" onClick={() => setSharing(true)} aria-label="Share your identity" title="Share your identity" className={`grid w-[42px] place-items-center ${CONTROL}`}>
+            <button type="button" onClick={() => setSharing(true)} aria-label="Share your identity" title="Share your identity" className={`grid w-[36px] place-items-center ${CONTROL}`}>
               <UploadIcon size={20} />
             </button>
           </div>

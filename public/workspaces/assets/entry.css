@@ -49,6 +49,14 @@ h1{margin-top:18px;font-family:var(--serif);font-weight:500;font-size:clamp(2.35
 .entry-art-label strong{display:block;max-width:20ch;text-wrap:balance;font-family:var(--serif);font-weight:500;font-size:clamp(1.6rem,2.5vw,2.35rem);line-height:1.14;letter-spacing:-.01em}
 .entry-art-label span{display:block;margin-top:12px;font-size:.74rem;font-weight:600;letter-spacing:.24em;color:var(--gold-light)}
 
+/* A short window (a 1280 x 720 projector): the same letters with less air round them, so both profiles and the way
+   back stay in sight without scrolling. */
+@media(max-height:780px) and (min-width:901px){
+  .entry-panel{padding-top:26px;padding-bottom:22px}
+  .entry-main{padding:24px 0}
+  .entry-profiles{margin-top:22px}
+  .entry-note{margin-top:16px}
+}
 @media(max-width:900px){
   .entry{grid-template-columns:1fr;grid-template-rows:auto 1fr}
   .entry-art{order:-1;min-height:30vh}

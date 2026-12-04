@@ -128,6 +128,10 @@ describe('the way into each workspace', () => {
     const css = body('assets/entry.css')
     assert.ok(css.includes("url('academy-courtyard.webp')"))
     assert.ok(css.includes('--serif:Newsreader') && css.includes('--sans:Inter'))
+    // On a short window it gives up air, not letters, so that the profiles and the way back stay in sight.
+    const short = /@media\(max-height:780px\) and \(min-width:901px\)\{([^@]*)\}\n@media/.exec(css)?.[1] ?? ''
+    assert.match(short, /\.entry-main\{padding:24px 0\}/)
+    assert.ok(!/font-size/.test(short))
     // It keeps to a fade and a nudge, and drops both for someone who asked for less motion.
     assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{[^}]*transition:none/)
   })

@@ -67,6 +67,15 @@ one file (`assets/lyceo-mark.js`), and the browser tab shows the application's i
 application draws, and `tests/ui/logo.test.tsx` holds them equal to it. A later delivery of these two folders that
 brings the sprig back fails that test.
 
+## The sidebars
+
+As first delivered, each sidebar ended in a picture, the temple of Learning Identity
+(`/images/lyceo/identity/temple.webp`), with a line of words over it ("Room to inspire.", "A place to grow."). A later
+commit of the same work (`1cfb186` on `integration/lyceo-workspaces`, 4 December) took the picture and the line out,
+and the founder asked for that change, and only that one, to be brought here. Both sidebars are now plain forest
+green from the mark to the foot of the window, whatever its height. The two workspaces no longer ask the application
+for any of its pictures, and `tests/workspaces.test.ts` holds that.
+
 ## What is not here
 
 Preparing a class with a model, and a simulated student to try an activity on, are not part of what was brought in.

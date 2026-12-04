@@ -204,6 +204,18 @@ describe('what a workspace is made of', () => {
     assert.ok(body('business/app.js').includes('Simulated customer'))
   })
 
+  test('each sidebar is plain forest green to its foot: no picture in it, and no words laid over one', () => {
+    for (const w of WORKSPACES) {
+      const styles = body(`${w.folder}/styles.css`)
+      assert.match(styles, /--green-deep:#0c331f\b/, w.folder)
+      assert.match(styles, /\.sidebar\{[^}]*\bbackground:var\(--green-deep\)[^}]*\}/, w.folder)
+      // As first delivered each ended in the temple of Learning Identity, with a line of words over it.
+      for (const f of [`${w.folder}/app.js`, `${w.folder}/styles.css`]) assert.ok(!/sidebar-art|sidebar-bottom|identity\/temple/.test(body(f)), f)
+    }
+    // No workspace file asks the application for one of its pictures.
+    for (const f of text) assert.ok(!/["'(]\/images\//.test(body(f)), f)
+  })
+
   test('the files are the ones this test knows: a new one is read before it is served', () => {
     assert.deepEqual(files, [
       'assets/academy-courtyard.webp',

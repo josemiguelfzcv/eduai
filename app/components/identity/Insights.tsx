@@ -2,12 +2,12 @@
 
 import { useId, useState } from 'react'
 import type { Insight } from '../../lib/learning-identity/types'
-import { Card, EmptyNote } from '../academy/board'
+import { EmptyNote } from '../academy/board'
 import { ChevronDownIcon, SearchIcon, SparkleIcon } from '../learn/icons'
 import { BulbIcon } from './glyphs'
 import { Closing } from './IdentityFrame'
 import { useIdentity } from './IdentityProvider'
-import { DEMO_DATA, ExampleBlock, Note } from './parts'
+import { DEMO_DATA, ExampleBlock, Note, Panel } from './parts'
 
 // Learning Insights: what Lyceo noticed, the example it rests on, what that may mean, and something to try. A
 // proposed layout: the tab is part of the approved design, the detail below it was not drawn.
@@ -21,7 +21,7 @@ function InsightCard({ insight, synthetic }: { insight: Insight; synthetic: bool
   const id = useId()
   const teaching = insight.action.kind === 'teaching'
   return (
-    <article data-insight={insight.id} className="rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] px-6 pb-4 pt-[18px] shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)]">
+    <article data-insight={insight.id} className="rounded-[18px] border border-[#ecdcc3] bg-[#fdf4e8] px-6 pb-4 pt-[18px] shadow-[0_6px_20px_-12px_rgba(120,80,25,0.34)]">
       <div className="grid grid-cols-1 gap-x-8 gap-y-4 @4xl:grid-cols-[1.15fr_1fr]">
         <div>
           <p className="m-0 flex items-center gap-2 text-[0.74rem] font-medium uppercase tracking-[0.2em] text-[#4b4a43]">
@@ -42,7 +42,7 @@ function InsightCard({ insight, synthetic }: { insight: Insight; synthetic: bool
           <div className="rounded-[12px] bg-[#eef1e2] px-4 py-3">
             <p className="m-0 flex flex-wrap items-center gap-2 text-[0.74rem] font-medium uppercase tracking-[0.2em] text-[#1f4a2c]">
               <SparkleIcon size={16} /> {teaching ? 'Suggested teaching response' : 'Suggested next step'}
-              <span className="rounded-full bg-[#fdf8f0] px-2 py-[1px] text-[0.7rem] normal-case tracking-normal text-[#4b4a43]">
+              <span className="rounded-full bg-[#fdf4e8] px-2 py-[1px] text-[0.7rem] normal-case tracking-normal text-[#4b4a43]">
                 {teaching ? 'A suggestion. Lyceo has not changed how it teaches you.' : 'A suggestion, for you to try'}
               </span>
             </p>
@@ -50,7 +50,7 @@ function InsightCard({ insight, synthetic }: { insight: Insight; synthetic: bool
           </div>
         </div>
       </div>
-      <div className="mt-3 border-t border-[#eee3d2] pt-2.5">
+      <div className="mt-3 border-t border-[#ecdcc3] pt-2.5">
         <button type="button" aria-expanded={why} aria-controls={id} onClick={() => setWhy((v) => !v)} className="inline-flex items-center gap-1.5 text-[0.92rem] font-medium text-[#1f4a2c]">
           Why am I seeing this?
           <ChevronDownIcon size={15} className={`transition-transform motion-reduce:transition-none ${why ? 'rotate-180' : ''}`} />
@@ -81,11 +81,11 @@ export function Insights() {
           ))}
         </div>
       ) : (
-        <Card icon={<BulbIcon size={28} />} title="Nothing to point out yet">
+        <Panel icon={<BulbIcon size={28} />} title="Nothing to point out yet">
           <EmptyNote>
             Lyceo needs to see more of how you learn before it can point out a pattern. Nothing here means not enough has been observed. It does not mean something is wrong.
           </EmptyNote>
-        </Card>
+        </Panel>
       )}
       <Closing />
     </div>

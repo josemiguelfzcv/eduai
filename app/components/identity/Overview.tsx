@@ -2,14 +2,14 @@
 
 import Link from 'next/link'
 import { PERIODS, changeInCount, changeInShare, duration, percent, rhythm, summarize, windowLabel } from '../../lib/learning-identity/metrics'
-import { Card, EmptyNote } from '../academy/board'
+import { EmptyNote } from '../academy/board'
 import { ArrowRightIcon, CalendarIcon, ClockIcon, LayersIcon, SearchIcon, SparkleIcon, TargetIcon } from '../learn/icons'
 import { LaurelMark } from '../learn/LaurelMark'
 import { RhythmChart } from './charts'
 import { SummaryHero } from './Hero'
 import { Closing } from './IdentityFrame'
 import { useIdentity } from './IdentityProvider'
-import { DEMO_DATA, Note } from './parts'
+import { DEMO_DATA, Note, Panel } from './parts'
 
 // The Overview: who the student is in a sentence (or where their identity stands), four figures for the period, how
 // their study was spread over it, and one thing Lyceo has noticed. The figures all come from the same record
@@ -18,7 +18,7 @@ import { DEMO_DATA, Note } from './parts'
 
 function Figure({ icon, label, value, note, change, title }: { icon: React.ReactNode; label: string; value: string; note: string; change?: 'up' | 'down' | null; title: string }) {
   return (
-    <div title={title} data-figure={label} className="flex min-w-0 items-start gap-4 rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] px-5 pb-3 pt-3.5 shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)]">
+    <div title={title} data-figure={label} className="flex min-w-0 items-start gap-4 rounded-[18px] border border-[#ecdcc3] bg-[#fdf4e8] px-5 pb-3 pt-3.5 shadow-[0_6px_20px_-12px_rgba(120,80,25,0.34)]">
       <span className="mt-1 shrink-0 text-[#1f4a2c]" aria-hidden="true">
         {icon}
       </span>
@@ -89,20 +89,20 @@ export function Overview() {
           />
         </div>
       ) : (
-        <Card title="Your figures">
+        <Panel title="Your figures">
           <EmptyNote>There is no study to count yet. The figures appear with your first lesson or practice.</EmptyNote>
-        </Card>
+        </Panel>
       )}
 
       <div className="mt-3.5 grid grid-cols-1 gap-3.5 @4xl:grid-cols-[1.08fr_1fr]">
-        <Card title="Your learning rhythm" subtitle="Active study time in Lyceo">
+        <Panel title="Your learning rhythm" subtitle="Active study time in Lyceo">
           {record && s && s.study.minutes > 0 ? <RhythmChart bars={rhythm(record, period)} /> : <EmptyNote>No study in this period.</EmptyNote>}
-        </Card>
+        </Panel>
 
-        <Card icon={<LaurelMark size={38} className="-ml-0.5 -mt-0.5 text-[#b8963f]" />} title="What Lyceo knows about you">
+        <Panel icon={<LaurelMark size={38} className="-ml-0.5 -mt-0.5 text-[#b8963f]" />} title="What Lyceo knows about you">
           {insight ? (
             <div className="flex h-full flex-col">
-              <div className="flex items-start gap-4 rounded-[14px] border border-[#ebe1cf] bg-[#fbf5ea] px-4 py-3.5">
+              <div className="flex items-start gap-4 rounded-[14px] border border-[#ead9bd] bg-[#faefdc] px-4 py-3.5">
                 <span className="mt-0.5 shrink-0 text-[#7e6224]" aria-hidden="true">
                   <SearchIcon size={24} />
                 </span>
@@ -111,7 +111,7 @@ export function Overview() {
                   <span className="mt-1 block font-display text-[1.22rem] font-semibold leading-[1.22] text-[#1d1c19]">{insight.observed}</span>
                 </p>
               </div>
-              <div className="mt-3 flex items-start gap-4 rounded-[14px] border border-[#ebe1cf] bg-[#fbf5ea] px-4 py-3.5">
+              <div className="mt-3 flex items-start gap-4 rounded-[14px] border border-[#ead9bd] bg-[#faefdc] px-4 py-3.5">
                 <span className="mt-0.5 shrink-0 text-[#7e6224]" aria-hidden="true">
                   <SparkleIcon size={24} />
                 </span>
@@ -139,7 +139,7 @@ export function Overview() {
               </p>
             </>
           )}
-        </Card>
+        </Panel>
       </div>
       <Closing />
     </div>

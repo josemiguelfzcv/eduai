@@ -67,7 +67,7 @@ function FamilyTile({ family, mine }: { family: Family; mine: boolean }) {
   const tint = FAMILY_TINT[family.id]
   const id = useId()
   return (
-    <article aria-labelledby={id} data-family={family.id} className="relative flex min-h-[214px] overflow-hidden rounded-[18px] border border-[#eadfcd] bg-[#fdf8f0] shadow-[0_6px_20px_-12px_rgba(95,65,25,0.3)]">
+    <article aria-labelledby={id} data-family={family.id} className="relative flex min-h-[214px] overflow-hidden rounded-[18px] border border-[#ecdcc3] bg-[#fdf4e8] shadow-[0_6px_20px_-12px_rgba(95,65,25,0.3)]">
       <FamilyArt family={family} />
       <div className="flex min-w-0 flex-1 flex-col px-6 pb-3 pt-3.5">
         <div className="flex items-start gap-3">
@@ -83,7 +83,7 @@ function FamilyTile({ family, mine }: { family: Family; mine: boolean }) {
           {mine && <span className="rounded-full bg-[#c9a548] px-3 py-[2px] text-[0.9rem] not-italic text-[#2a2311]">Your family</span>}
         </p>
         <p className="m-0 mt-1 text-[0.96rem] leading-[1.4] text-[#2b2a26]">{family.summary}</p>
-        <ul className="m-0 mt-1.5 list-none space-y-[3px] border-t border-[#eadfcd] p-0 pt-1.5">
+        <ul className="m-0 mt-1.5 list-none space-y-[3px] border-t border-[#ecdcc3] p-0 pt-1.5">
           {archetypesOf(family.id).map((a) => (
             <li key={a.id} className="flex">
               <Link href={paths.archetype(a.id)} className="group inline-flex items-center gap-3.5 rounded-md font-display text-[1.06rem] font-medium leading-[1.3] text-[#1d1c19] no-underline hover:underline hover:underline-offset-4">
@@ -151,7 +151,7 @@ function ArchetypeTile({ archetype, you }: { archetype: Archetype; you: boolean 
         aria-label={you ? `${archetype.name}, your archetype` : archetype.name}
         data-archetype={archetype.id}
         className={`flex h-full flex-col overflow-hidden rounded-[16px] border no-underline transition-shadow hover:shadow-[0_10px_22px_-14px_rgba(95,65,25,0.5)] ${
-          you ? 'border-[#d2ad52] bg-[#f9ecc9] shadow-[0_6px_16px_-10px_rgba(140,100,20,0.65)]' : 'border-[#eadfcd] bg-[#fffdf8]'
+          you ? 'border-[#d2ad52] bg-[#f9ecc9] shadow-[0_6px_16px_-10px_rgba(140,100,20,0.65)]' : 'border-[#ecdcc3] bg-[#fffdf8]'
         }`}
       >
         <span className="grid h-[132px] place-items-center" style={{ background: `radial-gradient(110% 100% at 50% 0%, ${tint.soft}, #f3e9d6)` }}>
@@ -181,10 +181,10 @@ export function FamilyDetail({ family: familyId }: { family: FamilyId }) {
       <FamilyHero family={family} mine={yours} lead={familyId === 'builders' ? ARCHETYPES.architect : null} />
       <div className="mt-3.5 grid grid-cols-1 gap-3.5 @5xl:grid-cols-[minmax(0,0.92fr)_minmax(0,2fr)]">
         <div className="grid content-start gap-3.5">
-          <Panel icon={<LaurelMark size={36} className="-ml-0.5 text-[#b8963f]" />} title={`The ${name}’ Philosophy`}>
+          <Panel size="md" icon={<LaurelMark size={36} className="-ml-0.5 text-[#b8963f]" />} title={`The ${name}’ Philosophy`}>
             <p className="m-0 text-[0.98rem] leading-[1.45] text-[#2b2a26]">{family.philosophy}</p>
           </Panel>
-          <Panel icon={<ChartIcon size={28} />} title={yours ? 'Your strengths in this family' : 'Strengths in this family'}>
+          <Panel size="md" icon={<ChartIcon size={28} />} title={yours ? 'Your strengths in this family' : 'Strengths in this family'}>
             <ul className="m-0 list-none space-y-[7px] p-0">
               {family.strengths.map((s) => (
                 <li key={s} className="flex items-start gap-3.5 text-[0.98rem] leading-[1.4] text-[#2b2a26]">
@@ -197,12 +197,12 @@ export function FamilyDetail({ family: familyId }: { family: FamilyId }) {
             </ul>
             <p className="m-0 mt-2 text-[0.82rem] text-[#5b5a52]">What this family is known for, not observed in you.</p>
           </Panel>
-          <Panel icon={<BulbIcon size={28} />} title={yours ? 'Your learning approach' : 'The learning approach'} className="!bg-[#f3f1e1]">
+          <Panel size="md" icon={<BulbIcon size={28} />} title={yours ? 'Your learning approach' : 'The learning approach'} className="!bg-[#f3f1e1]">
             <p className="m-0 text-[0.98rem] leading-[1.45] text-[#2b2a26]">{family.approach}</p>
           </Panel>
         </div>
         <div className="grid content-start gap-3.5">
-          <Panel
+          <Panel size="md"
             icon={<LaurelMark size={38} className="-ml-0.5 text-[#b8963f]" />}
             title="The Three Archetypes"
             subtitle={`${family.name} has three ways of learning. Each one is its own, and all three share what the family is about.`}
@@ -239,7 +239,7 @@ export function ArchetypeDetail({ archetype: archetypeId }: { archetype: Archety
   const statue = archetypeId === 'architect' && !failed
   return (
     <div data-view="archetype" data-archetype={archetypeId}>
-      <section aria-labelledby={id} className="relative flex min-h-[230px] overflow-hidden rounded-[20px] border border-[#e6dccb] bg-[#fdf8f0] shadow-[0_6px_20px_-12px_rgba(95,65,25,0.3)]">
+      <section aria-labelledby={id} className="relative flex min-h-[230px] overflow-hidden rounded-[20px] border border-[#e6dccb] bg-[#fdf4e8] shadow-[0_6px_20px_-12px_rgba(95,65,25,0.3)]">
         <div aria-hidden="true" className="relative w-[30%] min-w-[190px] shrink-0 overflow-hidden" style={{ background: `radial-gradient(120% 100% at 40% 10%, ${tint.soft}, #f1e6d1 60%, ${tint.ink}30)` }}>
           {statue ? (
             <>
@@ -278,7 +278,7 @@ export function ArchetypeDetail({ archetype: archetypeId }: { archetype: Archety
       </section>
 
       <div className="mt-3.5 grid grid-cols-1 gap-3.5 @4xl:grid-cols-3">
-        <Panel icon={<LaurelMark size={36} className="-ml-0.5 text-[#b8963f]" />} title="Often seen doing" subtitle="Habits that tend to go with this archetype.">
+        <Panel size="md" icon={<LaurelMark size={36} className="-ml-0.5 text-[#b8963f]" />} title="Often seen doing" subtitle="Habits that tend to go with this archetype.">
           <ul className="m-0 list-none space-y-[7px] p-0">
             {archetype.tendencies.map((t) => (
               <li key={t} className="flex items-start gap-3.5 text-[0.98rem] leading-[1.4] text-[#2b2a26]">
@@ -290,7 +290,7 @@ export function ArchetypeDetail({ archetype: archetypeId }: { archetype: Archety
             ))}
           </ul>
         </Panel>
-        <Panel icon={<BulbIcon size={28} />} title="Things to try" subtitle="Strategies that can widen how it learns.">
+        <Panel size="md" icon={<BulbIcon size={28} />} title="Things to try" subtitle="Strategies that can widen how it learns.">
           <ul className="m-0 list-none space-y-[7px] p-0">
             {archetype.strategies.map((t) => (
               <li key={t} className="flex items-start gap-3.5 text-[0.98rem] leading-[1.4] text-[#2b2a26]">
@@ -302,13 +302,13 @@ export function ArchetypeDetail({ archetype: archetypeId }: { archetype: Archety
             ))}
           </ul>
         </Panel>
-        <Panel icon={<span style={{ color: tint.ink }}><FamilyEmblem family={family.id} size={30} weight={1.4} /></span>} title={`Also in ${family.name}`}>
+        <Panel size="md" icon={<span style={{ color: tint.ink }}><FamilyEmblem family={family.id} size={30} weight={1.4} /></span>} title={`Also in ${family.name}`}>
           <ul className="m-0 list-none space-y-2 p-0">
             {archetypesOf(family.id)
               .filter((a) => a.id !== archetypeId)
               .map((a) => (
                 <li key={a.id}>
-                  <Link href={paths.archetype(a.id)} className="flex items-center gap-3.5 rounded-[12px] border border-[#eadfcd] bg-[#fffdf8] px-3 py-2 no-underline transition-colors hover:bg-[#f8f0e0]">
+                  <Link href={paths.archetype(a.id)} className="flex items-center gap-3.5 rounded-[12px] border border-[#ecdcc3] bg-[#fffdf8] px-3 py-2 no-underline transition-colors hover:bg-[#f8f0e0]">
                     <Medal archetype={a.id} size={48} />
                     <span className="min-w-0">
                       <span className="flex items-center gap-2.5 font-display text-[1.1rem] font-semibold leading-[1.2] text-[#1d1c19]">

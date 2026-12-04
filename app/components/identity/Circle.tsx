@@ -27,7 +27,7 @@ function CircleDialog({ members, onClose, connect }: { members: CircleMember[]; 
       </p>
       <p className="mt-3 rounded-[10px] bg-[#f6e8c6] px-3 py-2 text-[0.9rem] leading-[1.45] text-[#5b3f0a]">{ILLUSTRATIVE_CIRCLE}</p>
       {!connect && (
-        <ul className="m-0 mt-4 list-none divide-y divide-[#eee3d2] p-0">
+        <ul className="m-0 mt-4 list-none divide-y divide-[#ecdcc3] p-0">
           {members.map((m) => (
             <li key={m.id} className="flex items-center gap-3.5 py-2.5">
               <Avatar name={m.name} archetype={m.archetype} />
@@ -57,7 +57,7 @@ export function CircleCard() {
   const [open, setOpen] = useState<'list' | 'connect' | null>(null)
   const members = data.circle
   return (
-    <aside aria-label="Your circle" className="flex items-center gap-4 rounded-[16px] border border-[#eadfcd] bg-[#fdf8f0]/95 px-5 py-2.5 shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)]">
+    <aside aria-label="Your circle" className="flex items-center gap-4 rounded-[16px] border border-[#ecdcc3] bg-[#fdf4e8]/95 px-5 py-2.5 shadow-[0_6px_20px_-12px_rgba(120,80,25,0.34)]">
       <span className="text-[#7e6224]" aria-hidden="true">
         <PeopleIcon size={34} weight={1.3} />
       </span>
@@ -92,7 +92,7 @@ export function CircleRow({ family }: { family: FamilyId }) {
   const [open, setOpen] = useState<'list' | 'connect' | null>(null)
   const members = data.circle.filter((m) => ARCHETYPES[m.archetype].family === family)
   return (
-    <section aria-label="Your circle" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] px-6 py-3 shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)]">
+    <section aria-label="Your circle" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[18px] border border-[#ecdcc3] bg-[#fdf4e8] px-6 py-3 shadow-[0_6px_20px_-12px_rgba(120,80,25,0.34)]">
       <div className="flex items-center gap-3.5">
         <span className="hidden text-[#7e6224] @[78rem]:block" aria-hidden="true">
           <PeopleIcon size={34} weight={1.3} />

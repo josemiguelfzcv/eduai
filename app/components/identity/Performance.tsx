@@ -2,12 +2,12 @@
 
 import { useState } from 'react'
 import { byTopic, percent, periodWindow, practice, skillsConfirmed, weeklyPractice, windowLabel } from '../../lib/learning-identity/metrics'
-import { Bar, Card, EmptyNote, Stat, StatStrip } from '../academy/board'
+import { Bar, EmptyNote, Stat, StatStrip } from '../academy/board'
 import { CheckCircleIcon, ClipboardIcon, LayersIcon, TargetIcon } from '../learn/icons'
 import { AccuracyTrend } from './charts'
 import { Closing } from './IdentityFrame'
 import { useIdentity } from './IdentityProvider'
-import { DEMO_DATA, Note } from './parts'
+import { DEMO_DATA, Note, Panel } from './parts'
 
 // Performance: how practice went, by topic and over time. A proposed layout: the tab is part of the approved design,
 // the detail below it was not drawn. It reads the same record as the Overview and counts the same way, and it says
@@ -20,9 +20,9 @@ export function Performance() {
   if (!record)
     return (
       <div data-view="performance">
-        <Card title="Performance">
+        <Panel title="Performance">
           <EmptyNote>There is no practice to show yet. This page fills in once you have answered your first Quick Check.</EmptyNote>
-        </Card>
+        </Panel>
         <Closing />
       </div>
     )
@@ -70,7 +70,7 @@ export function Performance() {
       </StatStrip>
 
       <div className="mt-3.5 grid grid-cols-1 gap-3.5 @4xl:grid-cols-2">
-        <Card title="Accuracy by topic" subtitle="First answers that were right, in this period">
+        <Panel title="Accuracy by topic" subtitle="First answers that were right, in this period">
           {topics.length ? (
             <ul className="m-0 list-none space-y-3.5 p-0">
               {topics.map((t) => (
@@ -91,13 +91,13 @@ export function Performance() {
           ) : (
             <EmptyNote>No practice in this period. Nothing to show is not a score of zero.</EmptyNote>
           )}
-        </Card>
-        <Card title="Accuracy over time" subtitle="Week by week, across the term">
+        </Panel>
+        <Panel title="Accuracy over time" subtitle="Week by week, across the term">
           <AccuracyTrend points={weeklyPractice(record, course)} />
-        </Card>
+        </Panel>
       </div>
 
-      <details className="mt-3.5 rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] px-6 py-4 shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)]">
+      <details className="mt-3.5 rounded-[18px] border border-[#ecdcc3] bg-[#fdf4e8] px-6 py-4 shadow-[0_6px_20px_-12px_rgba(120,80,25,0.34)]">
         <summary className="cursor-pointer font-display text-[1.14rem] font-semibold text-[#1d1c19]">How these figures are counted</summary>
         <dl className="m-0 mt-3 grid grid-cols-1 gap-x-8 gap-y-2.5 text-[0.94rem] leading-[1.45] text-[#2b2a26] @3xl:grid-cols-2">
           <div>

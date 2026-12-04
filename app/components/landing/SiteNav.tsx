@@ -106,6 +106,8 @@ export function SiteNav() {
                 note="Lessons from your lectures, with Ask Lyceo"
                 onPick={() => setMenu(false)}
               />
+              <MenuLink href="/professors" title="Lyceo Professors" note="Plan courses and review class learning" onPick={() => setMenu(false)} />
+              <MenuLink href="/business" title="Lyceo Business" note="Onboard employees and develop team skills" onPick={() => setMenu(false)} />
             </div>
           )}
         </div>

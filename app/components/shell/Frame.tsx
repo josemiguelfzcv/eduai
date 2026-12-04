@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation'
 import type { FeaturesAnswer } from '../../lib/features'
 import { useFeatures } from '../study/client'
+import { IdentityShellArt } from '../identity/IdentityShell'
 import { AcademyProvider } from './academy'
 import { AcademyShell } from './Shell'
 import { SignedOut } from './SignedOut'
@@ -11,13 +12,15 @@ import { SignedOut } from './SignedOut'
 // Elsewhere (production) pages render exactly as before, and the public pages (the landing, the demo, privacy)
 // never use it.
 
-const INSIDE = ['/dashboard', '/courses', '/study-plan', '/progress', '/lyceum', '/materials', '/sessions', '/profile']
+const INSIDE = ['/dashboard', '/courses', '/study-plan', '/progress', '/lyceum', '/materials', '/sessions', '/profile', '/learning-identity']
 
 export const isInside = (path: string) => INSIDE.some((p) => path === p || path.startsWith(`${p}/`))
 
 export function AppFrame({ children }: { children: React.ReactNode }) {
   const path = usePathname() ?? '/'
-  return isInside(path) ? <InsideFrame>{children}</InsideFrame> : <>{children}</>
+  if (!isInside(path)) return <>{children}</>
+  const frame = <InsideFrame>{children}</InsideFrame>
+  return path.startsWith('/learning-identity') ? <IdentityShellArt>{frame}</IdentityShellArt> : frame
 }
 
 function InsideFrame({ children }: { children: React.ReactNode }) {

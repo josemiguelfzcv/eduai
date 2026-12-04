@@ -17,6 +17,7 @@ const PLACES: Entry[] = [
   { kind: 'Page', label: 'Global Progress', href: '/progress' },
   { kind: 'Page', label: 'Add material', href: '/materials/new' },
   { kind: 'Page', label: 'The Lyceum', href: '/lyceum' },
+  { kind: 'Page', label: 'Learning Archetype', context: 'Learning Identity · My Archetype', href: '/learning-identity/archetype' },
   { kind: 'Page', label: 'Profile', href: '/profile' },
 ]
 

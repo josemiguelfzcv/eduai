@@ -142,6 +142,10 @@ create table session_events (
 );
 ```
 
+## Design notes
+
+- [Learning Identity](docs/learning-identity/README.md): an evolving profile of how a student learns, read from what they do in Lyceo. Open **Learning Archetype** in My Academy to explore the catalogue. The development gallery demonstrates an example assignment.
+
 ## What's next
 
 - Answer check-ins out loud (the Whisper pipeline is already there).

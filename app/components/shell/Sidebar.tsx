@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { AcademyCourse } from '../../lib/academy'
 import type { LectureSummary } from '../../lib/views'
 import { CourseForm } from '../academy/CourseForm'
@@ -23,6 +23,7 @@ import {
   PlusIcon,
   SidebarIcon,
 } from '../learn/icons'
+import { FingerprintIcon } from '../identity/glyphs'
 import { LaurelMark } from '../learn/LaurelMark'
 import { useAcademy } from './academy'
 import { useLocation, type Section } from './location'
@@ -32,6 +33,9 @@ import { usePreference, usePreferenceSet } from './store'
 // The one navigation of Lyceo. Always the same three places, then the student's courses; each course opens into the
 // same five parts (Overview, Lectures, Assignments, Materials, Knowledge Map), and Lectures and Assignments open into
 // their lists. The course and the activity on screen are highlighted. Which courses and lists are open is remembered.
+//
+// A development gallery can add a place of its own after the three (SidebarPlaces), to show a section that is not open
+// to students yet where it would stand. No page a student opens adds one.
 
 type Icon = React.ComponentType<{ size?: number }>
 
@@ -43,11 +47,40 @@ export const COURSE_PARTS: { section: Section; label: string; icon: Icon; path: 
   { section: 'knowledge-map', label: 'Knowledge Map', icon: NetworkIcon, path: '/knowledge-map' },
 ]
 
-export const GLOBAL_PLACES: { href: string; label: string; icon: Icon; match: (path: string) => boolean }[] = [
+export type Place = { href: string; label: string; icon: Icon; match: (path: string) => boolean }
+
+export const GLOBAL_PLACES: Place[] = [
   { href: '/dashboard', label: 'My Academy', icon: HomeIcon, match: (p) => p === '/dashboard' },
   { href: '/study-plan', label: 'Study Plan', icon: CalendarIcon, match: (p) => p.startsWith('/study-plan') },
   { href: '/progress', label: 'Global Progress', icon: ChartIcon, match: (p) => p.startsWith('/progress') },
 ]
+
+const archetypePlace: Place = {
+  href: '/learning-identity/archetype', label: 'Learning Archetype', icon: FingerprintIcon,
+  match: (path) => path === '/learning-identity' || path.startsWith('/learning-identity/'),
+}
+
+const DEFAULT_EXTRA_PLACES: Place[] = [archetypePlace]
+const MorePlaces = createContext<Place[]>(DEFAULT_EXTRA_PLACES)
+/** The gallery supplies its own Identity link. The normal sidebar opens the student's My Archetype tab. */
+export const SidebarPlaces = MorePlaces.Provider
+/**
+ * A picture for the foot of the sidebar, behind its navigation. Only a section whose design has one gives it.
+ * It is drawn as it is, across the sidebar and at its own proportion: no filter, no mask, nothing laid over it.
+ * `width` and `height` are the picture's own, in pixels. `edge` is the colour of its top edge, which the sidebar's
+ * green runs into so that no seam shows above it. `clear` is the share of its height, from the foot up, that holds
+ * its subject: the list ends above that and scrolls there, so no line of the navigation ever lies over it.
+ * On a window 760px tall or less there is no room for both: the picture is not drawn and the list has it all.
+ */
+export type SidebarFootArt = { src: string; width: number; height: number; edge: string; clear: number }
+const FootArt = createContext<SidebarFootArt | null>(null)
+/** Gives the sidebar a picture at its foot, for whatever is drawn inside. With none given the sidebar is as it was. */
+export const SidebarFoot = FootArt.Provider
+
+function usePlaces(): Place[] {
+  const more = useContext(MorePlaces)
+  return more.length ? [...GLOBAL_PLACES, ...more] : GLOBAL_PLACES
+}
 
 export const lectureHref = (courseId: number, m: LectureSummary) =>
   m.status === 'mapped' ? `/courses/${courseId}/lectures/${m.id}` : `/materials/${m.id}`
@@ -93,10 +126,24 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
   }, [where.path])
 
   const courses = academy?.courses
+  const places = usePlaces()
+  const foot = useContext(FootArt)
+  // The height the picture's subject takes, as a share of the sidebar's width (a margin in per cent is one).
+  const clear = foot ? `${((foot.height / foot.width) * foot.clear * 100).toFixed(2)}%` : undefined
   const [list, setList] = usePreference('lyceo.nav.courseList', 'open', ['open', 'closed'] as const)
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-[70px] shrink-0 items-center justify-between pl-8 pr-3.5">
+    <div className="relative flex h-full flex-col" style={clear ? ({ '--foot-clear': clear } as React.CSSProperties) : undefined}>
+      {foot && (
+        // Decoration only: it lies behind the navigation and takes no pointer. On a window too short for the list
+        // and the picture both, it is not drawn, and the list keeps no room for it (see the list, below).
+        <div aria-hidden="true" data-sidebar-foot="" className="pointer-events-none absolute inset-x-0 bottom-0 select-none [@media(max-height:760px)]:hidden">
+          {/* Above the picture, never over it: the sidebar's green runs into the colour of the picture's top edge. */}
+          <div className="h-12" style={{ background: `linear-gradient(to bottom, transparent, ${foot.edge})` }} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={foot.src} alt="" width={foot.width} height={foot.height} className="block h-auto w-full" />
+        </div>
+      )}
+      <div className="relative flex h-[70px] shrink-0 items-center justify-between pl-8 pr-3.5">
         <Link
           href="/dashboard"
           aria-label="Lyceo, My Academy"
@@ -117,10 +164,19 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
           <SidebarIcon size={19} />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin]">
+      {/* With a picture at the foot the list ends above the picture's subject and scrolls there, its last few pixels
+          fading so that a line is never cut short over the picture. On a window too short for the picture to be
+          drawn, the list has the whole height again, and no room is kept. */}
+      <div
+        className={`relative min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin] ${
+          foot
+            ? 'mb-[var(--foot-clear)] [mask-image:linear-gradient(to_bottom,#000_calc(100%_-_10px),transparent)] [@media(max-height:760px)]:mb-0 [@media(max-height:760px)]:[mask-image:none]'
+            : ''
+        }`}
+      >
         <p className="px-3 font-display text-[1.62rem] font-medium tracking-[-0.01em] text-ivory">My Academy</p>
         <ul className="mt-3 space-y-0.5">
-          {GLOBAL_PLACES.map((place) => {
+          {places.map((place) => {
             const active = place.match(where.path)
             const Icon = place.icon
             return (
@@ -402,6 +458,7 @@ function Dot() {
 export function SidebarRail({ onExpand }: { onExpand: () => void }) {
   const academy = useAcademy()
   const where = useLocation()
+  const places = usePlaces()
   const item = (active: boolean) =>
     `grid size-11 place-items-center rounded-xl transition-colors ${
       active ? 'bg-ivory/[0.18] text-ivory' : 'text-ivory/80 hover:bg-ivory/[0.08] hover:text-ivory'
@@ -422,7 +479,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       >
         <SidebarIcon size={19} />
       </button>
-      {GLOBAL_PLACES.map((place) => {
+      {places.map((place) => {
         const Icon = place.icon
         const active = place.match(where.path)
         return (

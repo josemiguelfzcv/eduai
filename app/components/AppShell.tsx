@@ -41,12 +41,14 @@ export function useRequiredUser() {
 const NAV = [
   { href: '/dashboard', label: 'My Academy' },
   { href: '/upload', label: 'New lesson' },
+  { href: '/learning-identity/archetype', label: 'Learning Archetype' },
   { href: '/profile', label: 'Profile' },
 ]
 // Where the learning loop is on, students add material (mapped into ideas) instead of making a lesson.
 const LOOP_NAV = [
   { href: '/dashboard', label: 'My Academy' },
   { href: '/materials/new', label: 'Add material' },
+  { href: '/learning-identity/archetype', label: 'Learning Archetype' },
   { href: '/profile', label: 'Profile' },
 ]
 
@@ -117,7 +119,7 @@ function ClassicShell({ children, wide }: { children: React.ReactNode; wide: boo
         </div>
         {/* On phones the links get their own row of tabs. */}
         <nav aria-label="Main" className="border-t border-line sm:hidden">
-          <div className="flex px-2">
+          <div className="flex overflow-x-auto px-2">
             {nav.map((item) => (
               <Link
                 key={item.href}

@@ -58,6 +58,12 @@ const NO_MORE: Place[] = []
 const MorePlaces = createContext<Place[]>(NO_MORE)
 /** Places shown after the three, for whatever is drawn inside. Only the development galleries use it. */
 export const SidebarPlaces = MorePlaces.Provider
+/** A picture for the foot of the sidebar, behind its navigation. Only a section whose design has one gives it. */
+export type SidebarFootArt = { src: string }
+const FootArt = createContext<SidebarFootArt | null>(null)
+/** Gives the sidebar a picture at its foot, for whatever is drawn inside. With none given the sidebar is as it was. */
+export const SidebarFoot = FootArt.Provider
+
 function usePlaces(): Place[] {
   const more = useContext(MorePlaces)
   return more.length ? [...GLOBAL_PLACES, ...more] : GLOBAL_PLACES
@@ -108,10 +114,24 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
 
   const courses = academy?.courses
   const places = usePlaces()
+  const foot = useContext(FootArt)
   const [list, setList] = usePreference('lyceo.nav.courseList', 'open', ['open', 'closed'] as const)
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-[70px] shrink-0 items-center justify-between pl-8 pr-3.5">
+    <div className="relative flex h-full flex-col">
+      {foot && (
+        // Decoration only: it lies behind the navigation, takes no pointer, and gives way on a short window.
+        <div aria-hidden="true" data-sidebar-foot="" className="pointer-events-none absolute inset-x-0 bottom-0 h-[300px] select-none [@media(max-height:700px)]:hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={foot.src}
+            alt=""
+            className="absolute bottom-0 left-0 block w-full [filter:saturate(1.12)_contrast(1.04)]"
+            style={{ maskImage: 'linear-gradient(to bottom, transparent 2%, #000 46%)', WebkitMaskImage: 'linear-gradient(to bottom, transparent 2%, #000 46%)' }}
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(to_bottom,#133a22_0%,rgba(19,58,34,0.6)_34%,rgba(19,58,34,0)_62%),linear-gradient(to_top,rgba(10,34,18,0.4),rgba(10,34,18,0)_22%)]" />
+        </div>
+      )}
+      <div className="relative flex h-[70px] shrink-0 items-center justify-between pl-8 pr-3.5">
         <Link
           href="/dashboard"
           aria-label="Lyceo, My Academy"
@@ -132,7 +152,8 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
           <SidebarIcon size={19} />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin]">
+      {/* With a picture at the foot, the list can be scrolled until its last line stands above it. */}
+      <div className={`relative min-h-0 flex-1 overflow-y-auto px-5 pt-4 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin] ${foot ? 'pb-[168px]' : 'pb-5'}`}>
         <p className="px-3 font-display text-[1.62rem] font-medium tracking-[-0.01em] text-ivory">My Academy</p>
         <ul className="mt-3 space-y-0.5">
           {places.map((place) => {

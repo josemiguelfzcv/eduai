@@ -60,6 +60,28 @@ describe('what keeps the demonstration to itself', () => {
     assert.ok(!read('app/lib/features.ts').toLowerCase().includes('identity'))
   })
 
+  test('the shell is shared: one sidebar, which takes the temple at its foot only where the section asks for it', () => {
+    const sidebar = read('app/components/shell/Sidebar.tsx')
+    // One sidebar. The picture is a context it reads, not a second component, and with none given it draws none.
+    assert.equal((sidebar.match(/export function GlobalSidebar\(/g) ?? []).length, 1)
+    assert.equal(sources('app').filter((f) => /export function GlobalSidebar\(/.test(read(f))).length, 1)
+    assert.match(sidebar, /const FootArt = createContext<SidebarFootArt \| null>\(null\)/)
+    assert.match(sidebar, /\{foot && \(/)
+    // It is decoration: hidden from assistive technology, behind the navigation, and it takes no pointer.
+    assert.match(sidebar, /<div aria-hidden="true" data-sidebar-foot="" className="pointer-events-none absolute inset-x-0 bottom-0/)
+    // The courses, the places and the collapse control are what they were.
+    for (const kept of ['Collapse the sidebar', 'My Academy', 'Add Course']) assert.ok(sidebar.includes(kept), kept)
+    // Only Learning Identity asks for it, in one place, and the demonstration mounts the shell inside that.
+    const askers = sources('app').filter((f) => f !== 'app/components/shell/Sidebar.tsx' && /\bSidebarFoot\b/.test(read(f)))
+    assert.deepEqual(askers, ['app/components/identity/IdentityShell.tsx'])
+    assert.match(read('app/dev/identity/Demo.tsx'), /<IdentityShellArt>\s*<AcademyShell>/)
+    // The picture is one Lyceo already had; the designs' own painting was not delivered as a file.
+    assert.match(read('app/components/identity/art.ts'), /temple: '\/images\/lyceo\/derived\/temple-hill\.webp'/)
+    assert.ok(statSync(join(root, 'public/images/lyceo/derived/temple-hill.webp')).isFile())
+    // The top bar's search, notifications and account are not touched by the section.
+    assert.ok(!sources('app/components/identity').some((f) => /TopBar/.test(read(f))))
+  })
+
   test('the sidebar shows a fourth place only where a gallery adds one', () => {
     const sidebar = read('app/components/shell/Sidebar.tsx')
     assert.match(sidebar, /const MorePlaces = createContext<Place\[\]>\(NO_MORE\)/)

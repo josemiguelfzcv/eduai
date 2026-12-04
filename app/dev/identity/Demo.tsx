@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { IdentityProvider } from '../../components/identity/IdentityProvider'
+import { IdentityShellArt } from '../../components/identity/IdentityShell'
 import { LaurelMark } from '../../components/learn/LaurelMark'
 import { StaticAcademy } from '../../components/shell/academy'
 import { AcademyShell, SIDEBAR_OPEN, SIDEBAR_RAIL } from '../../components/shell/Shell'
@@ -87,13 +88,18 @@ export function IdentityDemo({ base, children }: { base: string; children: React
   return (
     <StaticAcademy courses={COURSES} details={NO_DETAILS}>
       <SidebarPlaces value={places}>
-        <AcademyShell>
-          {demo && (
-            <IdentityProvider key={demo.epoch} data={demo.state === 'forming' ? DEMO_FORMING : DEMO_IDENTITY} base={base} revealed={demo.state === 'revealed'} onRevealed={onRevealed} calm={demo.calm}>
-              {children}
-            </IdentityProvider>
-          )}
-        </AcademyShell>
+        <IdentityShellArt>
+          <AcademyShell>
+            {demo && (
+              <IdentityProvider key={demo.epoch} data={demo.state === 'forming' ? DEMO_FORMING : DEMO_IDENTITY} base={base} revealed={demo.state === 'revealed'} onRevealed={onRevealed} calm={demo.calm}>
+                {/* The strip floats over the foot of the page: leave room to scroll the last line clear of it. */}
+                <div className="contents" style={demo.strip ? ({ '--li-foot-room': '58px' } as React.CSSProperties) : undefined}>
+                  {children}
+                </div>
+              </IdentityProvider>
+            )}
+          </AcademyShell>
+        </IdentityShellArt>
         {demo?.strip && (
           <div
             data-dev-strip

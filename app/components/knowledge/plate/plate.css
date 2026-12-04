@@ -488,10 +488,16 @@
   text-align: center;
   line-height: 1.12;
   white-space: nowrap;
+  transition: opacity 240ms ease;
 }
 
 .tok-plate-inscription span {
   grid-area: 1 / 1;
+}
+
+/* The page's summary stands over it (a narrow scene): the stone is left bare there. */
+.tok-plate-inscription[data-under] {
+  opacity: 0;
 }
 
 /* The lit lower lip of each cut: the light comes from the upper left. */
@@ -1103,6 +1109,12 @@
   transition:
     opacity 300ms ease,
     transform 300ms ease;
+}
+
+/* Beside the inspector in a narrow scene it keeps to the part the inspector leaves; the way back then goes under
+   what it says. */
+.tok-on-plate:has(.tok-panel) .tok-plate-title {
+  max-width: min(440px, calc(100% - 438px));
 }
 
 .tok-plate-title[data-on] {

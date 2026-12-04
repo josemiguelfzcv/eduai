@@ -39,6 +39,8 @@ export type TreeSceneProps = {
   reducedMotion: boolean
   fill: boolean
   changes: TreeChanges
+  /** Where the page's heading stands over the scene, in the scene's own pixels, with a little air around it. */
+  headerRect?: Rect | null
 }
 
 const TALLY_DOT: Record<string, string> = {
@@ -164,12 +166,16 @@ export function TreeOfKnowledge({
   useLayoutEffect(() => {
     const el = headRef.current
     if (!el) return
-    const measure = () =>
-      setHeaderRect({ x: el.offsetLeft - 8, y: el.offsetTop + (fill ? 0 : 64) - 6, width: el.offsetWidth + 16, height: el.offsetHeight + 12 })
+    const measure = () => {
+      const next = { x: el.offsetLeft - 8, y: el.offsetTop + (fill ? 0 : 64) - 6, width: el.offsetWidth + 16, height: el.offsetHeight + 12 }
+      setHeaderRect((r) => (r && r.x === next.x && r.y === next.y && r.width === next.width && r.height === next.height ? r : next))
+    }
     const ro = new ResizeObserver(measure)
     ro.observe(el)
+    // Over a picture the heading stands at the foot of the page: it moves with the page's height without changing size.
+    if (rootRef.current) ro.observe(rootRef.current)
     return () => ro.disconnect()
-  }, [fill])
+  }, [fill, ui.view])
 
   const root = structure?.nodes[structure.root]
   const whole = root ? tallyUnder(structure!, root.id) : null
@@ -182,6 +188,8 @@ export function TreeOfKnowledge({
   const newlyConfirmed = changes.confirmed.length + changes.kept.length
   // Over another scene's picture the heading is brief; in the list it is whole again.
   const brief = !!Scene && view === 'tree'
+  // That scene fills the page, with no band above it: the heading's box in the scene's own pixels.
+  const overScene = useMemo(() => (headerRect ? { ...headerRect, y: headerRect.y - (fill ? 0 : 64) } : null), [headerRect, fill])
 
   return (
     <div
@@ -199,7 +207,7 @@ export function TreeOfKnowledge({
       }}
     >
       {view === 'tree' && course && structure && Scene ? (
-        <Scene course={course} structure={structure} tallies={tallies} ui={ui} act={act} panelOpen={panelOpen} reducedMotion={reducedMotion} fill={fill} changes={changes} />
+        <Scene course={course} structure={structure} tallies={tallies} ui={ui} act={act} panelOpen={panelOpen} reducedMotion={reducedMotion} fill={fill} changes={changes} headerRect={overScene} />
       ) : view === 'tree' && course && structure && layout ? (
         <TreeScene
           course={course}

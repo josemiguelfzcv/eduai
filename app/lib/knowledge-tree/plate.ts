@@ -436,7 +436,9 @@ export function closeShot(plate: ClosePlate, view: View, focus: Point | null = n
 /**
  * What the close-up's camera keeps in sight in a scene too small for all its seats: the part the keyboard is on;
  * else the part that is open, together with the skills beside it (so the camera stays put from one skill to the
- * next); else the part that is selected. Null when nothing in particular is looked at. In the picture's pixels.
+ * next); else the part that is selected; else, in a branch just opened, its first part, so that such a scene shows
+ * where the branch begins and not a stretch of wood between two of its places. Null where there is no part to look
+ * at. In the picture's pixels.
  */
 export function closeFocus(s: PlateScene, focused: string | null, selected: string | null): Point | null {
   const parts = s.parts
@@ -457,7 +459,7 @@ export function closeFocus(s: PlateScene, focused: string | null, selected: stri
     const ys = all.map((p) => p.y)
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
   }
-  const chosen = seatOf(selected)
+  const chosen = seatOf(selected) ?? (parts.items[0] ? close.seats[parts.items[0].place] : null)
   return chosen ? { x: chosen.x, y: chosen.y } : null
 }
 
@@ -624,4 +626,32 @@ export function inscribe(name: string, box: { width: number; height: number }): 
   const longest = Math.max(lines[0].length, lines[1].length)
   const size = Math.min(box.height * 0.4, room / (longest * (0.66 + 0.1)))
   return { lines, size, spacing: 0.1 }
+}
+
+/**
+ * The part of the picture a carved name's letters take: the box around them, in the picture's pixels. They stand in
+ * the middle of the pedestal's band, in its perspective (a line is 1.12 of the size tall).
+ */
+export function inscriptionReach(carved: Inscription, pedestal: { quad: [number, number][]; box: { width: number; height: number } }): Rect {
+  const { box } = pedestal
+  const longest = Math.max(...carved.lines.map((l) => l.length))
+  const w = Math.min(box.width, longest * (0.66 + carved.spacing) * carved.size)
+  const h = Math.min(box.height, carved.lines.length * carved.size * 1.12)
+  const m = quadMatrix(pedestal.quad, box)
+  const corners = [
+    { x: (box.width - w) / 2, y: (box.height - h) / 2 },
+    { x: (box.width + w) / 2, y: (box.height - h) / 2 },
+    { x: (box.width + w) / 2, y: (box.height + h) / 2 },
+    { x: (box.width - w) / 2, y: (box.height + h) / 2 },
+  ].map((p) => throughQuad(m, p))
+  const x = Math.min(...corners.map((p) => p.x))
+  const y = Math.min(...corners.map((p) => p.y))
+  return { x, y, width: Math.max(...corners.map((p) => p.x)) - x, height: Math.max(...corners.map((p) => p.y)) - y }
+}
+
+/** Whether something that stands over the scene (a box in screen pixels) is over a part of the picture, as a camera shows it. */
+export function standsOver(over: Rect, part: Rect, cam: Camera, view: View): boolean {
+  const a = onScreen(cam, view, { x: part.x, y: part.y })
+  const b = onScreen(cam, view, { x: part.x + part.width, y: part.y + part.height })
+  return over.x < b.x && over.x + over.width > a.x && over.y < b.y && over.y + over.height > a.y
 }

@@ -90,6 +90,15 @@ a small panel by the steps at the picture's lower left, above the Tree and List 
 of every state are in the list view. In a branch the scene's own panel stands in the same place: the branch's name,
 its counts and "Back to tree". The close-up keeps its places above that panel.
 
+In a narrow scene (a small window with the menu open) three things give way, so that nothing is left half covered:
+
+- Where the summary stands over the name carved on the pedestal, the carved name is not shown; the summary says the
+  course's name too (`inscriptionReach`, `standsOver`).
+- Beside the inspector, the branch's panel keeps to the part of the scene the inspector leaves, and the way back goes
+  under what it says.
+- A close view too large for the part of the scene left uncovered shows the branch's first part when it opens, and
+  then follows what is looked at (`closeFocus`). A scene with room for every place is not affected.
+
 ## Decided without an explicit instruction
 
 Each can be changed without touching the rest.
@@ -118,6 +127,8 @@ Each can be changed without touching the rest.
 - In a window under about 820 pixels high the tallest close view (`west`; `crown` under about 785) no longer shows
   all its places at once; the camera then follows the place being looked at, as it already did in small windows.
 - On a phone-width scene the five medallions do not all fit; their middle is shown. The list view says the same.
+- With the menu open on a 14-inch screen the summary stands over the pedestal's left laurel (the carved name is
+  clear of it). With the menu closed it stands by the steps, clear of the pedestal.
 - The close-up kept for a limb without a picture was laid out for a heading at the top of the scene. Under the
   panel at the lower left, the name of its last place has no clear spot on a 14-inch screen. No limb uses it.
 - Each close view loads about 1.2 to 1.5 MB the first time it is opened (the picture is 0.5 to 0.7 MB of that).

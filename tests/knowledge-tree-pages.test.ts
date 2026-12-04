@@ -405,14 +405,15 @@ describe('the camera on the close-up', () => {
       }
   })
 
-  test('what it looks at: the part the keyboard is on; else the open part and its skills, as one; else the selected part', () => {
+  test('what it looks at: the part the keyboard is on; else the open part and its skills, as one; else the selected part; else the branch’s first', () => {
     const s = fixture('areas')
     const area = partsOf(s, s.root)[1]
     const [first, second] = partsOf(s, area)
     const skills = partsOf(s, second)
     const seat = (sc: PlateScene, id: string) => pictureOf(sc).seats[sc.parts!.items.find((i) => i.node === id)!.place]
-    // A branch just opened: nothing in particular.
-    assert.equal(closeFocus(scene(s, area), null, area), null)
+    // A branch just opened: where it begins, its first part.
+    const fresh = scene(s, area)
+    assert.deepEqual(closeFocus(fresh, null, area), { x: seat(fresh, first).x, y: seat(fresh, first).y })
     // A concept open: it and the skills beside it, together. The same whichever of them is selected or has the keyboard.
     const open = scene(s, second)
     const group = closeFocus(open, null, second)!

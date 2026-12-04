@@ -11,6 +11,7 @@ import {
   clampToPlate,
   closeOf,
   inscribe,
+  inscriptionReach,
   LIMB_PLATES,
   limbMedallion,
   limbShot,
@@ -23,6 +24,7 @@ import {
   plateTransform,
   pushIn,
   quadMatrix,
+  standsOver,
   throughQuad,
 } from '../app/lib/knowledge-tree/plate'
 import { plateFixtures } from '../app/lib/knowledge-tree/plate-fixtures'
@@ -297,5 +299,28 @@ describe('the course’s name on the pedestal', () => {
       assert.ok(c.lines.length * c.size * 1.12 <= box.height, `${name}: as tall as the band at most`)
       assert.ok(c.size > 0)
     }
+  })
+
+  test('the scene knows which stone a name’s letters take, and whether the page’s summary stands over them', () => {
+    const reach = inscriptionReach(inscribe('Synthetic Control Systems', box), plate.pedestal)
+    assert.ok(reach.x > quad[0][0] && reach.x + reach.width < quad[1][0], 'inside the band, with bare stone at either side')
+    assert.ok(reach.y >= quad[1][1] && reach.y + reach.height <= quad[3][1])
+    assert.ok(reach.width < (quad[1][0] - quad[0][0]) * 0.8, 'a name does not claim the whole face')
+    const long = inscriptionReach(inscribe('Introduction to Computational Neuroscience and Machine Learning', box), plate.pedestal)
+    assert.ok(long.width > reach.width, 'a longer name takes more of it')
+
+    // The summary: a panel at the scene's lower left, standing on the Tree and List switch, measured with a little air.
+    const summary = (v: View, width = 310, height = 108) => ({ x: 22 - 8, y: v.height - 84 - height - 6, width: width + 16, height: height + 12 })
+    const under = (width: number, height: number, menu: number) => {
+      const v = view(width - menu, height, false, menu)
+      return standsOver(summary(v), reach, plateOverview(plate, v), v)
+    }
+    assert.equal(under(1512, 870, 280), false, 'a 14-inch window with the menu open: the name is clear of the summary')
+    assert.equal(under(1728, 1000, 280), false)
+    assert.equal(under(1024, 768, 280), true, 'a narrow window with the menu open: the summary is over the name, which is then left out')
+    assert.equal(under(1024, 768, 76), false, 'the same window with the menu as a rail: clear again')
+    // What stands elsewhere on the scene is not over it.
+    const v = view(744, 768, false, 280)
+    assert.equal(standsOver({ x: 14, y: 90, width: 326, height: 120 }, reach, plateOverview(plate, v), v), false)
   })
 })

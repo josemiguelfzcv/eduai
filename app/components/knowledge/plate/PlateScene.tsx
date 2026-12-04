@@ -34,6 +34,7 @@ import {
   closeShot,
   coverOrigin,
   inscribe,
+  inscriptionReach,
   limbMedallion,
   limbShot,
   matrix3d,
@@ -49,6 +50,7 @@ import {
   plateUrl,
   pushIn,
   quadMatrix,
+  standsOver,
   threadsOn,
   whereShown,
   type ClosePlate,
@@ -214,6 +216,7 @@ export function PlateScene({
   reducedMotion,
   fill,
   changes,
+  headerRect = null,
   plate = OLIVE_PLATE,
   close = BRANCH_PLATE,
   living = true,
@@ -504,6 +507,10 @@ export function PlateScene({
   const share = (id: string | null) => (id && tallies[id] ? confirmedShare(tallies[id]) : 0)
   const carved = useMemo(() => inscribe(course.name, plate.pedestal.box), [course.name, plate])
   const carvedOn = useMemo(() => matrix3d(quadMatrix(plate.pedestal.quad, plate.pedestal.box)), [plate])
+  // In a narrow scene the page's summary stands over the pedestal's face. The carved name is then not shown at all,
+  // rather than left half behind it; the summary says the course's name too.
+  const carvedReach = useMemo(() => inscriptionReach(carved, plate.pedestal), [carved, plate])
+  const carvedUnder = !!headerRect && !panelOpen && !!overview && !!view && standsOver(headerRect, carvedReach, overview, view)
   const newBranches = useMemo(() => new Set(changes.firstVisit ? [] : changes.newBranches), [changes])
   const lectureNumber = useMemo(() => new Map(course.lectures.map((l) => [l.id, l.number])), [course])
   const numberOf = (n: TreeNode) => (n.ref.kind === 'lecture' ? (lectureNumber.get(Number(n.ref.id)) ?? null) : null)
@@ -688,6 +695,7 @@ export function PlateScene({
               className="tok-plate-inscription"
               style={{ width: plate.pedestal.box.width, height: plate.pedestal.box.height, transform: carvedOn, fontSize: carved.size, letterSpacing: `${carved.spacing}em` }}
               data-layer="pedestal"
+              data-under={carvedUnder ? '' : undefined}
               aria-hidden="true"
             >
               <span className="tok-plate-cut-light">

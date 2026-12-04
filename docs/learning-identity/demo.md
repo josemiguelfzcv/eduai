@@ -48,21 +48,23 @@ The references are the files of the handoff package (revision 2). They are not i
 **Where the result differs from the mockups, and why.**
 
 - The period and the share control sit at the right end of the tab row. In the mockups they are in the top right corner, which in the live shell belongs to search, notifications and the account.
-- The sidebar is the live one. It has no picture at its foot, and it shows Learning Identity only inside this demonstration.
+- The sidebar is the live one, shared with the rest of Lyceo: its width, logo, places and course list are the app's. It shows Learning Identity only inside this demonstration. The temple at its foot is there, as the designs draw it, but it is a picture Lyceo already had (see "The pictures").
 - Outside The Architect there are no sculptures. Families and the other eleven archetypes are drawn by an emblem or a medal.
+- The Architect's statue is the approved, isolated one. It is cropped as closely as the principal mockup crops its figure, but it is a different sculpture in a different pose (in profile, a compass in hand) and no styling makes the two the same.
 - The mockup's family page had a fifth tab. Here it is reached from My Archetype, as the specification asks.
 - "Next teaching adjustment" reads "Suggested teaching response", marked as not applied: nothing in Lyceo adapts a lesson from these.
 - The circle shows initials, not faces.
 - The Overview's study time reads 10h 55m where the mockup reads 12h 40m. The week's bars follow the mockup's chart, and the figure above them is their sum.
-- Text keeps Lyceo's reading size, which is larger than the mockups'. At the mockups' own window (1672 × 941, measured in headless Chrome) My Archetype and The Four Families fit without scrolling, the Overview shows everything but its last line, and a family's page scrolls by about a hundred pixels.
+- Text keeps Lyceo's reading size and typefaces (Newsreader and Inter). The mockups' sans is another face, and their small text is smaller. Pages scroll where their content needs it; nothing was shrunk to avoid it.
+- Each pattern under "Why this is you" opens onto its example, so its row carries a small chevron the mockup does not draw.
 - A catalogue entry that is not the student's is described in the third person ("Learns by…"). Only the student's own says "You…".
 
 ## The four states
 
 | State | What the student sees |
 | --- | --- |
-| Forming | The empty hall, and words. No figure about the identity, no threshold, nothing to count down. The other tabs and the catalogue stay open. |
-| Ready | The same hall and two buttons: reveal, or skip to the profile. Nothing starts by itself. |
+| Forming | The profile's own stage, with the colonnade where the figure will stand, and words. No figure about the identity, no threshold, nothing to count down. The other tabs and the catalogue stay open. |
+| Ready | The empty hall and two buttons: reveal, or skip to the profile. Nothing starts by itself. The hall is shown here and during the reveal, and nowhere else. |
 | Revealing | The family, then the figure on the pedestal, then the name: 3.7 s. It can be skipped at any moment. With motion reduced nothing moves or eases: the result is shown and held for 1.8 s. |
 | Revealed | The whole profile. The reveal can be replayed; replaying changes nothing. |
 
@@ -107,7 +109,7 @@ Choosing another period changes the figures and nothing else. The archetype does
 
 **Synthetic.** The student, both courses' activity, every answer and minute, the patterns, strengths and growth opportunities, the insights and their examples, the evolution timeline and the three people of the circle. Each is labelled where it is shown: "Illustrative profile", "Demo data", "Synthetic example", "Synthetic timeline", "Illustrative example".
 
-**Provisional artwork.** The family emblems, the archetype glyphs and the medals are line drawings made for this demonstration. They stand in until each family and archetype has art of its own.
+**Provisional artwork.** The family emblems, the archetype glyphs and the medals are drawings made for this demonstration. The Builders' three medallions show the objects of the principal mockup (a plan under a compass, a summit, a gear) as SVG drawings in a light laurel: they stand in for the mockup's sculpted reliefs and do not reproduce them. The other nine medals show a line glyph in the same frame. All of it stands in until each family and archetype has art of its own.
 
 **Provisional words.** The Builders' texts and the four families' summaries come from the mockups. The mottos, philosophies and strengths of the other three families, and the descriptions, tendencies and strategies of all twelve archetypes, were written for the catalogue and wait for the founder's wording.
 
@@ -120,7 +122,18 @@ Choosing another period changes the figures and nothing else. The archetype does
 | `public/images/lyceo/identity/architect.webp` (sha256 `bd4e093a…`) | `assets/architect-isolated.png` (sha256 `2df64417…`) | Re-encoded as WebP, same 1024 × 1536. The transparent edge is identical to the source's; nothing was redrawn. |
 | `public/images/lyceo/identity/hall.webp` (sha256 `73040db2…`) | `assets/awakening-empty-hall.png` (sha256 `a6e8f139…`) | Re-encoded as WebP, same 1672 × 941. |
 
-The colonnade behind the statue (`banners/01_colonnade_sunlit.webp`) and the olive frond (`tree/props/frond.webp`) are pictures Lyceo already had. No picture was generated, and the reference mockups and the older concept images are not in the repository.
+Four more pictures are ones Lyceo already had. They approximate artwork of the mockups that was not delivered as separate files:
+
+| Where | Lyceo's picture | What it stands in for | What still differs |
+| --- | --- | --- | --- |
+| Behind the figure, on a stage | `banners/01_colonnade_sunlit.webp`, only its columns, arches and vines, softened and warmed | The mockup's sunlit columns and dark foliage | A different colonnade, seen from another side |
+| Leaves at a stage's edges | `tree/props/frond.webp` | The mockup's sprays of leaves | One hanging olive frond, repeated |
+| Over the section's heading | `banners/02_philosopher_library.webp`, only the crown of its olive against the sun | The mockup's leaves in sunlight | An olive's crown, not the mockup's broad leaves |
+| Foot of the sidebar | `derived/temple-hill.webp`, 240 × 169 | The mockup's painting of a temple on a wooded hill | Another temple, and small: it is enlarged about 1.2 times on a standard screen and 2.3 times on a Retina one, so it is soft. **The mockup's own painting is the missing asset** |
+
+No picture was generated, and the reference mockups and the older concept images are not in the repository.
+
+On a stage the statue is drawn large and close, head and shoulders, at about 1.35 times its earlier size (`--statue-h` in `identity.css`), and its curls stand a little above the stage's top edge. The file is 1024 × 1536, so on a Retina screen it is drawn at about 137% of its pixels; a larger export would be sharper.
 
 In the reveal the statue stands on the hall's pedestal at a place measured once on the two pictures (`HALL_STATUE` in `app/components/identity/art.ts`). The room is one fixed picture; only the figure appears in it.
 

@@ -7,8 +7,9 @@ import { Parallax } from './Parallax'
 // it, and the scene covers it. The picture (1668 × 1082) is taller than any window this section takes, so it always
 // fits by its width and keeps its top, where the tree's leaves are: what a shorter window loses is the foot of the
 // bench. The words sit where the design puts them on the picture; one design pixel is the picture's own, or less
-// in a window shorter than the words were laid out for, so nothing outgrows the window. The headline and the
-// wordmark are set calmer than the design: at full screen its sizes were overwhelming.
+// in a window shorter than the words were laid out for, so nothing outgrows the window. The lettering is the
+// design's (the headline in the display face's medium weight, "motion" in its italic), set a little smaller than
+// drawn: at full screen its sizes were overwhelming.
 
 const W = HERO_SCENE.width
 /** The height the words were laid out for. */
@@ -42,8 +43,8 @@ export function Hero() {
       />
       <h1
         id="hero-title"
-        className="absolute m-0 whitespace-nowrap font-display font-[650] text-[#1d2f1a] [font-variation-settings:'opsz'_36]"
-        style={{ left: v(202), top: v(322), fontSize: v(84), lineHeight: v(77), letterSpacing: '0.012em' }}
+        className="absolute m-0 whitespace-nowrap font-display font-medium text-[#1d2f1a] [font-variation-settings:'opsz'_36]"
+        style={{ left: v(202), top: v(322), fontSize: v(84), lineHeight: v(77), letterSpacing: '0.004em' }}
       >
         For minds
         <br />

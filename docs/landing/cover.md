@@ -30,16 +30,19 @@ The design itself (6672 × 4328, 48 MB) is not in the repository. Keep it: the s
 takes, so it always fits by its width and keeps its **top**, where the tree's leaves are; a shorter window loses the
 foot of the bench. On a 1512 × 870 window that is the bottom tenth of the picture.
 
-The words sit where the design sets them, measured on the page against the design. Two things are deliberately not
-the design's:
+The words sit where the design sets them, measured on the page against the design, and are lettered as it letters
+them: the headline in the display face's medium weight with "motion" in its italic, the name and the menu in the
+same face, Log in as an outline. (The previous cover had a heavier headline, a sans-serif menu and a filled Log in;
+that lettering is one commit, the last of this work, and reverting it brings the previous one back.) Two things are
+deliberately not the design's:
 
 - **Sizes.** The headline, the menu and the logo are set a little smaller than drawn (between eight and nine
   tenths), as they were for the previous cover, when the drawn sizes proved overwhelming at full screen.
 - **The first button.** The design says "Get Started Free"; the page keeps "Enter the Academy". Changing it is a
   product decision (it promises a price), and nobody has made it.
 
-The menu follows the design: the logo, the four places, and Log in right after them, all over the sky, because the
-pergola now takes the right of the picture.
+The menu follows the design in its layout too: the logo, the four places, and Log in right after them, all over the
+sky, because the pergola now takes the right of the picture.
 
 ## What moves
 

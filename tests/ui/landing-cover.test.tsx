@@ -65,4 +65,15 @@ describe('the landing’s cover', () => {
     assert.match(html, /<\/nav><button type="button" class="[^"]*shrink-0[^"]*"[^>]*>Log in<\/button><\/div><\/header>$/)
     for (const place of ['Product', 'The Lyceum', 'Resources', 'About']) assert.ok(html.slice(nav, login).includes(place), place)
   })
+
+  test('the lettering is the design’s: the display face throughout, Log in as an outline', () => {
+    const hero = renderToStaticMarkup(<Hero />)
+    assert.match(hero, /<h1 id="hero-title" class="[^"]*font-display font-medium[^"]*"/)
+    const html = renderToStaticMarkup(<SiteNav />)
+    assert.match(html, /<nav aria-label="Lyceo" class="flex items-center font-display[^"]*"/)
+    const login = /<button type="button" class="([^"]*)"[^>]*>Log in<\/button>/.exec(html)?.[1] ?? ''
+    assert.match(login, /\bborder-\[1\.5px\] border-\[#1d2f1a\]\/75 bg-transparent font-display\b/)
+    // The menu that drops from Product keeps its own setting.
+    assert.match(source('app/components/landing/SiteNav.tsx'), /p-2 font-sans text-\[15px\] font-medium shadow-xl \[font-variation-settings:normal\]/)
+  })
 })

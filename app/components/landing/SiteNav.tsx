@@ -7,8 +7,9 @@ import { SignInButton } from '../SignInButton'
 
 // The landing's navigation, laid out like the approved cover: the logo at the left, then Product, The Lyceum,
 // Resources and About with Log in after them, all of it over the sky (the pergola and its flowers take the right of
-// the picture). Sizes follow the cover's own scale (its 1668-wide picture fitted to the window, see Hero). Over the
-// cover it sits on the scene; once the page scrolls it settles on a band of ivory.
+// the picture). The lettering is the design's too: the name and the menu in the display face, Log in as an outline.
+// Sizes follow the cover's own scale (its 1668-wide picture fitted to the window, see Hero). Over the cover it sits on
+// the scene; once the page scrolls it settles on a band of ivory.
 
 const v = (px: number) =>
   `min(${((px / 1668) * 100).toFixed(3)}vw, ${((px / 941) * 100).toFixed(3)}svh, ${(px * 1.2).toFixed(1)}px)`
@@ -64,7 +65,7 @@ export function SiteNav() {
       >
         <LyceoMark height={0} className="shrink-0" style={{ height: scrolled ? 32 : v(44) }} />
         <span
-          className="font-display font-[650] leading-none tracking-[-0.012em] [font-variation-settings:'opsz'_36]"
+          className="font-display font-[540] leading-none tracking-[-0.012em] [font-variation-settings:'opsz'_36]"
           style={{ fontSize: scrolled ? 28 : v(39.5) }}
         >
           Lyceo
@@ -75,8 +76,8 @@ export function SiteNav() {
       <div className="absolute top-1/2 flex -translate-y-1/2 items-center" style={{ left: v(544), gap: v(70) }}>
         <nav
           aria-label="Lyceo"
-          className="flex items-center font-medium"
-          style={{ gap: v(58), fontSize: `max(14px, ${v(16.5)})` }}
+          className="flex items-center font-display [font-variation-settings:'opsz'_24]"
+          style={{ gap: v(54), fontSize: `max(15px, ${v(18.5)})` }}
         >
           <div className="relative" ref={menuRef}>
             <button
@@ -91,7 +92,7 @@ export function SiteNav() {
             {menu && (
               <div
                 role="menu"
-                className="absolute left-1/2 top-[2.2em] w-72 -translate-x-1/2 overflow-hidden rounded-2xl border border-[#e6dac6] bg-[#fbf6ee] p-2 text-[15px] shadow-xl"
+                className="absolute left-1/2 top-[2.2em] w-72 -translate-x-1/2 overflow-hidden rounded-2xl border border-[#e6dac6] bg-[#fbf6ee] p-2 font-sans text-[15px] font-medium shadow-xl [font-variation-settings:normal]"
               >
                 <MenuLink
                   href="#academy"
@@ -122,12 +123,12 @@ export function SiteNav() {
           label="Log in"
           signedInLabel="My Academy"
           icon="none"
-          className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-[#1d2f1a]/45 bg-[#f6efe5]/95 font-medium text-[#1d2a1d] shadow-[0_6px_18px_-12px_rgba(40,30,10,0.45)] transition-colors hover:bg-[#fffaf2] max-sm:order-first"
+          className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border-[1.5px] border-[#1d2f1a]/75 bg-transparent font-display text-[#1d2a1d] transition-colors [font-variation-settings:'opsz'_24] hover:bg-[#fffaf2]/70 max-sm:order-first"
           style={{
-            minWidth: scrolled ? 92 : v(98),
+            minWidth: scrolled ? 100 : v(110),
             height: scrolled ? 40 : v(44),
-            padding: `0 ${scrolled ? '20px' : v(22)}`,
-            fontSize: `max(14px, ${v(17)})`,
+            padding: `0 ${scrolled ? '22px' : v(24)}`,
+            fontSize: `max(15px, ${v(18.5)})`,
           }}
         />
       </div>

@@ -51,6 +51,25 @@ describe('the landing’s cover', () => {
     assert.ok(!source('app/globals.css').includes('sun-breathe'))
   })
 
+  test('under its two buttons, in plain sight, are the ways into the two workspaces', () => {
+    const html = renderToStaticMarkup(<Hero />)
+    // Four things to press on the cover, in this order: the cover's own two, then a smaller row of two.
+    const pressed = [...html.matchAll(/<(?:a href="([^"]+)"|button type="button")[^>]*>([^<]+)</g)].map((m) => `${m[2]} → ${m[1] ?? 'sign-in'}`)
+    assert.deepEqual(pressed, ['Enter the Academy → sign-in', 'Explore Lyceo → #academy', 'Professors log in → /professors/login', 'Business log in → /business/login'])
+    const rows = [...html.matchAll(/<div class="absolute flex items-center" style="([^"]*)">/g)].map((m) => m[1])
+    assert.equal(rows.length, 2)
+    assert.match(rows[0], /top:min\(36\.571cqw, 64\.825cqh, 732\.0px\)/)
+    assert.match(rows[1], /top:min\(40\.528cqw, 71\.838cqh, 811\.2px\)/)
+    // They are links, each a pill a size below the cover's, and their letters never fall under 13px.
+    for (const label of ['Professors log in', 'Business log in']) {
+      const pill = new RegExp(`<a href="/(?:professors|business)/login" class="([^"]*)" style="([^"]*)">${label}</a>`).exec(html)
+      assert.ok(pill, label)
+      assert.match(pill[1], /\brounded-full border-\[1\.5px\][^"]*\bbg-\[#f6ede2\]\/80 font-display\b/)
+      assert.match(pill[2], /height:min\(2\.278cqw, 4\.038cqh, 45\.6px\)/)
+      assert.match(pill[2], /font-size:max\(13px, min\(/)
+    }
+  })
+
   test('the menu: the logo, the four places, then Log in, all of it over the sky', () => {
     const html = renderToStaticMarkup(<SiteNav />)
     const brand = html.indexOf('aria-label="Lyceo, back to the top"')

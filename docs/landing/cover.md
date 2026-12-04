@@ -44,6 +44,13 @@ deliberately not the design's:
 The menu follows the design in its layout too: the logo, the four places, and Log in right after them, all over the
 sky, because the pergola now takes the right of the picture.
 
+**One thing on the cover is not in its design at all.** On 4 December the founder asked for the ways into Lyceo
+Professors and Lyceo Business to be in plain sight on the main page. They are two small pills, "Professors log in"
+and "Business log in", in a second row under the cover's own two buttons: a size below them, in the same ivory and
+the same face, over the valley's light and clear of the bench. The menu and Log in are as the design has them. The
+row is one commit, and reverting it takes the two pills away and nothing else. Where they lead is described with
+[the workspaces](../workspaces/README.md).
+
 ## What moves
 
 Once the page runs, a canvas over the picture redraws it with three things alive

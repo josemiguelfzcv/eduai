@@ -2,6 +2,8 @@
 
 import { usePathname } from 'next/navigation'
 import type { FeaturesAnswer } from '../../lib/features'
+import { showcaseOn } from '../../lib/showcase/mode'
+import { ShowcaseFrame, ShowcasePage } from '../showcase/ShowcaseBar'
 import { useFeatures } from '../study/client'
 import { AcademyProvider } from './academy'
 import { AcademyShell } from './Shell'
@@ -32,6 +34,19 @@ export function Inside({ features, children }: { features: FeaturesAnswer | null
   // The server refuses the session this device holds. No page in here can load, in either look: one page says so.
   if (features.signedOut) return <SignedOut />
   if (!features.learningLoop) return <>{children}</>
+  // The showcase (lib/showcase): the same shell and pages, under a strip that says the student is simulated.
+  if (showcaseOn())
+    return (
+      <AcademyProvider>
+        <CourseTreeEnabled.Provider value={!!features.knowledgeTree}>
+          <ShowcaseFrame>
+            <AcademyShell>
+              <ShowcasePage>{children}</ShowcasePage>
+            </AcademyShell>
+          </ShowcaseFrame>
+        </CourseTreeEnabled.Provider>
+      </AcademyProvider>
+    )
   return (
     <AcademyProvider>
       <CourseTreeEnabled.Provider value={!!features.knowledgeTree}>

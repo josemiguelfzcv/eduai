@@ -160,3 +160,64 @@ What was checked, and how (5 December 2026):
   refused save.
 - **Not checked**: a physical iPad with an Apple Pencil (pen events were produced by the test, with pressure; palm
   rejection, latency and Safari's own behaviour were not seen), and two real sessions against a real Supabase project.
+
+## Maya inside the application: the showcase
+
+The demonstration's simulated student now lives in the application itself. Opening **`/demo/maya`** turns the
+showcase on for that browser tab and opens My Academy as Maya Rivera, with her five courses. Every page under it is
+the application's own page: the same components, routes and styles an account sees. What differs is where the
+answers come from.
+
+| | |
+| --- | --- |
+| Simulated | **The student and everything she has**: five courses, fifteen written lectures with their figures, an assignment and a reading per course, eight weeks of practice, deadlines, seven handwritten notes, and an illustrative learning identity (The Architect). All of it is text written by hand for the showcase (`app/lib/showcase/courses.ts`). **Her percentages, her classmates and her archetype are illustrations**: no rule of Lyceo's produced them. The Learning Identity pages say so themselves (*Illustrative profile*, *Demo data*, *Illustrative example*), and the section's own mount for a signed-in student is untouched: it still gives an account an identity with no result. **Ask Lyceo** answers with the lecture's own worked example; no model is called. **A Quick Check** asks each skill's hand-written question, and one answer never confirms a skill. |
+| Real | The pages. Nothing was rebuilt for the showcase: it answers the addresses the application already asks (`/api/academy`, `/api/lectures/…`, `/api/sessions/…`, `/api/notes/…`), with the shapes the real routes answer. |
+| Refused | What only an account can do. Adding material sends a file to Lyceo, so its page is replaced by one that says so. Generating a lesson, connecting a calendar and deleting the account are refused with a sentence: *This action is outside Maya’s offline demonstration.* |
+
+What keeps a made-up student from passing for an account:
+
+- **A strip over every page**: *Maya Rivera / Simulated student*, the day, **Reset demo** and **Leave demo**.
+- **Nothing is sent.** While the showcase is on, Supabase's client is not created and every request the application
+  makes to its own API is answered in the browser (`apiFetch` in `app/lib/supabase.ts`). A test lists every use of
+  `fetch` in what the browser runs, so a new one cannot go around it unnoticed.
+- **Nothing is written to an account.** What a visitor does as Maya is kept in their own browser, under names of its
+  own: the tab's storage for practice, progress and exams (`lyceo.student-showcase.v1`), the device's for the notes
+  they write. Reset removes exactly those. A visitor's own Lyceo session is neither read nor signed out.
+- **It is the tab's.** The switch is in the tab's storage: closing the tab ends it, and another tab is not in it.
+- **It exists on a developer's machine only.** In a production build `/demo/maya` answers 404 and the switch is
+  ignored; no setting turns it on. Offering it on the public site is a decision still to be taken: it would need a
+  setting the browser can read, and Lyceo deliberately exposes only two of those (`tests/security.test.ts`).
+- **A real account is untouched by any of this**: it shows its own courses and its own progress, including empty
+  states, exactly as before.
+
+Where it is:
+
+| What | Where |
+| --- | --- |
+| The switch, and the simulated student's name | `app/lib/showcase/mode.ts` |
+| What stands in for Supabase and for the API in the browser | `app/lib/showcase/client.ts` |
+| Everything the API would answer for her | `app/lib/showcase/server.ts` (loaded only once the showcase is on) |
+| Her courses and lessons, and her notes' handwriting | `app/lib/showcase/courses.ts`, `handwriting.ts` |
+| The way in | `app/demo/maya/` |
+| The strip, and the page that stands in for adding material | `app/components/showcase/` |
+
+How it was checked against the approved demonstration (5 December 2026):
+
+- **The server's code, side by side with the demonstration's.** The demonstration's own server code, recovered from
+  its compiled file, and this one were given the same 278 requests in the same order: every page's opening answers, a
+  Quick Check with a hint, practice paused and practice by skill, exams added, changed, finished and removed, a
+  lecture's progress, depth and Ask Lyceo, notes started, sent twice, filed, moved and written on, the refusals,
+  what each kept in storage, and both opened again from that storage. Every answer was the same. The one intended
+  difference is a lab's name in a lesson (`lab`, with its course, where the demonstration wrote `maya_lab`).
+- **Her notes' handwriting**: the seven seed notes, 2,298 strokes, identical stroke for stroke.
+- **The pages**: nineteen pages opened in the demonstration and in the application's showcase and compared element
+  by element (My Academy, Study Plan, Exam Readiness, Global Progress, a course, its lectures, three lectures with
+  their figures, the Knowledge Tree, Note taking, the four tabs of Learning Identity, the gallery, a finished
+  practice). They are the same but for the demonstration's navigation having Group Study, which is not in the
+  application yet. The Four Families pages do differ, and are a block of their own.
+- **Using it**, in a plain browser with nothing stubbed: thirty-one checks, among them resuming the right lecture
+  from Continue Learning, a Quick Check from a recommendation through to its summary, Ask Lyceo, writing on a note,
+  filing a note as a lecture, Reset, Leave, a visitor's own session left as it was, and no request to the API, to
+  Supabase or to the upload service from start to finish.
+- A digest of her opening answers on that day is pinned in `tests/showcase.test.ts`, so a change to her data is a
+  change someone made on purpose.

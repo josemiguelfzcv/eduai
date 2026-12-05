@@ -5,10 +5,11 @@ import '../learn/workspace.css'
 import './library.css'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ATLAS, ATLAS_SUBJECTS, type AtlasSubject } from '../../lib/figures/atlas'
 import { atlasSpec } from '../../lib/figures/atlas3d'
 import { isLab, LAB_IDS, LABS, type LabId } from '../../lib/figures/labs'
+import { showcaseOn } from '../../lib/showcase/mode'
 import Figure from './Figure'
 import Lab from './labs/Lab'
 
@@ -17,6 +18,14 @@ import Lab from './labs/Lab'
 
 /** Where a lab belongs for whoever is looking: a course's code under its name, and the lecture that uses it. */
 export type LabLink = { course: string; href: string }
+
+/** In the showcase (lib/showcase), the simulated student's lectures that open with each lab. */
+const SHOWCASE_LINKS: Partial<Record<LabId, LabLink>> = {
+  'smooth-track': { course: 'PHYS 141', href: '/courses/2/lectures/203' },
+  'three-world-drop': { course: 'PHYS 141', href: '/courses/2/lectures/201' },
+  'planet-orbit': { course: 'PHYS 141', href: '/courses/2/lectures/202' },
+  'commuter-table': { course: 'MATH 241', href: '/courses/3/lectures/301' },
+}
 
 function AtlasPicker() {
   const [subject, setSubject] = useState<AtlasSubject>('Physics')
@@ -57,7 +66,13 @@ function AtlasPicker() {
   )
 }
 
-export function FigureLibrary({ links = {} }: { links?: Partial<Record<LabId, LabLink>> }) {
+export function FigureLibrary({ links: given }: { links?: Partial<Record<LabId, LabLink>> }) {
+  // Known only in the browser, so it is read once the page is there.
+  const [simulated, setSimulated] = useState(false)
+  useEffect(() => {
+    if (showcaseOn()) queueMicrotask(() => setSimulated(true))
+  }, [])
+  const links = given ?? (simulated ? SHOWCASE_LINKS : {})
   const asked = useSearchParams()?.get('lab') || 'planet-orbit'
   const atlas = asked === 'atlas'
   const lab: LabId = isLab(asked) ? asked : 'planet-orbit'

@@ -1,7 +1,7 @@
 'use client'
 
 import { followEvents, readEvents, type StreamState } from '../../lib/stream-events'
-import { ApiError, supabase } from '../../lib/supabase'
+import { ApiError, apiFetch, supabase } from '../../lib/supabase'
 
 /** Lyceo couldn't write a complete answer, and said why; `retryable` is false when trying again can't help yet. */
 export class WritingFailed extends ApiError {
@@ -26,7 +26,7 @@ export async function postEvents(
   signal?: AbortSignal,
 ): Promise<string> {
   const { data } = await supabase.auth.getSession()
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -80,7 +80,7 @@ export async function postEvents(
 export async function putKeepalive(url: string, body: unknown) {
   const { data } = await supabase.auth.getSession()
   if (!data.session) return
-  await fetch(url, {
+  await apiFetch(url, {
     method: 'PUT',
     keepalive: true,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` },

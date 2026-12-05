@@ -1,0 +1,84 @@
+/* The showcase's frame: a strip that says whose pages these are, above the application as it is. The strip takes its
+   own height and the application the rest, so nothing in the application is measured against it. */
+
+.showcase-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.showcase-frame > [data-student-workspace] {
+  flex: 1 1 0;
+  height: auto !important;
+  min-height: 0;
+}
+
+.demo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  row-gap: 3px;
+  min-width: 1024px;
+  min-height: 32px;
+  padding: 4px 21px;
+  border-bottom: 1px solid #cfd5c8;
+  background: #ebece1;
+  color: #304c3b;
+  font: 500 12px/1.2 var(--font-sans);
+}
+/* A note is written on a tablet: the strip narrows with the page it is over. */
+.demo-bar:has(+ [data-student-workspace] .notebook-view) {
+  min-width: 0;
+}
+.demo-bar > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+}
+.demo-bar > span:last-child {
+  font-size: 11px;
+}
+.demo-bar strong {
+  font-weight: 650;
+}
+.demo-divider {
+  margin: 0 9px;
+  color: #7b8779;
+}
+.demo-bar a,
+.demo-bar button {
+  color: #20563e;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  touch-action: manipulation;
+}
+.demo-bar a:hover,
+.demo-bar button:hover {
+  color: #0e3823;
+}
+.demo-bar a:focus-visible,
+.demo-bar button:focus-visible {
+  outline: 2px solid #80652d;
+  outline-offset: 2px;
+}
+
+.showcase-outside {
+  max-width: 34rem;
+  margin: 12vh auto 0;
+  padding: 0 24px;
+}
+.showcase-outside h1 {
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  color: #173d2a;
+}
+.showcase-outside p {
+  margin-top: 12px;
+  color: #4d5b50;
+  line-height: 1.55;
+}
+.showcase-outside a {
+  display: inline-block;
+  margin-top: 18px;
+}

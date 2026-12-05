@@ -9,13 +9,13 @@ import { trackAnswer } from '../../lib/answers-in-flight'
 import { clockBody, clockQuery } from '../../lib/clock'
 import type { SessionView } from '../../lib/views'
 import type { SessionSummary } from '../../lib/study'
-import { getJSON, postJSON, supabase } from '../../lib/supabase'
+import { apiFetch, getJSON, postJSON, supabase } from '../../lib/supabase'
 
 /** Saves the active time; with keepalive it still goes out while the tab is closing. */
 async function touch(sessionId: number, activeSeconds: number) {
   const { data } = await supabase.auth.getSession()
   if (!data.session) return
-  await fetch(`/api/sessions/${sessionId}/touch`, {
+  await apiFetch(`/api/sessions/${sessionId}/touch`, {
     method: 'POST',
     keepalive: true,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` },

@@ -40,6 +40,14 @@ type Identity = {
 
 const IdentityContext = createContext<Identity | null>(null)
 
+/**
+ * An identity given from outside the section, with whether its result has been seen. Only the showcase gives one
+ * (components/showcase): its simulated student's, written by hand and marked as a demonstration. Where one is given
+ * the section shows it, whatever the page that mounted the section passed; everywhere else there is none, and a
+ * signed-in student's pages are given exactly what their own mount gives them.
+ */
+export const IdentitySource = createContext<{ data: IdentityData; revealed: boolean } | null>(null)
+
 export function useIdentity(): Identity {
   const value = useContext(IdentityContext)
   if (!value) throw new Error('Learning Identity pages need an IdentityProvider around them.')
@@ -47,9 +55,9 @@ export function useIdentity(): Identity {
 }
 
 export function IdentityProvider({
-  data,
+  data: own,
   base,
-  revealed = false,
+  revealed: ownRevealed = false,
   onRevealed,
   calm = false,
   period: startPeriod = '7d',
@@ -66,7 +74,9 @@ export function IdentityProvider({
   period?: PeriodId
   children: React.ReactNode
 }) {
-  const [seen, setSeen] = useState(revealed)
+  const given = useContext(IdentitySource)
+  const data = given?.data ?? own
+  const [seen, setSeen] = useState(given?.revealed ?? ownRevealed)
   const [revealing, setRevealing] = useState(false)
   const [replaying, setReplaying] = useState(false)
   const [period, setPeriod] = useState<PeriodId>(startPeriod)

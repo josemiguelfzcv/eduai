@@ -275,8 +275,11 @@ describe('a lecture that cannot be opened', () => {
     const read = (path: string) => readFileSync(join(import.meta.dirname, '../..', path), 'utf8')
     for (const path of ['app/components/learn/LectureWorkspace.tsx', 'app/components/learn/LessonView.tsx', 'app/components/learn/AskPanel.tsx', 'app/components/learn/DeleteLecture.tsx'])
       assert.ok(!/\bfetch\(/.test(read(path)), `${path} calls fetch directly`)
+    // learn/stream asks through lib/supabase's apiFetch (the one function every request to the API goes through),
+    // with the token on each of its two requests.
     const stream = read('app/components/learn/stream.ts')
-    assert.equal((stream.match(/\bfetch\(/g) ?? []).length, 2)
+    assert.ok(!/\bfetch\(/.test(stream), 'learn/stream calls fetch directly')
+    assert.equal((stream.match(/\bapiFetch\(/g) ?? []).length, 2)
     assert.equal((stream.match(/Authorization: `Bearer \$\{data\.session\.access_token\}`/g) ?? []).length, 2)
     assert.match(read('app/lib/supabase.ts'), /if \(data\.session\) headers\.Authorization = `Bearer \$\{data\.session\.access_token\}`/)
   })

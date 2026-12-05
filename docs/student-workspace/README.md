@@ -312,11 +312,13 @@ How it was checked against the approved demonstration (5 December 2026):
   what each kept in storage, and both opened again from that storage. Every answer was the same. The one intended
   difference is a lab's name in a lesson (`lab`, with its course, where the demonstration wrote `maya_lab`).
 - **Her notes' handwriting**: the seven seed notes, 2,298 strokes, identical stroke for stroke.
-- **The pages**: nineteen pages opened in the demonstration and in the application's showcase and compared element
-  by element (My Academy, Study Plan, Exam Readiness, Global Progress, a course, its lectures, three lectures with
-  their figures, the Knowledge Tree, Note taking, the four tabs of Learning Identity, the gallery, a finished
-  practice). They were the same but for the demonstration's navigation having Group Study, which Block 6 then
-  brought in. (The Four Families pages differed when this was first compared; Block 3 brought them in.)
+- **The pages**: twenty-one pages opened in the demonstration and in the application's showcase and compared
+  element by element: My Academy, Study Plan, Exam Readiness, Global Progress, a course, its lectures, three
+  lectures with their figures, the Knowledge Tree, Note taking, the four tabs of Learning Identity, the gallery and
+  a finished practice (seventeen), and The Four Families, The Builders, an archetype and another family (four).
+  The seventeen were the same but for the demonstration's navigation having Group Study, which Block 6 then
+  brought in; the four differed when first compared, and Block 3 brought them in. Group Study's five screens were
+  compared separately, by their own markup, and are the same.
 - **Using it**, in a plain browser with nothing stubbed: thirty-one checks, among them resuming the right lecture
   from Continue Learning, a Quick Check from a recommendation through to its summary, Ask Lyceo, writing on a note,
   filing a note as a lecture, Reset, Leave, a visitor's own session left as it was, and no request to the API, to

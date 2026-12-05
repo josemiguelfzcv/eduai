@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import { AppShell, LoadingNote, useRequiredUser } from '../../components/AppShell'
 import { useCourseWorkspace } from '../../components/shell/academy'
+import { GroupStudyEnabled } from '../../components/shell/course-navigation'
 import { CourseForm } from '../../components/academy/CourseForm'
 import { Deadlines } from '../../components/academy/Deadlines'
 import { plural } from '../../components/academy/format'
@@ -52,6 +53,7 @@ export default function CoursePage() {
   }, [])
   // Inside the learning environment, the sidebar shows the course too: it reloads with the page.
   const workspace = useCourseWorkspace()
+  const groupStudy = useContext(GroupStudyEnabled)
   const reloadWorkspace = workspace?.reload
   const load = useCallback(() => {
     reloadWorkspace?.()
@@ -124,6 +126,11 @@ export default function CoursePage() {
           <Link href={`/courses/${course.id}/notes`} className="btn btn-quiet no-underline">
             Note taking
           </Link>
+          {groupStudy && (
+            <Link href="/group-study" className="btn btn-quiet no-underline">
+              Group Study
+            </Link>
+          )}
           <button type="button" className="btn btn-quiet" onClick={() => setEditing(true)}>
             Edit course
           </button>

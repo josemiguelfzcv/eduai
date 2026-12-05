@@ -16,6 +16,7 @@ import {
   ClipboardIcon,
   CloseIcon,
   HomeIcon,
+  PeopleIcon,
   PlayCircleIcon,
   PlusIcon,
   SidebarIcon,
@@ -25,7 +26,7 @@ import { FingerprintIcon } from '../identity/glyphs'
 import { LyceoMark } from '../LyceoMark'
 import { useAcademy } from './academy'
 import { useLocation } from './location'
-import { useCourseParts } from './course-navigation'
+import { GroupStudyEnabled, useCourseParts } from './course-navigation'
 import { CourseGlyph } from './glyph'
 import { usePreference, usePreferenceSet } from './store'
 
@@ -70,9 +71,14 @@ const FootArt = createContext<SidebarFootArt | null>(null)
 /** Gives the sidebar a picture at its foot, for whatever is drawn inside. With none given the sidebar is as it was. */
 export const SidebarFoot = FootArt.Provider
 
+/** Where it is shown (LYCEO_GROUP_STUDY), Group Study stands after Exam Readiness. */
+export const GROUP_STUDY_PLACE: Place = { href: '/group-study', label: 'Group Study', icon: PeopleIcon, match: (p) => p === '/group-study' || p.startsWith('/group-study/') }
+
 function usePlaces(): Place[] {
   const more = useContext(MorePlaces)
-  return more.length ? [...GLOBAL_PLACES, ...more] : GLOBAL_PLACES
+  const group = useContext(GroupStudyEnabled)
+  const places = group ? [...GLOBAL_PLACES.slice(0, 3), GROUP_STUDY_PLACE, ...GLOBAL_PLACES.slice(3)] : GLOBAL_PLACES
+  return more.length ? [...places, ...more] : places
 }
 
 export const lectureHref = (courseId: number, m: LectureSummary) =>

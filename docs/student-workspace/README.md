@@ -50,6 +50,22 @@ What was checked, and how:
   loaded (software rendering: 60 frames a second, as in the demonstration).
 - Not checked from here: the board with a real account's data, and how it scrolls on real hardware.
 
+## Block 2. Progress, Exam Readiness and the Knowledge Tree
+
+These were already in the application when this work began: the other conversation's local work, committed here as
+it was found. Global Progress with its charts, Study Plan, and Exam Readiness (an exam chosen or added, its topics
+arranged, what is confirmed and what to practise next) read the open account's own courses, deadlines and answers.
+The Knowledge Tree is the approved tree, with a limb a lecture, each skill's state, and the list beside it.
+
+What this work added to them: the tree's name and address, and the redirect from its old one (Block 1); and checking
+them. In the showcase each of these pages was compared with the demonstration element by element and found the
+same, and Exam Readiness was used: opened from the main panel, another exam chosen, its topics rearranged (one
+added that has no course material yet), an exam added and still there on coming back.
+
+The tree's two settings are on by default on the local development server and off elsewhere unless set:
+`LYCEO_KNOWLEDGE_TREE` (the tree, in place of the list alone) and `LYCEO_TREE_CINEMATIC` (the tree on the approved
+pictures). With both on, as on a developer's machine, a course's Knowledge Tree opens on the pictures.
+
 ## Block 3. Learning Archetype: the four families and The Builders
 
 | | |
@@ -201,6 +217,51 @@ What was checked, and how (5 December 2026):
 - **Not checked**: a physical iPad with an Apple Pencil (pen events were produced by the test, with pressure; palm
   rejection, latency and Safari's own behaviour were not seen), and two real sessions against a real Supabase project.
 
+## Block 6. Group Study
+
+| | |
+| --- | --- |
+| Real | **Group Study in the main panel** (after Exam Readiness), in the search, in the trail, and on a course's page; **its gallery** of four ways to study together, each a page of its own inside the application: Whiteboard Relay, Open Table, Guided Session, Parallel Challenge. |
+| Simulated | **Every partner.** Ana and Luis are not people: the Relay's three turns are written out in advance (Play, or Next and Previous), the Open Table opens with two sample notes, and in Parallel Challenge their boards are computed. Each round says so itself, and an account is told above every round: *Preview. This is a practice round with two simulated partners.* What is real in a round is the student's own part: the three levels of Parallel Challenge, its two hints a level, its points, a different board each round; the notes pinned to the Open Table (kept for the tab). |
+| Not there yet | **A session between classmates.** Nothing is shared between two accounts: no session to join, no turn that comes from another participant, no answer of a partner's that a person wrote. It was not built, so there was nothing to verify from two accounts, and nothing here is to be called collaboration. |
+| Shown where | On the local development server, and elsewhere only where `LYCEO_GROUP_STUDY` is set to `on` (the server tells the navigation, as it does for the Knowledge Tree). Where it is not shown its pages answer *not found*. |
+
+Decisions taken while bringing it in:
+
+- **The rounds are the demonstration's own code**, kept as it was written (`public/widgets/group-study.js`): plain
+  DOM, two custom elements, each drawn in its own shadow root. It was read in full before being served. It asks
+  nothing of the network, and keeps two things in the browser: the Open Table's notes and the Relay's language.
+  If its source turns up, it replaces this file.
+- **No pictures were available for the four ways.** The approved demonstration draws each card's scene in CSS; so
+  does this. If painted pictures exist elsewhere, they were not in what was delivered.
+- **The student at the table is called by their own first name**, where the demonstration always wrote Maya.
+
+Where it is: `app/group-study/`, `app/components/group/`, `app/lib/group-study.ts`, `app/lib/server/group-study.ts`,
+`public/widgets/group-study.js`.
+
+Checked in a browser (5 December 2026), in the showcase: each of the five pages drawn exactly as in the
+demonstration (their markup compared); a card opening its page without loading the application again; Parallel
+Challenge's levels, hints, a wrong and a right answer, points, the three boards compared, the next round; the Open
+Table's note kept across a reload; the Relay by Next and Previous, by Play to the end, in English and in Spanish.
+As an account: the notice above the rounds with the setting on, and *not found* with it off.
+
+## Block 7. Professors: class activities
+
+| | |
+| --- | --- |
+| Real | **The classroom demonstration as a page of Lyceo Professors** (`/professors/classroom`): a professor plans an activity for a class (objective, format, class time, tutor support, sources, a note), previews it, publishes it; a student takes part (a first vote, an evidence lab, a revised answer with its reason, a hint where the professor allowed one); the professor reads Class insights and assigns a follow-up. It is reached from the Professors workspace (*Class activity demo*), from Group Study's Guided Session, and from the showcase's strip (*Lyceo Professors*, *Class activities*). |
+| Simulated | **Both roles are played in one browser.** There is no professor's account and no student's: what is planned, published and answered is kept in that browser's storage, and the rest of the class in Class insights is *illustrative classmates*, added only when asked for. Every screen carries *Local classroom demo*. |
+| Not there yet | Publishing an activity to a real course, a student's account receiving it, and insights from real answers. That needs professors' accounts, which do not exist: the Professors and Business entrances are still previews, and say so. |
+| Unchanged | The Professors and Business workspaces, their plain green sidebars and the landing's Log in menu (Students with Google, Professors, Business) are as they were delivered earlier, and the tests that hold them still pass. The demonstration file has nothing of Business in it, and no other material for it was given, so nothing of Business changed. |
+
+The classroom demonstration is the demonstration's own code too (`public/workspaces/professors/classroom.js`), read
+in full before being served and held to the workspaces' rules (`tests/workspaces.test.ts`): it asks nothing of the
+network, runs no code it did not ship, and keeps one entry of its own in the browser's storage.
+
+Checked in a browser (5 December 2026): opened from Guided Session; the planner; publishing; the student's side
+showing the published activity; Class insights; what it keeps; its way out leading back to where it was opened
+from. One browser played both roles: this is not a test with a professor's account and a student's.
+
 ## Maya inside the application: the showcase
 
 The demonstration's simulated student now lives in the application itself. Opening **`/demo/maya`** turns the
@@ -216,7 +277,8 @@ answers come from.
 
 What keeps a made-up student from passing for an account:
 
-- **A strip over every page**: *Maya Rivera / Simulated student*, the day, **Reset demo** and **Leave demo**.
+- **A strip over every page**: *Maya Rivera / Simulated student*, links to the figure gallery and to the classroom
+  demonstration, the day, **Reset demo** and **Leave demo**.
 - **Nothing is sent.** While the showcase is on, Supabase's client is not created and every request the application
   makes to its own API is answered in the browser (`apiFetch` in `app/lib/supabase.ts`). A test lists every use of
   `fetch` in what the browser runs, so a new one cannot go around it unnoticed.
@@ -253,8 +315,8 @@ How it was checked against the approved demonstration (5 December 2026):
 - **The pages**: nineteen pages opened in the demonstration and in the application's showcase and compared element
   by element (My Academy, Study Plan, Exam Readiness, Global Progress, a course, its lectures, three lectures with
   their figures, the Knowledge Tree, Note taking, the four tabs of Learning Identity, the gallery, a finished
-  practice). They are the same but for the demonstration's navigation having Group Study, which is not in the
-  application yet. (The Four Families pages differed when this was first compared; Block 3 brought them in.)
+  practice). They were the same but for the demonstration's navigation having Group Study, which Block 6 then
+  brought in. (The Four Families pages differed when this was first compared; Block 3 brought them in.)
 - **Using it**, in a plain browser with nothing stubbed: thirty-one checks, among them resuming the right lecture
   from Continue Learning, a Quick Check from a recommendation through to its summary, Ask Lyceo, writing on a note,
   filing a note as a lecture, Reset, Leave, a visitor's own session left as it was, and no request to the API, to

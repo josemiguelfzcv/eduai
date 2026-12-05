@@ -710,7 +710,7 @@ export function createShowcase(today: string, tab: Store, device: Store) {
     const parts = url.split('?')[0].split('/').filter(Boolean)
     const [, what, third, fourth] = parts
     const id = Number(third)
-    if (what === 'features') return { learningLoop: true, knowledgeTree: true, knowledgeTreeCinematic: true, accountDeletion: false }
+    if (what === 'features') return { learningLoop: true, knowledgeTree: true, knowledgeTreeCinematic: true, accountDeletion: false, groupStudy: true }
     if (what === 'calendar' && method === 'GET') return { configured: false, connected: false, expired: false, email: null, canSeeBusy: false, canWrite: false, lastSyncedAt: null }
     if (what === 'notes') return notes(method, url, parts, body)
     if (what === 'academy') {

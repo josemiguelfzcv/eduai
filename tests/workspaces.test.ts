@@ -12,6 +12,10 @@ import nextConfig from '../next.config'
 // They run on the app's own origin, which is where a signed-in student's session is kept. So what they may do there
 // is held here: they ask nothing of the network, run no code they did not ship, and keep only their own two entries
 // in the browser's storage.
+//
+// Lyceo Professors also has the classroom demonstration (/professors/classroom): a professor plans an activity,
+// publishes it, a student takes part, and the professor reads the class's answers, both roles in one browser. It
+// is held to the same rules, with an entry of its own in the storage.
 
 const ROOT = join(import.meta.dirname, '..')
 const PUBLIC = join(ROOT, 'public')
@@ -38,6 +42,8 @@ describe('where the two workspaces are', () => {
       WORKSPACES.flatMap((w) => [
         { source: w.address, destination: `/workspaces/${w.folder}/index.html` },
         { source: `${w.address}/login`, destination: `/workspaces/${w.folder}/login.html` },
+        // The classroom demonstration is a page of Lyceo Professors.
+        ...(w.folder === 'professors' ? [{ source: '/professors/classroom', destination: '/workspaces/professors/classroom.html' }] : []),
       ]),
     )
     for (const r of rewrites) assert.ok(existsSync(join(PUBLIC, r.destination)), r.destination)
@@ -170,7 +176,7 @@ describe('what a workspace is made of', () => {
       const source = body(f)
       assert.ok(!outside.test(source), `${f} names an address outside Lyceo: ${outside.exec(source)?.[0]}`)
       // A page's own <script> tag is how it starts; anywhere else one would be code written at run time.
-      const checked = f.endsWith('.html') ? source.replace(/<script type="module" src="\/workspaces\/(?:[a-z]+\/app|assets\/entry)\.js"><\/script>/, '') : source
+      const checked = f.endsWith('.html') ? source.replace(/<script type="module" src="\/workspaces\/(?:[a-z]+\/app|professors\/classroom|assets\/entry)\.js"><\/script>/, '') : source
       assert.ok(!reach.test(checked), `${f}: ${reach.exec(checked)?.[0]}`)
     }
   })
@@ -184,8 +190,12 @@ describe('what a workspace is made of', () => {
       const uses = [...app.matchAll(/localStorage\.(\w+)\(([^,)]*)/g)].map((m) => `${m[1]}(${m[2].trim()})`)
       assert.deepEqual(uses.sort(), [`getItem(${name[1]})`, `setItem(${name[1]})`])
     }
-    // Only those two files touch the storage at all, and nothing anywhere names the entry the app keeps a session in.
-    assert.deepEqual(text.filter((f) => /localStorage/.test(body(f))), ['business/app.js', 'professors/app.js'])
+    // The classroom demonstration keeps one entry too: what was planned, published and answered in it.
+    const classroom = body('professors/classroom.js')
+    assert.match(classroom, /const storageKey='lyceo\.professors\.classroom\.v1';/)
+    assert.deepEqual([...classroom.matchAll(/localStorage\.(\w+)\(([^,)]*)/g)].map((m) => `${m[1]}(${m[2].trim()})`).sort(), ['getItem(storageKey)', 'setItem(storageKey)'])
+    // Only those three files touch the storage at all, and nothing anywhere names the entry the app keeps a session in.
+    assert.deepEqual(text.filter((f) => /localStorage/.test(body(f))), ['business/app.js', 'professors/app.js', 'professors/classroom.js'])
     for (const f of text) assert.ok(!/\bsb-|supabase|auth-token/i.test(body(f)), f)
   })
 
@@ -202,6 +212,10 @@ describe('what a workspace is made of', () => {
     assert.ok(body('professors/insights.js').includes('This preview does not grade student work or infer mastery.'))
     // And the customer an employee practises with is marked as made up.
     assert.ok(body('business/app.js').includes('Simulated customer'))
+    // The classroom demonstration says what it is on every screen, and that the classmates in its figures are made up.
+    assert.ok(body('professors/classroom.js').includes('<span class="badge">Local classroom demo</span>'))
+    assert.ok(body('professors/classroom.js').includes('illustrative classmates'))
+    assert.match(body('professors/classroom.html'), /<title>[^<]*Local classroom demo<\/title>/)
   })
 
   test('each sidebar is plain forest green to its foot: no picture in it, and no words laid over one', () => {
@@ -236,6 +250,9 @@ describe('what a workspace is made of', () => {
       'business/manager.js',
       'business/styles.css',
       'professors/app.js',
+      'professors/classroom-hero.webp',
+      'professors/classroom.html',
+      'professors/classroom.js',
       'professors/data.js',
       'professors/index.html',
       'professors/insights.css',

@@ -159,7 +159,8 @@ describe('how a student gets there', () => {
     assert.match(sidebar, /href: '\/learning-identity\/archetype', label: 'Learning Archetype', icon: FingerprintIcon,/)
     assert.match(sidebar, /match: \(path\) => path === '\/learning-identity' \|\| path\.startsWith\('\/learning-identity\/'\)/)
     assert.match(sidebar, /const DEFAULT_EXTRA_PLACES: Place\[\] = \[archetypePlace\]\nconst MorePlaces = createContext<Place\[\]>\(DEFAULT_EXTRA_PLACES\)/)
-    assert.match(sidebar, /return more\.length \? \[\.\.\.GLOBAL_PLACES, \.\.\.more\] : GLOBAL_PLACES/)
+    // After every other place of the main panel (which may include Group Study, where that is shown).
+    assert.match(sidebar, /return more\.length \? \[\.\.\.places, \.\.\.more\] : places/)
     // The sidebar still opens with the official mark.
     assert.match(sidebar, /import \{ LyceoMark \} from '\.\.\/LyceoMark'/)
     assert.ok(!sidebar.includes('LaurelMark'))

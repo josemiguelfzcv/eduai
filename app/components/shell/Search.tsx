@@ -1,10 +1,10 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { SearchIcon } from '../learn/icons'
 import { useAcademy } from './academy'
-import { useCourseParts } from './course-navigation'
+import { GroupStudyEnabled, useCourseParts } from './course-navigation'
 import { assignmentHref, lectureHref } from './Sidebar'
 
 // Search across the student's academy: its places, courses, lectures, assignments, readings and ideas. Everything
@@ -29,6 +29,7 @@ const normalize = (s: string) => s.toLowerCase().normalize('NFD').replace(/[Ì€-Í
 export function SearchDialog({ onClose }: { onClose: () => void }) {
   const academy = useAcademy()
   const parts = useCourseParts()
+  const group = useContext(GroupStudyEnabled)
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
@@ -40,7 +41,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   }, [loadAll])
 
   const entries = useMemo(() => {
-    const all: Entry[] = [...PLACES]
+    const all: Entry[] = group ? [...PLACES, { kind: 'Page', label: 'Group Study', aliases: 'Whiteboard Relay Open Table Guided Session Parallel Challenge', href: '/group-study' }] : [...PLACES]
     for (const course of academy?.courses ?? []) {
       const name = course.code ? `${course.code}, ${course.name}` : course.name
       all.push({ kind: 'Course', label: name, href: `/courses/${course.id}` })
@@ -79,7 +80,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
         })
     }
     return all
-  }, [academy?.courses, academy?.details, parts])
+  }, [academy?.courses, academy?.details, parts, group])
 
   const results = useMemo(() => {
     const q = normalize(query.trim())

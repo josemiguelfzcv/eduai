@@ -35,6 +35,11 @@ export function ShowcaseBar() {
         Simulated student
         <span className="demo-divider">·</span>
         <Link href="/figure-gallery">3D figure gallery</Link>
+        {/* The professor's side of a class activity, and the student's: a demonstration of its own, on its own page. */}
+        <span className="demo-divider">·</span>
+        <a href="/professors/classroom?view=plan&from=academy">Lyceo Professors</a>
+        <span className="demo-divider">·</span>
+        <a href="/professors/classroom?view=student&from=academy">Class activities</a>
       </span>
       <span>
         {today}

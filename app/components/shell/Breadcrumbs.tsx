@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { GROUP_MODES, isGroupMode } from '../../lib/group-study'
 import { ArrowLeftIcon } from '../learn/icons'
 import { useAcademy } from './academy'
 import { useLocation } from './location'
@@ -42,6 +43,10 @@ export function useCrumbs(): Crumb[] {
   if (path.startsWith('/learning-identity')) return [home, { label: 'Learning Identity' }]
   if (path.startsWith('/study-plan')) return [home, { label: 'Study Plan' }]
   if (path === '/notes') return [home, { label: 'Note taking' }]
+  if (path === '/group-study') return [home, { label: 'Group Study' }]
+  // One way of studying together, under the gallery.
+  const mode = path.match(/^\/group-study\/([a-z-]+)\/?$/)?.[1]
+  if (mode && isGroupMode(mode)) return [home, { label: 'Group Study', href: '/group-study' }, { label: GROUP_MODES[mode] }]
   if (path === '/exam-readiness') return [home, { label: 'Exam Readiness' }]
   if (path.startsWith('/progress')) return [home, { label: 'Global Progress' }]
   if (path.startsWith('/lyceum')) return [home, { label: 'The Lyceum' }]

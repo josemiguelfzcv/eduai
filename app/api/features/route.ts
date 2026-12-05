@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { errorResponse, requireUser } from '../../lib/server/auth'
+import { groupStudyEnabled } from '../../lib/server/group-study'
 import { cinematicTreeEnabled, knowledgeTreeEnabled } from '../../lib/server/knowledge-tree'
 import { learningLoopEnabled } from '../../lib/server/learning-data'
 import { serverRecordsEnabled } from '../../lib/server/records'
@@ -17,6 +18,8 @@ export async function GET(req: NextRequest) {
       knowledgeTree: learningLoop && knowledgeTreeEnabled(),
       // How that tree is drawn: on the approved pictures, only where both flags say so.
       knowledgeTreeCinematic: learningLoop && knowledgeTreeEnabled() && cinematicTreeEnabled(),
+      // Group Study's preview is a page of the learning environment's shell.
+      groupStudy: learningLoop && groupStudyEnabled(),
     })
   } catch (err) {
     return errorResponse(err, 'Could not load the app settings.')

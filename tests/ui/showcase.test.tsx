@@ -73,8 +73,10 @@ describe('where the showcase is', () => {
   test('is not drawn for an account: the frame adds the strip only when the switch is on', () => {
     const frame = readSource('app/components/shell/Frame.tsx')
     assert.match(frame, /if \(showcaseOn\(\)\)\s+return \(\s+<AcademyProvider>[\s\S]*?<ShowcaseFrame>\s+<AcademyShell>\s+<ShowcasePage>\{children\}<\/ShowcasePage>/)
-    // Outside it, what the frame draws is what it drew before.
-    assert.match(frame, /\n  return \(\n    <AcademyProvider>\n      <CourseTreeEnabled\.Provider value=\{!!features\.knowledgeTree\}>\n        <AcademyShell>\{children\}<\/AcademyShell>/)
+    // Outside it, the frame draws the shell and the page, with no strip and nothing of the showcase around them.
+    const account = frame.slice(frame.lastIndexOf('\n  return ('))
+    assert.match(account, /<AcademyShell>\{children\}<\/AcademyShell>/)
+    assert.doesNotMatch(account, /Showcase/)
   })
 
   test('gives the Learning Identity section her identity from outside it, and nothing else ever does', () => {

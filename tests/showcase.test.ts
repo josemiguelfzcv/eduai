@@ -70,14 +70,15 @@ describe('the simulated student', () => {
 
   test('is the same student every time on the same day: her answers, digested', () => {
     // Every answer a page asks for when it opens. On 5 December 2026 these were compared, value for value, with the
-    // answers of the demonstration the founder approved; the digest holds them there.
+    // answers of the demonstration the founder approved; the digest holds them there. (One answer has one thing
+    // more than the demonstration's: /api/features says Group Study is shown.)
     const asked = ['/api/features', '/api/calendar', '/api/academy', '/api/academy/courses', '/api/notes', '/api/sessions/8000']
       .concat([1, 2, 3, 4, 5].map((c) => `/api/academy/courses/${c}`))
       .concat([1, 2, 3, 4, 5].flatMap((c) => [1, 2, 3, 4, 5].map((n) => `/api/lectures/${c * 100 + n}`)))
       .concat([1, 2, 3, 4, 5].flatMap((c) => [1, 4, 5].map((n) => `/api/materials/${c * 100 + n}`)))
     const digest = createHash('sha256')
     for (const url of asked) digest.update(`${url}\n${JSON.stringify(get(showcase, url))}\n`)
-    assert.equal(digest.digest('hex'), 'fb3376f134ac673de43d09ed3201b5f4820ceabdcc68e8e914a32d0ea72364ba')
+    assert.equal(digest.digest('hex'), 'e74b64570b5edb027af255f17b0c8a08a55cff0fd9f057825b60d1288c8528f3')
     assert.deepEqual(open().showcase.answer('GET', '/api/academy'), showcase.answer('GET', '/api/academy'))
   })
 
@@ -331,7 +332,7 @@ describe('what the showcase keeps, and what it does not do', () => {
       assert.equal(refusal(() => showcase.answer(method, url, {})), outside, `${method} ${url}`)
     assert.equal(refusal(() => showcase.answer('GET', '/api/academy/courses/42')), '404: Course not found.')
     assert.deepEqual(get(showcase, '/api/calendar'), { configured: false, connected: false, expired: false, email: null, canSeeBusy: false, canWrite: false, lastSyncedAt: null })
-    assert.deepEqual(get(showcase, '/api/features'), { learningLoop: true, knowledgeTree: true, knowledgeTreeCinematic: true, accountDeletion: false })
+    assert.deepEqual(get(showcase, '/api/features'), { learningLoop: true, knowledgeTree: true, knowledgeTreeCinematic: true, accountDeletion: false, groupStudy: true })
   })
 
   test('in a browser it answers as fetch would, and asks nothing of the network', async () => {

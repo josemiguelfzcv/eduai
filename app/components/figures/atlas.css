@@ -1,0 +1,80 @@
+/* A model of the 3D catalog in a lesson: the drawing with its camera buttons, the three steps, and the step's sentence. */
+
+.atlas-model {
+  color: #203a32;
+  font: normal 15px/1.5 var(--font-sans, system-ui);
+}
+
+.atlas-viewport {
+  overflow: hidden;
+  border: 1px solid #d8dcca;
+  border-radius: 12px;
+  background: radial-gradient(at 45% 24%, #fffdf3 10%, #ecefe1 74%, #e0e7d8);
+}
+
+.atlas-viewport canvas {
+  display: block;
+  width: 100%;
+  height: clamp(195px, 29vw, 305px);
+  cursor: grab;
+  /* A finger that moves up or down scrolls the lesson; sideways it turns the model. */
+  touch-action: pan-y;
+}
+
+.atlas-viewport canvas:active {
+  cursor: grabbing;
+}
+
+.atlas-camera {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px 9px;
+}
+
+.atlas-camera button,
+.atlas-steps button {
+  border: 1px solid #cbd4c2;
+  border-radius: 7px;
+  color: #294a3e;
+  background: #fafbf1;
+  font: 600 14px/1.2 var(--font-sans, system-ui);
+  cursor: pointer;
+}
+
+.atlas-camera button {
+  width: 34px;
+  height: 30px;
+}
+
+.atlas-camera button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.atlas-steps {
+  display: flex;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.atlas-steps button {
+  padding: 6px 12px;
+}
+
+.atlas-steps button[aria-pressed='true'] {
+  border-color: #234f3e;
+  color: #fff;
+  background: #234f3e;
+}
+
+.atlas-caption {
+  min-height: 2.8em;
+  margin: 9px 0 0;
+}
+
+.atlas-model :focus-visible,
+.atlas-picker :focus-visible {
+  outline: 2px solid #956e2d;
+  outline-offset: 2px;
+}

@@ -20,6 +20,7 @@ const view = <Spec, State>(load: () => Promise<{ default: ComponentType<FigureVi
 
 const VIEWS: Record<FigureType, ReturnType<typeof view>> = {
   normal_distribution: view(() => import('./NormalDistribution')),
+  atlas_3d: view(() => import('./Atlas3d')),
   bst_search: view(() => import('./BstSearch')),
   gradient_field: view(() => import('./GradientField')),
 }

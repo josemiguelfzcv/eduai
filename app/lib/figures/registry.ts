@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import { atlas3d, type AtlasSpec } from './atlas3d'
 import { FIGURE_MAX_CHARS, readSpecJson } from './block'
 import { bstSearch, type BstSpec } from './bst'
 import { specTextProblem } from './common'
@@ -14,13 +15,14 @@ export type AnyFigureDef = FigureDef<FigureCommon, unknown>
 
 export const FIGURES = {
   normal_distribution: normalDistribution,
+  atlas_3d: atlas3d,
   bst_search: bstSearch,
   gradient_field: gradientField,
 } satisfies Record<string, AnyFigureDef>
 
 export type FigureType = keyof typeof FIGURES
 export const FIGURE_TYPES = Object.keys(FIGURES) as FigureType[]
-export type FigureSpec = NormalSpec | BstSpec | GradientSpec
+export type FigureSpec = NormalSpec | AtlasSpec | BstSpec | GradientSpec
 
 /**
  * A figure a lesson's plan gives a concept: which kind, and what it is for (what the student should do with it and

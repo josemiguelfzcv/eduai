@@ -188,8 +188,8 @@ export function figurePlace(blocks: Block[], figureId: string): { before: number
   return { before, after, asksBefore }
 }
 
-/** Whether a figure gives the student something to do: a control to move, or a search to step through. */
-export const figureMoves = (spec: FigureSpec) => spec.type === 'bst_search' || spec.controls.length > 0
+/** Whether a figure gives the student something to do: a control to move, or a search or a model to step through. */
+export const figureMoves = (spec: FigureSpec) => spec.type === 'bst_search' || spec.type === 'atlas_3d' || spec.controls.length > 0
 
 /** The least teaching a figure needs before it (to know what it shows) and after it (to say what was found), in words. */
 export const FIGURE_SETUP_WORDS = 40

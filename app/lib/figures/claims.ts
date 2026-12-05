@@ -193,6 +193,8 @@ function gradientClaims(spec: GradientSpec, said: SaidAboutFigure): FigureClaim[
 
 /** What the text says of a figure that the figure itself computes, each claim with whether the two agree. */
 export function figureClaims(spec: FigureSpec, said: SaidAboutFigure): FigureClaim[] {
+  // A catalog model computes nothing the text could repeat: its case is fixed and its sentences are its own.
+  if (spec.type === 'atlas_3d') return []
   const claims = spec.type === 'normal_distribution' ? normalClaims(spec, said) : spec.type === 'bst_search' ? bstClaims(spec, said) : gradientClaims(spec, said)
   // The same thing said twice is one claim.
   const seen = new Set<string>()

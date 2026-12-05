@@ -15,6 +15,10 @@ export const HELD_UNKNOWN = 240
  */
 const USUAL: Record<string, [below: number, height: number][]> = {
   normal_distribution: [[Infinity, 740]],
+  atlas_3d: [
+    [600, 640],
+    [Infinity, 550],
+  ],
   bst_search: [
     [766, 930],
     [Infinity, 690],

@@ -3,6 +3,7 @@
 import { useParams } from 'next/navigation'
 import { AddLink, LearnPage, PageNote, Paper } from '../../../components/learn/LearnPage'
 import { MaterialRows } from '../../../components/learn/MaterialRows'
+import { LecturesFromNotes } from '../../../components/notes/LecturesFromNotes'
 import { useCourseWorkspace } from '../../../components/shell/academy'
 
 /** The course's lectures in the order they were taught, each opening as a written lesson. */
@@ -22,6 +23,8 @@ export default function LecturesPage() {
       description="In the order they were taught. Open one to study it as a written lesson, with Ask Lyceo beside it. If the order or a date is off, edit it here."
       actions={<AddLink href={`/materials/new?course=${courseId}&role=lecture`}>Add a lecture</AddLink>}
     >
+      {/* The notes the student filed as lectures of their own: a course with nothing uploaded still has its lectures. */}
+      <LecturesFromNotes key={courseId} course={courseId} />
       <Paper
         title={lectures.length ? `${lectures.length} ${lectures.length === 1 ? 'lecture' : 'lectures'}` : undefined}
         aside={lectures.length ? <span className="text-[0.86rem] text-ink-soft">{read} read</span> : undefined}

@@ -121,6 +121,9 @@ export default function CoursePage() {
               View lectures
             </Link>
           )}
+          <Link href={`/courses/${course.id}/notes`} className="btn btn-quiet no-underline">
+            Note taking
+          </Link>
           <button type="button" className="btn btn-quiet" onClick={() => setEditing(true)}>
             Edit course
           </button>

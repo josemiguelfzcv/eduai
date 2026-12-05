@@ -61,6 +61,8 @@ async function dataApi(a: { c: SupabaseClient; id: string }, b: { c: SupabaseCli
     'skills',
     'skill_sources',
     'study_sessions',
+    'notes',
+    'note_ink',
   ]) {
     // GET, not HEAD: a HEAD response has no body, so the client can't report the error code, and it turns an empty 404
     // into "no error".

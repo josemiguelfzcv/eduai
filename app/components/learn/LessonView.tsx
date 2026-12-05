@@ -323,6 +323,11 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
         title={view.lecture.title}
         actions={
           <>
+            {courseId && view.lecture.role === 'lecture' && (
+              <Link href={`/courses/${courseId}/notes?lecture=m-${view.lecture.id}`} className={`${SECONDARY} no-underline`}>
+                Note taking
+              </Link>
+            )}
             <NeighborLink courseId={courseId} id={view.prevId} label="Previous lecture" icon={<ArrowLeftIcon size={17} />} />
             <NeighborLink courseId={courseId} id={view.nextId} label="Next lecture" icon={<ArrowRightIcon size={17} />} />
             <div className="relative">

@@ -14,6 +14,7 @@ type Entry = { kind: string; label: string; context?: string; aliases?: string; 
 
 const PLACES: Entry[] = [
   { kind: 'Page', label: 'My Academy', href: '/dashboard' },
+  { kind: 'Page', label: 'Note taking', href: '/notes' },
   { kind: 'Page', label: 'Study Plan', href: '/study-plan' },
   { kind: 'Page', label: 'Exam Readiness', href: '/exam-readiness' },
   { kind: 'Page', label: 'Global Progress', href: '/progress' },

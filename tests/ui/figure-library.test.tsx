@@ -126,6 +126,6 @@ describe('the gallery of figures', () => {
     const page = readSource('app/figure-gallery/page.tsx')
     assert.match(page, /await connection\(\)\s+if \(!devGalleryOpen\(\)\) notFound\(\)/)
     assert.match(page, /robots: \{ index: false, follow: false \}/)
-    assert.match(readSource('app/components/shell/Frame.tsx'), /'\/figure-gallery'\]/)
+    assert.match(readSource('app/components/shell/Frame.tsx'), /const INSIDE = \[[^\]]*'\/figure-gallery'/)
   })
 })

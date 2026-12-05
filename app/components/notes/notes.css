@@ -1,0 +1,444 @@
+/*
+  Note taking: the list of notes, a note's details, and the notebook (its tools, its pages and the ruled paper the
+  student writes on). On a tablet held upright the page gives its whole width to the paper: the workspace stops
+  asking for a desktop's width and the sidebar steps aside.
+*/
+
+.notebook-view {
+  max-width: 1010px;
+  color: #203d30;
+}
+
+.nb-desk {
+  width: 100%;
+  margin: 0 auto 2rem;
+}
+
+.nb-header,
+.nb-controls,
+.nb-paging,
+.nb-paging > div,
+.nb-tools,
+.nb-modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+.nb-header,
+.nb-paging {
+  justify-content: space-between;
+}
+
+.nb-header {
+  gap: 16px;
+  margin: 10px 0 20px;
+}
+
+.nb-desk .nb-header {
+  margin: 12px 0 24px;
+}
+
+.nb-desk .nb-header > div:first-child {
+  min-width: 0;
+}
+
+.nb-course {
+  color: #796536;
+  font:
+    600 12px/1.3 var(--font-sans),
+    sans-serif;
+  letter-spacing: 0.09em;
+}
+
+.nb-header h1 {
+  margin-top: 3px;
+  font-family: var(--font-display, Georgia), Georgia, serif;
+  font-size: clamp(31px, 4vw, 47px);
+  line-height: 1.08;
+}
+
+.nb-desk .nb-header h1 {
+  overflow-wrap: anywhere;
+}
+
+.nb-desk .nb-header p:not(.nb-course) {
+  margin-top: 7px;
+  color: #536352;
+  font-size: 15px;
+}
+
+/* ---- the list of notes ---- */
+
+.note-back {
+  display: inline-block;
+  margin: 8px 0;
+  color: #335b44;
+  text-underline-offset: 3px;
+}
+
+.note-filter,
+.note-fields label {
+  display: grid;
+  gap: 5px;
+  color: #425645;
+  font:
+    600 13px/1.4 var(--font-sans),
+    sans-serif;
+}
+
+.note-filter {
+  width: max-content;
+  max-width: 100%;
+  margin-bottom: 14px;
+}
+
+.note-filter select,
+.note-fields select,
+.note-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid #c9cbbc;
+  border-radius: 7px;
+  padding: 7px 11px;
+  color: #203d30;
+  background: #fffdf8;
+  font:
+    400 15px/1.4 var(--font-sans),
+    sans-serif;
+}
+
+.note-list {
+  overflow: hidden;
+  border: 1px solid #d5d4c6;
+  border-radius: 12px;
+  padding: 0;
+  background: #fffdf7;
+  list-style: none;
+}
+
+.note-list:empty {
+  display: none;
+}
+
+.note-list li + li {
+  border-top: 1px solid #e1ded0;
+}
+
+.note-list a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 18px;
+  color: #254733;
+  text-decoration: none;
+}
+
+.note-list a:hover,
+.note-list a:focus-visible {
+  background: #f0f2e7;
+}
+
+.note-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 42px;
+  border-radius: 6px;
+  background: #e8eddf;
+}
+
+.note-summary {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.note-summary strong {
+  overflow-wrap: anywhere;
+  font:
+    600 21px/1.16 var(--font-display, Georgia),
+    serif;
+}
+
+.note-summary small,
+.note-list time {
+  color: #586556;
+  font:
+    400 13px/1.4 var(--font-sans),
+    sans-serif;
+}
+
+.note-list time {
+  white-space: nowrap;
+}
+
+/* ---- a note's details ---- */
+
+.note-details {
+  margin-bottom: 16px;
+  border: 1px solid #d1d4c2;
+  border-radius: 12px;
+  padding: 18px;
+  background: #fbfbf4;
+}
+
+.note-details h2,
+.note-course-lectures h2 {
+  margin-bottom: 12px;
+  font:
+    600 24px/1.2 var(--font-display, Georgia),
+    serif;
+}
+
+.note-fields {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px 16px;
+}
+
+.note-field-wide {
+  grid-column: 1 / -1;
+}
+
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.note-details .note-actions,
+.note-details > p {
+  margin-top: 14px;
+}
+
+/* ---- lectures from my notes, in a course's list of lectures ---- */
+
+.note-course-lectures {
+  margin: 20px 0;
+}
+
+.note-course-lectures li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #d7d6c8;
+  padding: 9px 0;
+}
+
+.note-course-lectures li a {
+  color: #254733;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.note-course-lectures time {
+  color: #596459;
+  font-size: 14px;
+}
+
+/* ---- the notebook ---- */
+
+.nb-book {
+  border: 1px solid #d8d7c6;
+  border-radius: 13px;
+  padding: clamp(10px, 2vw, 21px);
+  background: #fbfaf4;
+  box-shadow: 0 3px 12px #24372409;
+  font-family: var(--font-sans), sans-serif;
+}
+
+.nb-controls {
+  min-height: 39px;
+}
+
+.nb-book button {
+  min-height: 34px;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #294b37;
+  font:
+    550 13px/1.2 var(--font-sans),
+    sans-serif;
+  cursor: pointer;
+}
+
+.nb-book button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.nb-modes {
+  gap: 2px;
+  border-radius: 8px;
+  padding: 2px;
+  background: #ecede2;
+}
+
+.nb-book button[aria-pressed='true'] {
+  background: #dce7da;
+  box-shadow: inset 0 0 0 1px #8ca590;
+}
+
+.nb-tools {
+  gap: 2px;
+  border-left: 1px solid #d5d7c9;
+  padding-left: 8px;
+}
+
+.nb-book .nb-color {
+  min-width: 30px;
+  padding: 6px;
+}
+
+.nb-color span {
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin: auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.nb-paging {
+  margin: 9px 0;
+  color: #586454;
+  font:
+    500 13px var(--font-sans),
+    sans-serif;
+}
+
+.nb-paging [role='status'] {
+  font-size: 12px;
+}
+
+.nb-paging button {
+  border: 1px solid #d8d9ca;
+  background: #fffef9;
+}
+
+.nb-book button:focus-visible {
+  outline: 2px solid #a8732f;
+  outline-offset: 2px;
+}
+
+/* The page scrolls inside its own frame, so the tools stay in reach while the student writes down the page. */
+.nb-writing-area {
+  min-height: 180px;
+  max-height: 66dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #d6d7ca;
+  border-radius: 5px;
+  background: #ebece3;
+  scrollbar-width: thin;
+}
+
+/* Ruled paper with a margin line, drawn by the page itself: 4 wide to 5 tall, like the page a stroke is kept on. */
+.nb-paper {
+  position: relative;
+  width: min(100%, 880px);
+  margin: 0 auto;
+  aspect-ratio: 4 / 5;
+  background-color: #fffef9;
+  background-image:
+    linear-gradient(to right, transparent 8.7%, #dfae974d 8.8%, transparent 9%), repeating-linear-gradient(to bottom, transparent 0 3.08%, #90a79766 3.13% 3.2%);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.nb-paper canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* While writing, the pen has the paper to itself: no scrolling, no zooming, no selection starts under it. */
+.nb-paper[data-writing='true'] canvas:last-child {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.nb-paper[data-writing='false'] canvas:last-child {
+  pointer-events: none;
+}
+
+.nb-help,
+.nb-empty p {
+  margin-top: 9px;
+  color: #5d6657;
+  font:
+    14px/1.5 var(--font-sans),
+    sans-serif;
+}
+
+.nb-empty {
+  border: 1px solid #d8d7c6;
+  border-radius: 10px;
+  padding: 24px;
+  background: white;
+}
+
+/* ---- a tablet, a phone ---- */
+
+@media (max-width: 1023px) {
+  [data-student-workspace]:has(.notebook-view) {
+    min-width: 0 !important;
+  }
+  .nb-writing-area {
+    max-height: 67dvh;
+  }
+}
+
+@media (max-width: 950px) {
+  [data-student-workspace]:has(.notebook-view) #app-sidebar {
+    display: none;
+  }
+  [data-student-workspace]:has(.notebook-view) > header {
+    left: 0 !important;
+  }
+  .nb-tools button,
+  .nb-paging button,
+  .nb-modes button {
+    min-height: 42px;
+  }
+}
+
+@media (max-width: 700px) {
+  .nb-tools {
+    border: 0;
+    padding-left: 0;
+  }
+  .nb-header {
+    align-items: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .note-fields {
+    grid-template-columns: 1fr;
+  }
+  .note-list a {
+    gap: 8px;
+    padding: 11px;
+  }
+  .note-list time {
+    font-size: 11px;
+  }
+  .note-icon {
+    width: 28px;
+  }
+  .note-summary strong {
+    font-size: 18px;
+  }
+  .nb-desk .nb-header {
+    gap: 10px;
+  }
+}

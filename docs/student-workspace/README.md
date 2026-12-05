@@ -95,3 +95,68 @@ Decisions taken while bringing it in:
 
 Cost, where figures are on: the planner's request grows by one line (about 55 tokens). A section that is given a
 catalog model carries the list of models, about 560 tokens; no other section does. A figure costs no call of its own.
+
+## Block 5. Note taking
+
+A student opens a blank page and writes on it, on an iPad with its Pencil or on a computer with a mouse, whether or
+not the professor ever shared slides. The note is filed afterwards, or never: its topic, the day of the class and its
+course are asked for when the student chooses to give them.
+
+| | |
+| --- | --- |
+| Real | **A note** started with one press from Note taking (`/notes`, in the main panel's navigation), from a course (`/courses/3/notes`) or from a lecture, which the note then goes with. **Its pages**: a pen in three inks whose line is as wide as the pen pressed, an eraser that takes whole strokes, undo, any number of pages. A finger scrolls and writes nothing. **Organize note**: topic, class date, course or unfiled, and in a course either class notes (optionally linked to one of its lectures) or *a lecture from my notes*, listed with the course's lectures even where the course has none. **One account, any device**: what is written is kept by the account; another device open on the same page shows it within twelve seconds, or at once when it is looked at again. |
+| Needs the migration | Everything above is kept in two tables that `supabase/migrations/0011_notes.sql` creates. Until it is applied to the database the app talks to, Note taking opens and says *Note taking isn’t set up on this database yet (migration 0011)*; nothing else in Lyceo changes. Apply it to staging with `npm run db:migrate:staging` (never to production from here). |
+| Not there yet | Writing with no connection from the start: a note is started, and its pages first read, from the server. Typed text, pictures, and turning a note's handwriting into a lesson that Lyceo teaches: a lecture from my notes is the student's own pages, opened to read. Deleting a note. |
+
+How it is kept:
+
+- **A note is a file and a list of entries.** The file (`public.notes`) says what the note is and where it belongs.
+  The handwriting (`public.note_ink`) is a list that only ever grows: a stroke, the erasing of one stroke, or a new
+  page. Filing a note somewhere else changes its file and none of its entries, so its strokes and its pages go with
+  it. Nothing a student's device can send removes handwriting: erasing is itself an entry.
+- **By the student, for the student.** Both tables are under row-level security: a student reaches their own notes
+  and nobody else's, can file a note only in a course, lecture or lesson that is theirs, and only in a lecture of the
+  course the note is in. Deleting a course or a lecture leaves the note, unfiled or unlinked. Deleting the account
+  deletes its notes.
+- **Ids are chosen by the device.** A note and each entry carry an id made where they were written, so a request
+  that is sent twice (a lost answer, a second press, a retry after the connection came back) is kept once.
+- **Written first, sent second.** A stroke is on the page at once and in the device's storage before anything is
+  sent; it is forgotten there only when the server has it. With the server unreachable the status reads *Saved on
+  this device · waiting to sync*, the stroke survives a reload, and it is sent when the server answers again.
+- **Two devices saving a note's details.** The file has a version: the second save is refused (*This note changed*)
+  and nothing is overwritten.
+
+Where it is:
+
+| What | Where |
+| --- | --- |
+| What a note and an entry are, and what may be kept | `app/lib/notes.ts` |
+| The tables, their rules and their policies | `supabase/migrations/0011_notes.sql` |
+| The server's part | `app/lib/server/notes.ts`, `app/api/notes/route.ts`, `app/api/notes/[id]/ink/route.ts` |
+| The pages | `app/notes/page.tsx`, `app/courses/[id]/notes/page.tsx` |
+| The list, the open note, the form | `app/components/notes/NotesView.tsx`, `OrganizeNote.tsx` |
+| The pages of a note, the paper, keeping in step | `app/components/notes/Notebook.tsx`, `Paper.tsx`, `useInk.ts` |
+| A course's lectures from notes | `app/components/notes/LecturesFromNotes.tsx` |
+
+What was checked, and how (5 December 2026):
+
+- **The database**, on a real Postgres 16 with the project's roles and row-level security
+  (`TEST_DATABASE_URL=… npm run test:db`): ownership, the filing rules, ids sent twice, entries that cannot be changed
+  or deleted, moving a note with its strokes and pages, what deleting a course, a lecture or the account does, and
+  that the migration adds no function and no trigger (`tests/db/notes.test.ts`).
+- **The server's part against that database**, as two devices of one student and as another student
+  (`tests/db/notes-api.test.ts`): the acceptance case (notes taken on the 15th in a course with nothing in it, filed
+  as a lecture, read from the other device), each device seeing what the other wrote, the refused second save, and
+  another student reaching none of it. The queries run as the signed-in role, one transaction each, through a small
+  stand-in for Supabase's client: **the wire to Supabase itself was not exercised here** and is first checked when
+  the migration is applied to staging.
+- **The migration**, applied to a fresh local database by the project's own runner
+  (`node scripts/db/migrate.mjs --i-am-on-staging --local`), then run again to see it skipped.
+- **The pages, in a browser**, in the real application on a developer's machine, with the notes API answered by a
+  stand-in that follows the same contract: a tablet-sized screen with a touch screen and pen events, and a laptop,
+  signed in as the same account. Thirty-six checks: a finger writes nothing, the pen's pressure and ink are kept,
+  pages, filing as a lecture in an empty course, opening it from that course's Lectures on the laptop, each device
+  seeing the other's strokes, erasing, a server that stops answering and comes back, moving the note twice, the
+  refused save.
+- **Not checked**: a physical iPad with an Apple Pencil (pen events were produced by the test, with pressure; palm
+  rejection, latency and Safari's own behaviour were not seen), and two real sessions against a real Supabase project.

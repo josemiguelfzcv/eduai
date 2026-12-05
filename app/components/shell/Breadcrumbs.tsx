@@ -23,6 +23,8 @@ export function useCrumbs(): Crumb[] {
       label: course ? course.code || course.name : 'Course',
       href: `/courses/${where.courseId}`,
     }
+    // A course's notes are not one of its five parts, but they are a page of the course.
+    if (/^\/courses\/\d+\/notes\/?$/.test(path)) return [home, courseCrumb, { label: 'Note taking' }]
     if (where.section === 'overview' || where.section === null) return [home, { label: courseCrumb.label }]
     if (where.itemId === null) {
       const part = parts.find((p) => p.section === where.section)
@@ -39,6 +41,7 @@ export function useCrumbs(): Crumb[] {
 
   if (path.startsWith('/learning-identity')) return [home, { label: 'Learning Identity' }]
   if (path.startsWith('/study-plan')) return [home, { label: 'Study Plan' }]
+  if (path === '/notes') return [home, { label: 'Note taking' }]
   if (path === '/exam-readiness') return [home, { label: 'Exam Readiness' }]
   if (path.startsWith('/progress')) return [home, { label: 'Global Progress' }]
   if (path.startsWith('/lyceum')) return [home, { label: 'The Lyceum' }]

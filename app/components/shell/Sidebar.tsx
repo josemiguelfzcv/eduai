@@ -8,17 +8,18 @@ import type { LectureSummary } from '../../lib/views'
 import { CourseForm } from '../academy/CourseForm'
 import {
   CalendarIcon,
-  TargetIcon,
   ChartIcon,
   CheckCircleIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
+  ClipboardIcon,
   CloseIcon,
   HomeIcon,
   PlayCircleIcon,
   PlusIcon,
   SidebarIcon,
+  TargetIcon,
 } from '../learn/icons'
 import { FingerprintIcon } from '../identity/glyphs'
 import { LyceoMark } from '../LyceoMark'
@@ -43,6 +44,7 @@ export const GLOBAL_PLACES: Place[] = [
   { href: '/dashboard', label: 'My Academy', icon: HomeIcon, match: (p) => p === '/dashboard' },
   { href: '/study-plan', label: 'Study Plan', icon: CalendarIcon, match: (p) => p.startsWith('/study-plan') },
   { href: '/exam-readiness', label: 'Exam Readiness', icon: TargetIcon, match: (p) => p === '/exam-readiness' },
+  { href: '/notes', label: 'Note taking', icon: ClipboardIcon, match: (p) => p === '/notes' || /^\/courses\/\d+\/notes$/.test(p) },
   { href: '/progress', label: 'Global Progress', icon: ChartIcon, match: (p) => p.startsWith('/progress') },
 ]
 

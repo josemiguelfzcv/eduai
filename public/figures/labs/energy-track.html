@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Energy on a track · Lyceo figure</title>
+<style>
+:root{color-scheme:light;--ink:#1e2823;--muted:#56625b;--line:#dedfd6;--green:#176c50;--orange:#c25218;--paper:#fff;--blue:#5385ad}
+*{box-sizing:border-box}body{margin:0;background:#f6f6f1;color:var(--ink);font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+main{padding:30px 22px;max-width:1210px;margin:auto}article{border:1px solid var(--line);border-radius:16px;background:var(--paper);padding:clamp(20px,3.25vw,45px)}
+header p,.prompt{margin:0}.context{font-size:14px;color:var(--muted)}h1{font-size:clamp(26px,3vw,39px);line-height:1.15;letter-spacing:-.035em;font-weight:640;margin:0 0 6px}.intro{margin:20px 0 3px;font-size:18px}.prompt{color:#4f5c53;font-style:italic}.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(285px,1fr);gap:clamp(20px,4vw,54px);margin:27px 0 25px}
+.tabbar,.actions,.legend,.toggles{display:flex;align-items:center;flex-wrap:wrap;gap:8px}button{font:inherit;font-size:14px;color:#183e2c;background:#fcfaf3;border:1px solid #d5c9aa;border-radius:24px;padding:7px 15px;cursor:pointer;font-weight:550}button[aria-pressed=true]{border-color:#8aa196;background:#eaf1eb}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #c86d34;outline-offset:3px}.plot{cursor:crosshair;width:100%;display:block;margin-top:5px;touch-action:pan-y}.legend{font-size:13px;gap:8px 18px;margin-top:3px;color:var(--muted)}.legend span{display:inline-flex;align-items:center;gap:7px}.swatch{width:20px;height:3px;background:var(--green);display:inline-block}.swatch.point{width:10px;height:10px;background:var(--orange);border-radius:50%}.swatch.dash{height:0;border-top:2px dashed var(--blue);background:none}.swatch.dots{height:0;border-top:2px dotted #606c63;background:none}.formula{font:italic clamp(21px,2.4vw,31px)/1.35 Georgia,serif;margin:0 0 13px}.equation-detail{font:19px/1.4 Georgia,serif;margin:3px 0 12px}.readings{border-block:1px solid var(--line);padding:12px 0;margin:13px 0 15px}.readings div{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.readings dt{color:var(--muted);font-size:15px}.readings dd{font:20px/1.45 Georgia,serif;margin:0;font-variant-numeric:tabular-nums}.field{display:grid;grid-template-columns:1fr auto;gap:0 12px;margin-top:12px}.field label,.field output{font-size:14px}.field output{font-variant-numeric:tabular-nums;font-weight:600}.field input{grid-column:1/-1;width:100%;margin:6px 0 3px;accent-color:var(--green);cursor:pointer}input[type=checkbox]{accent-color:var(--green)}.toggles{margin-top:12px;font-size:14px}.actions{margin-top:17px}.primary{background:#1b674e;color:#fff;border-color:#1b674e}.note{color:var(--muted);font-size:13px;margin:10px 0 0}.foot{border-top:1px solid var(--line);padding-top:14px}.foot summary{cursor:pointer;color:#214b37;width:max-content;font-size:14px;font-weight:600}.foot p{max-width:78ch;margin-bottom:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}[hidden]{display:none!important}
+@media(max-width:760px){main{padding:12px 8px}.layout{grid-template-columns:1fr;gap:22px}.intro{margin-top:16px}.legend{font-size:12px}article{padding:18px 14px}.plot{margin-top:8px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style><style>body{background:white}main{padding:0}article{padding:13px 4px;border:0}.context,h1{display:none}.intro{margin-top:0}.layout{margin-top:16px;gap:20px}</style></head><body><main><article>
+<header><h1>Energy on a track</h1><p class="context">Lyceo figure · PHYS 141 · Mechanics and Motion</p>
+<p class="intro">Follow a cart released from rest as it trades height for speed.</p><p class="prompt">Predict first. If you double the release height, does the speed at the bottom double?</p></header>
+<div class="layout"><section aria-label="Interactive figure">
+<div class="tabbar"><button type="button" id="track" aria-pressed="true">3D track</button><button type="button" id="graph" aria-pressed="false">Energy graph</button></div>
+<canvas class="plot" id="plot" role="img" aria-label="A cart on a curved track with a marked height above its lowest point."></canvas>
+<p class="note" id="dragHint">Drag the orange marker along the track to inspect a position.</p><div class="legend" id="trackLegend"><span><i class="swatch point"></i>Cart position</span><span><i class="swatch"></i>Track</span><span><i class="swatch dash"></i>Current height</span></div>
+<div class="legend" id="graphLegend" hidden><span><i class="swatch"></i>Potential</span><span><i class="swatch" style="background:var(--orange)"></i>Kinetic</span><span><i class="swatch dots"></i>Total energy</span></div>
+</section><section aria-label="Measurements and controls">
+<p class="formula">E = U + K</p><p class="equation-detail"><i>U</i> = <i>mgh</i> &nbsp; · &nbsp; <i>K</i> = ½<i>mv</i>²</p>
+<dl class="readings"><div><dt>Height above bottom</dt><dd id="h"></dd></div><div><dt>Speed</dt><dd id="v"></dd></div><div><dt>Potential energy</dt><dd id="u"></dd></div><div><dt>Kinetic energy</dt><dd id="k"></dd></div><div><dt>Total energy</dt><dd id="e"></dd></div></dl>
+<div class="field"><label for="release">Release height</label><output id="releaseVal" for="release"></output><input type="range" id="release" min="0.25" max="1" step=".01" value="1"></div>
+<div class="field"><label for="position">Position along the reachable arc</label><output id="posVal" for="position"></output><input type="range" id="position" min="0" max="100" step=".1" value="22"></div>
+<div class="toggles" id="heightControl"><label><input type="checkbox" id="guide" checked> Show height guide</label></div>
+<div class="actions"><button class="primary" type="button" id="play">Play</button><button type="button" id="bottom">At the bottom</button><button type="button" id="reset">Reset</button></div>
+</section></div><div class="foot"><details><summary>In words</summary><p id="words"></p></details><p class="note">Ideal model · 1 kg cart treated as a point mass · Frictionless track · g = 9.81 m/s²</p></div>
+</article></main><script>
+'use strict';
+const el=id=>document.getElementById(id);
+const canvas=el('plot'), ctx=canvas.getContext('2d');
+const R=2,g=9.81,mass=1,limit=1.16,green='#176c50',amber='#c9561e',blue='#5985ac';
+const state={view:'track',release:1,fraction:.22,omega:0,running:false,last:0,frame:0};
+const startAngle=()=>Math.acos(1-state.release/R);
+const currentAngle=()=>startAngle()*(2*state.fraction-1);
+const height=a=>R*(1-Math.cos(a));
+function path(pts,stroke,width=1,fill=null,dash=[]){
+ ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+ if(fill){ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
+ if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])}
+}
+function circle(x,y,r,fill,stroke,w=1){ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.lineWidth=w;ctx.strokeStyle=stroke;ctx.stroke()}}
+function label(t,x,y,color='#56625b',size=13,align='left'){ctx.fillStyle=color;ctx.font=size+'px system-ui, sans-serif';ctx.textAlign=align;ctx.fillText(t,x,y)}
+const project=(x,y,z)=>[303+130*x+33*y,265-133*z-23*y];
+function point(a,depth=0,dz=0){return project(R*Math.sin(a),depth,height(a)+dz)}
+function range(a,b,n,fn){return Array.from({length:n+1},(_,i)=>fn(a+(b-a)*i/n))}
+function drawTrack(){
+ for(let x=-2;x<=2;x+=.5)path([project(x,-.63,-.08),project(x,.68,-.08)],'#e3e7e0');
+ for(let y=-.6;y<=.61;y+=.3)path([project(-2.05,y,-.08),project(2.05,y,-.08)],'#e3e7e0');
+ const theta=currentAngle(),depth=.31;
+ for(const rail of [depth,-depth]){
+   for(const a of [-1.08,-.76,.76,1.08]){
+     path([point(a,rail,-.055),project(R*Math.sin(a),rail,-.075)],'#9cafa3',3);
+   }
+ }
+ for(let a=-1.10;a<=1.11;a+=.13)path([point(a,-depth,-.018),point(a,depth,-.018)],'#b1c7b9',2.2);
+ for(const rail of [depth,-depth]){
+   let upper=range(-limit,limit,110,a=>point(a,rail));
+   let lower=range(limit,-limit,110,a=>point(a,rail,-.046));
+   path([...upper,...lower],'#5e8775',1,rail<0?'#8bad99':'#cadace');
+   path(upper,green,2);
+ }
+ if(el('guide').checked){
+  const z=height(theta),x=R*Math.sin(theta),refDepth=-.55;
+  path([project(-1.91,refDepth,z),project(x,refDepth,z)],blue,1.1,null,[5,4]);
+  path([point(theta,-.31),project(x,refDepth,z),project(x,refDepth,0)],blue,1.3,null,[4,4]);
+  label(z.toFixed(2)+' m',...project(-1.91,refDepth,z+.05),blue,12);
+ }
+ // The body follows the tangent. Both axles lie on the same circular rail.
+ const da=.096, span=R*Math.sin(da), angleMid=theta;
+ function cart(t,d,n){
+   const radial=R*Math.cos(da)-n;
+   return project(radial*Math.sin(angleMid)+t*Math.cos(angleMid),d,R-radial*Math.cos(angleMid)+t*Math.sin(angleMid));
+ }
+ const wheelR=.073;
+ for(const d of [depth,-depth]){
+  for(const t of [-span,span]){
+   const edge=range(0,Math.PI*2,40,b=>cart(t+wheelR*Math.cos(b),d,wheelR+wheelR*Math.sin(b)));
+   path(edge,'#45685b',1.4,'#e9eee5');
+   const p=cart(t,d,wheelR);circle(...p,3,'#789783','#476e59',.7);
+   for(let spoke=0;spoke<4;spoke++){const b=spoke*Math.PI/2+.22;
+    path([cart(t+wheelR*.47*Math.cos(b),d,wheelR+wheelR*.47*Math.sin(b)),cart(t+wheelR*.85*Math.cos(b),d,wheelR+wheelR*.85*Math.sin(b))],'#839c8e',.8)}
+   
+  }
+  const face=[cart(-.275,d,.13),cart(.275,d,.13),cart(.275,d,.255),cart(-.275,d,.255)];
+  path(face,'#3c6751',1.2,d<0?'#91b39c':'#d0e2d6');
+ }
+ path([cart(-.275,-depth,.255),cart(.275,-depth,.255),cart(.275,depth,.255),cart(-.275,depth,.255)],'#476e59',1.2,'#d6e7da');
+ // A mounted disk and engraved side line distinguish the body from the wheel assembly.
+ const ring=n=>range(0,Math.PI*2,48,b=>cart(.01+.108*Math.cos(b),.15*Math.sin(b),n));
+ const bottomRing=ring(.258),topRing=ring(.316);
+ path(bottomRing,'#687e6c',.9,'#a6b7a1');
+ for(let i=0;i<24;i++)path([bottomRing[i],bottomRing[i+1],topRing[i+1],topRing[i]],null,0,'#a3b29a');
+ path(topRing,'#728675',.85,'#e0e6d7');
+ path([cart(-.22,-depth,.172),cart(.20,-depth,.172)],'#e3ede2',1.3);
+ for(const t of [-.215,.215])for(const d of [-.23,.23])circle(...cart(t,d,.256),1.4,'#66836f');
+ const mark=point(theta,-depth);circle(...mark,5.2,amber,'white',2);
+ const a0=startAngle();for(const a of [-a0,a0]){const p=point(a,depth);circle(...p,3,'white',green,1.3)}
+ const left=point(-a0,depth),right=point(a0,depth);
+ label('Release',left[0]-8,left[1]-29,'#3e6451',14,'right');
+ label('Turning point',right[0]-4,right[1]-31,'#3e6451',14,'center');
+ const zero=project(0,-.83,-.09);label('Lowest point',zero[0]+4,zero[1]+21,'#54635a',14,'center');
+}
+function drawGraph(){
+ const L=55,T=43,W=502,H=200,maxEnergy=10,X=f=>L+W*f,Y=e=>T+H-H*e/maxEnergy,total=g*state.release;
+ for(let j=0;j<=10;j+=2){path([[L,Y(j)],[L+W,Y(j)]],'#e0e3d9');label(String(j),L-9,Y(j)+4,'#667066',13,'right')}
+ label('Energy (J)',L,T-14);const alpha=startAngle(),U=f=>g*height(alpha*(2*f-1));
+ path(range(0,1,150,f=>[X(f),Y(U(f))]),green,2.6);
+ path(range(0,1,150,f=>[X(f),Y(total-U(f))]),amber,2.6);
+ path([[L,Y(total)],[L+W,Y(total)]],'#58695d',1.3,null,[4,4]);
+ const f=state.fraction;path([[X(f),T],[X(f),T+H]],'#7c8580',1,null,[3,4]);
+ circle(X(f),Y(U(f)),4.8,green,'white',1.5);circle(X(f),Y(total-U(f)),4.8,amber,'white',1.5);
+ for(const [t,f0] of [['Release',0],['Bottom',.5],['Far side',1]])label(t,X(f0),T+H+23,'#56625b',14,'center');
+ label('Position along the arc',L+W/2,T+H+54,'#56625b',14,'center');
+}
+function draw(){
+ const rect=canvas.getBoundingClientRect(),w=Math.max(1,rect.width),h=w*325/600,dpr=Math.min(window.devicePixelRatio||1,2);
+ canvas.style.height=h+'px';const pw=Math.round(w*dpr),ph=Math.round(h*dpr);
+ if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph}
+ ctx.setTransform(canvas.width/600,0,0,canvas.height/325,0,0);ctx.clearRect(0,0,600,325);
+ if(state.view==='track')drawTrack();else drawGraph();
+}
+function render(){
+ const f=state.fraction,z=height(currentAngle()),U=mass*g*z,E=mass*g*state.release,K=Math.max(0,E-U),v=Math.sqrt(2*K/mass);
+ for(const [id,t] of Object.entries({h:z.toFixed(2)+' m',v:v.toFixed(2)+' m/s',u:U.toFixed(2)+' J',k:K.toFixed(2)+' J',e:E.toFixed(2)+' J'}))el(id).textContent=t;
+ el('releaseVal').textContent=state.release.toFixed(2)+' m';el('posVal').textContent=Math.round(100*f)+'%';el('position').value=(f*100).toFixed(2);
+ el('words').textContent='The cart started '+state.release.toFixed(2)+' m above the bottom. At this position it is '+z.toFixed(2)+' m high and moving at '+v.toFixed(2)+' m/s. Its total mechanical energy stays at '+E.toFixed(2)+' J. The cart is fastest at the bottom, where its kinetic energy is greatest.';
+ draw();
+}
+function stop(){state.running=false;cancelAnimationFrame(state.frame);state.last=0;el('play').textContent='Play'}
+function tick(time){
+ if(!state.running)return;
+ const dt=Math.min((time-(state.last||time))/1000,.04);state.last=time;
+ const n=Math.max(1,Math.ceil(dt/.008)),d=dt/n,alpha=startAngle();let a=currentAngle();
+ for(let i=0;i<n;i++){state.omega-=.5*d*g/R*Math.sin(a);a+=d*state.omega;state.omega-=.5*d*g/R*Math.sin(a)}
+ state.fraction=Math.max(0,Math.min(1,(a/alpha+1)/2));render();state.frame=requestAnimationFrame(tick);
+}
+el('play').onclick=()=>{if(state.running){stop();return}const a=currentAngle(),dir=state.omega<0||state.fraction>=1?-1:1;state.omega=dir*Math.sqrt(Math.max(0,2*g*(state.release-height(a))))/R;state.running=true;state.last=0;el('play').textContent='Pause';state.frame=requestAnimationFrame(tick)};
+function view(v){state.view=v;el('graph').setAttribute('aria-pressed',String(v==='graph'));el('track').setAttribute('aria-pressed',String(v==='track'));el('trackLegend').hidden=v!=='track';el('graphLegend').hidden=v!=='graph';el('heightControl').hidden=v!=='track';el('dragHint').textContent=v==='track'?'Drag the orange marker along the track to inspect a position.':'Drag across the graph to inspect the energies at a position.';canvas.setAttribute('aria-label',v==='track'?'A cart on a curved track. The orange marker shows the current position.':'Kinetic and potential energy plotted against position along the arc. A dotted line marks total energy.');draw()}
+el('graph').onclick=()=>view('graph');el('track').onclick=()=>view('track');
+el('release').oninput=()=>{stop();state.omega=0;state.release=Number(el('release').value);render()};
+el('position').oninput=()=>{stop();state.omega=0;state.fraction=Number(el('position').value)/100;render()};
+el('bottom').onclick=()=>{stop();state.omega=0;state.fraction=.5;render()};el('guide').onchange=draw;
+el('reset').onclick=()=>{stop();state.omega=0;state.release=1;state.fraction=.22;el('release').value=1;el('guide').checked=true;view('track');render()};
+function inspect(clientX){
+ const rect=canvas.getBoundingClientRect(), localX=(clientX-rect.left)*600/rect.width;
+ const f=state.view==='graph'?(localX-55)/502:(Math.asin(Math.max(-1,Math.min(1,(localX-303+33*.31)/(130*R))))/startAngle()+1)/2;
+ stop();state.omega=0;state.fraction=Math.max(0,Math.min(1,f));render();
+}
+let dragId=null;
+canvas.addEventListener('pointerdown',e=>{if(e.button!==0||dragId!==null)return;dragId=e.pointerId;canvas.setPointerCapture(e.pointerId);inspect(e.clientX)});
+canvas.addEventListener('pointermove',e=>{if(dragId===e.pointerId)inspect(e.clientX)});
+canvas.addEventListener('lostpointercapture',()=>{dragId=null});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.running)stop()});
+new ResizeObserver(draw).observe(canvas.parentElement);render();
+</script></body></html>

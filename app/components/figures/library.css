@@ -1,0 +1,95 @@
+/* The gallery of figures: the labs as a row of doors, the 3D catalog behind the last one. */
+
+.atlas-demo-page {
+  padding: clamp(16px, 3vw, 40px);
+}
+
+.ml-gallery {
+  max-width: 1180px;
+  margin: auto;
+}
+
+.ml-gallery > h1 {
+  margin: 0 0 20px;
+  color: #183f2e;
+  font:
+    600 clamp(28px, 3vw, 44px) / 1.2 var(--font-display),
+    Georgia,
+    serif;
+}
+
+.ml-library-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ml-library-nav a {
+  display: block;
+  border: 1px solid #dedaca;
+  border-radius: 9px;
+  padding: 12px;
+  color: #274535;
+  background: #fffdf7;
+  font:
+    550 14px/1.25 var(--font-sans),
+    sans-serif;
+}
+
+.ml-library-nav small {
+  display: block;
+  margin-bottom: 4px;
+  color: #51695c;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.ml-library-nav a[aria-current] {
+  border-color: #769785;
+  background: #e8f0e9;
+  box-shadow: inset 0 -2px #40765c;
+}
+
+.ml-library-nav :focus-visible {
+  outline: 2px solid #b47936;
+  outline-offset: 2px;
+}
+
+.ml-return {
+  display: inline-block;
+  margin: 14px 0;
+  color: #23563c;
+  text-decoration: underline;
+}
+
+.atlas-picker {
+  max-width: 1050px;
+  color: #233d33;
+}
+
+.atlas-picker h2 {
+  font: 600 clamp(1.65rem, 3vw, 2.2rem) / 1.1 var(--font-display, Georgia);
+}
+
+.atlas-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.atlas-fields label {
+  display: grid;
+  gap: 4px;
+  font: 600 13px var(--font-sans, system-ui);
+}
+
+.atlas-fields select {
+  max-width: 100%;
+  border: 1px solid #bcc8b6;
+  border-radius: 7px;
+  padding: 8px 26px 8px 9px;
+  background: #fffdf5;
+  font: 400 14px var(--font-sans, system-ui);
+}

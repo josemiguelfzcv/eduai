@@ -12,7 +12,7 @@ import { SignedOut } from './SignedOut'
 // Elsewhere (production) pages render exactly as before, and the public pages (the landing, the demo, privacy)
 // never use it.
 
-const INSIDE = ['/dashboard', '/courses', '/study-plan', '/exam-readiness', '/progress', '/lyceum', '/materials', '/sessions', '/profile', '/learning-identity']
+const INSIDE = ['/dashboard', '/courses', '/study-plan', '/exam-readiness', '/progress', '/lyceum', '/materials', '/sessions', '/profile', '/learning-identity', '/figure-gallery']
 
 export const isInside = (path: string) => INSIDE.some((p) => path === p || path.startsWith(`${p}/`))
 

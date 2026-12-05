@@ -1,10 +1,12 @@
 'use client'
 
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { readLab } from '../../lib/figures/labs'
 import { figureDef, readFigure, type FigureSpec, type FigureType } from '../../lib/figures/registry'
 import type { FigureCommon } from '../../lib/figures/types'
 import { FigureBoundary } from './FigureBoundary'
 import { FigureFrame } from './FigureFrame'
+import Lab from './labs/Lab'
 import { FigureUnavailable } from './Placeholder'
 import { useFigureSettled } from './Slot'
 import { figureKey, useFigureState } from './store'
@@ -36,7 +38,13 @@ type Props = {
   onAsk?: Ask
 }
 
-function Figure({ sectionId, blockId, raw, onAsk }: Props) {
+/** A figure block drawn: one of the labs if it names one, otherwise a figure of the kind its specification names. */
+function Figure(props: Props) {
+  const lab = useMemo(() => readLab(props.raw), [props.raw])
+  return lab ? <Lab key={lab.id} id={lab.id} note={lab.course} sectionId={props.sectionId} onAsk={props.onAsk} /> : <Specified {...props} />
+}
+
+function Specified({ sectionId, blockId, raw, onAsk }: Props) {
   const read = useMemo(() => readFigure(raw), [raw])
   // The lesson holds the figure's place until it is told the figure is on the page, drawn or not (Slot).
   const settled = useFigureSettled()

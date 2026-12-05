@@ -16,8 +16,10 @@ import {
 import { useAcademy, useSnapshot } from './academy'
 import { SearchDialog } from './Search'
 
+// The bar's controls and its band are solid, never frosted glass: a blur over a page that scrolls under it (and over
+// the pictures of My Academy) has to be drawn again on every frame, and the page stops scrolling smoothly.
 const SQUARE =
-  'grid size-[36px] place-items-center rounded-[13px] border border-[#e6dccb] bg-[#fdf9f2]/90 text-[#1d1c19] shadow-[0_2px_8px_-5px_rgba(80,55,20,0.4)] backdrop-blur-sm transition-colors hover:bg-[#fffdf8]'
+  'grid size-[36px] place-items-center rounded-[13px] border border-[#e6dccb] bg-[#fdf9f2] text-[#1d1c19] shadow-[0_2px_8px_-5px_rgba(80,55,20,0.4)] transition-colors hover:bg-[#fffdf8]'
 
 /** The top of every page, over its right side: search, Ask Lyceo where a page offers it, what needs you, and you. */
 export function TopBar({
@@ -61,12 +63,12 @@ export function TopBar({
       {/* Clear over the page; the page's own colour once the page scrolls under it. */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 transition-[background-color,box-shadow,backdrop-filter] duration-300 motion-reduce:transition-none ${
-          !scrolled
-            ? ''
-            : tone === 'workspace'
-              ? 'bg-ws-page/92 shadow-[0_10px_24px_-20px_rgba(35,45,35,0.45)] backdrop-blur-md'
-              : 'bg-[#f8f1e6]/92 shadow-[0_10px_24px_-20px_rgba(60,40,15,0.55)] backdrop-blur-md'
+        className={`absolute inset-0 transition-opacity duration-150 motion-reduce:transition-none ${
+          scrolled ? 'opacity-100' : 'opacity-0'
+        } ${
+          tone === 'workspace'
+            ? 'bg-ws-page shadow-[0_10px_24px_-20px_rgba(35,45,35,0.45)]'
+            : 'bg-[#f8f1e6] shadow-[0_10px_24px_-20px_rgba(60,40,15,0.55)]'
         }`}
       />
       <div className="pointer-events-auto relative ml-auto flex items-center gap-3.5 pr-7">
@@ -85,10 +87,10 @@ export function TopBar({
             onClick={ask.toggle}
             aria-pressed={ask.visible}
             aria-controls="ask-lyceo"
-            className={`inline-flex h-[36px] items-center gap-2 rounded-[13px] border px-3.5 text-[0.88rem] font-medium backdrop-blur-sm transition-colors ${
+            className={`inline-flex h-[36px] items-center gap-2 rounded-[13px] border px-3.5 text-[0.88rem] font-medium transition-colors ${
               ask.visible
                 ? 'border-grove/15 bg-grove text-ivory hover:bg-grove-soft'
-                : 'border-[#e0d3bd] bg-[#fdf8f0]/90 text-grove hover:border-gold'
+                : 'border-[#e0d3bd] bg-[#fdf8f0] text-grove hover:border-gold'
             }`}
           >
             <PanelRightIcon size={18} />

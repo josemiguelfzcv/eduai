@@ -29,7 +29,7 @@ import { CourseGlyph } from './glyph'
 import { usePreference, usePreferenceSet } from './store'
 
 // The one navigation of Lyceo. Always the same three places, then the student's courses; each course opens into the
-// same five parts (Overview, Lectures, Assignments, Materials, Knowledge Map), and Lectures and Assignments open into
+// same five parts (Overview, Lectures, Assignments, Materials, Knowledge Tree), and Lectures and Assignments open into
 // their lists. The course and the activity on screen are highlighted. Which courses and lists are open is remembered.
 //
 // A development gallery can add a place of its own after the three (SidebarPlaces), to show a section that is not open
@@ -299,7 +299,7 @@ function CourseNav({
           aria-current={here && where.section === 'overview' ? 'page' : undefined}
           className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 no-underline"
         >
-          <CourseGlyph course={course} size={34} tone="mist" />
+          <CourseGlyph course={course} size={34} tone="subject" />
           <span className="min-w-0">
             <span className="block truncate text-[1rem] font-medium leading-tight text-ivory">{title}</span>
             {course.code && <span className="block truncate text-[0.88rem] text-ivory/80">{course.name}</span>}
@@ -501,7 +501,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
             aria-current={here && where.section === 'overview' ? 'page' : undefined}
             className={`rounded-[12px] p-[3px] ${here ? 'ring-2 ring-gold' : 'hover:ring-1 hover:ring-ivory/40'}`}
           >
-            <CourseGlyph course={course} size={34} tone="mist" />
+            <CourseGlyph course={course} size={34} tone="subject" />
           </Link>
         )
       })}

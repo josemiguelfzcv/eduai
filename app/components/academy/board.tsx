@@ -25,16 +25,19 @@ const TRACK = '#e6dccb'
 export function ModulePage({
   title,
   description,
+  className = '',
   children,
 }: {
   title: string
   description: string
+  /** A name for the page's own styles (My Academy's board has a layout of its own). */
+  className?: string
   children: React.ReactNode
 }) {
   const fade =
     'linear-gradient(to right, transparent 3%, #000 48%), linear-gradient(to bottom, #000 56%, transparent 98%)'
   return (
-    <div className="relative">
+    <div className={`relative ${className}`}>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute right-0 w-[45%] max-w-[800px] select-none overflow-hidden opacity-[0.8]"
@@ -70,7 +73,7 @@ export function ModulePage({
 
 export function StatStrip({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[0.94fr_1.02fr_1.08fr_0.96fr] divide-x divide-[#eadfcd] rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0]/95 shadow-[0_4px_18px_-10px_rgba(95,65,25,0.25)] backdrop-blur-[2px]">
+    <div className="grid grid-cols-[0.94fr_1.02fr_1.08fr_0.96fr] divide-x divide-[#eadfcd] rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] shadow-[0_4px_18px_-10px_rgba(95,65,25,0.25)]">
       {children}
     </div>
   )

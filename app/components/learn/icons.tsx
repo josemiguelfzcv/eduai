@@ -214,6 +214,37 @@ export const LaptopIcon = (p: IconProps) => (
     <path d="M3 18.5h18" />
   </Icon>
 )
+export const CodeIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m7 8-5 4 5 4m10-8 5 4-5 4m-4-12-3 16" />
+  </Icon>
+)
+export const AtomIcon = (p: IconProps) => (
+  <Icon {...p}>
+    {[0, 60, 120].map((turn) => (
+      <ellipse key={turn} cx="12" cy="12" rx="10" ry="3.7" transform={`rotate(${turn} 12 12)`} />
+    ))}
+    <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+  </Icon>
+)
+export const PaletteIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 3a9 9 0 1 0 0 18c1.9 0 2.9-1.4 2.1-3.1-.8-1.9.2-3.4 2.3-3.4H18c2.2 0 3.4-1.4 3-4.1C20.4 6.1 16.7 3 12 3Z" />
+    <g fill="currentColor" stroke="none">
+      <circle cx="7.2" cy="11" r="1.1" />
+      <circle cx="10.6" cy="7.3" r="1.1" />
+      <circle cx="15.5" cy="7.8" r="1.1" />
+    </g>
+  </Icon>
+)
+export const PeopleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
+    <path d="M2.8 19c.5-3 2.8-5 5.7-5s5.2 2 5.7 5" />
+    <path d="M15.6 11.1a2.7 2.7 0 1 0-.6-5.2" />
+    <path d="M16.8 14.2c2.2.5 3.9 2.3 4.3 4.8" />
+  </Icon>
+)
 export const CapIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2.5 9.5 12 5l9.5 4.5L12 14zM6.5 11.5v4.2c1.5 1.4 3.4 2.1 5.5 2.1s4-.7 5.5-2.1v-4.2M21.5 9.5v5" />

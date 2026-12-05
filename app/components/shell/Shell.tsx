@@ -79,15 +79,17 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
   const wide = useMedia('(min-width: 1280px)')
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const holdScene = useCallback(() => () => {}, [])
-  // Once the page has scrolled, the top bar sets itself on ivory so it reads over the page.
+  // Once the page has scrolled, the top bar sets itself on ivory so it reads over the page. A mark at the page's top
+  // says when: the browser reports it leaving and coming back, so nothing of Lyceo's runs while the page scrolls.
+  const top = useRef<HTMLSpanElement | null>(null)
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const el = scrollRef.current
-    if (!el) return
-    const update = () => setScrolled(el.scrollTop > 6)
-    update()
-    el.addEventListener('scroll', update, { passive: true })
-    return () => el.removeEventListener('scroll', update)
+    const mark = top.current
+    if (!el || !mark) return
+    const watch = new IntersectionObserver(([entry]) => setScrolled(!entry.isIntersecting), { root: el })
+    watch.observe(mark)
+    return () => watch.disconnect()
   }, [])
 
   // No sliding on first paint: the remembered choices apply at once, transitions start after.
@@ -155,6 +157,9 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
               style={{ paddingTop: HEADER, scrollPaddingTop: HEADER }}
               className="min-w-0 flex-1 overflow-y-auto overscroll-contain"
             >
+              <div aria-hidden="true" className="pointer-events-none relative h-0">
+                <span ref={top} className="absolute left-0 h-[6px] w-px" style={{ top: -HEADER }} />
+              </div>
               {children}
             </div>
 

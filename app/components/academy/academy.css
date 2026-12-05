@@ -1,0 +1,349 @@
+/*
+  My Academy's own layout: the lecture to pick up over its picture, the next steps, and the courses as covers.
+  The rest of the page is drawn with the classes on its elements; these are the parts with a shape of their own.
+  Sizes follow the window: on a short laptop screen the whole board is drawn a little smaller, so that the two rows
+  of cards and the courses' covers are in sight without scrolling.
+*/
+
+.academy-feature-row,
+.academy-secondary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.31fr) minmax(0, 1fr);
+  gap: clamp(12px, 1vw, 18px);
+}
+
+.academy-secondary-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---- Continue Learning: the lecture, over a picture of its subject ---- */
+
+.academy-resume {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 15px;
+  padding: clamp(16px, 1.35vw, 24px);
+  color: #fff8e9;
+  background: linear-gradient(110deg, #102f20, #193e31 50%, #34483e);
+  box-shadow: 0 5px 15px -9px #17342487;
+}
+
+.academy-resume-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -1;
+  width: 59%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 61% center;
+  -webkit-mask-image: linear-gradient(90deg, #0000, #000 26%);
+  mask-image: linear-gradient(90deg, #0000, #000 26%);
+}
+
+.academy-resume h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 600 1.35rem/1.15 var(--font-display);
+}
+
+.academy-resume-copy {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  width: 63%;
+  margin-top: 14px;
+}
+
+.academy-resume-course {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  border-radius: 8px;
+  padding-right: 9px;
+  background: #163c35ed;
+  font-size: 0.86rem;
+  font-weight: 550;
+}
+
+.academy-resume-course > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.academy-resume h3 {
+  margin: 1px 0;
+  font: 560 clamp(1.7rem, 2.35vw, 2.65rem) / 1.08 var(--font-display);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 5px #142f26;
+}
+
+.academy-resume-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  border-radius: 999px;
+  padding: 7px 16px;
+  color: #28200d;
+  background: #efc66d;
+  font-size: 0.94rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.academy-resume-action:hover {
+  background: #ffda88;
+}
+
+.academy-resume-action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.academy-resume-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 275px);
+  margin-top: 2px;
+  font-size: 0.88rem;
+}
+
+.academy-resume-progress progress {
+  flex: 1;
+  min-width: 0;
+  height: 7px;
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: 99px;
+  background: #526f5a;
+}
+
+.academy-resume-progress progress::-webkit-progress-bar {
+  background: #526f5a;
+}
+
+.academy-resume-progress progress::-webkit-progress-value {
+  border-radius: 99px;
+  background: #e0e7c8;
+}
+
+.academy-resume-progress progress::-moz-progress-bar {
+  border-radius: 99px;
+  background: #e0e7c8;
+}
+
+.academy-resume-empty {
+  margin: 1rem 0;
+}
+
+/* ---- What to study next ---- */
+
+.academy-next {
+  padding-block: 1rem;
+}
+
+.academy-next ul {
+  display: grid;
+  /* One column that may be narrower than its longest step: a long title is cut short, and the row's tag stays whole. */
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+}
+
+.academy-next li {
+  display: flex;
+  align-items: stretch;
+}
+
+.academy-next-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  border-radius: 6px;
+  padding: 6px 3px;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+.academy-next-action:hover {
+  background: #f1eadb;
+}
+
+.academy-next-action:disabled {
+  opacity: 0.7;
+}
+
+/* ---- Your Courses, as covers ---- */
+
+.academy-cover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr));
+  gap: clamp(10px, 1vw, 18px);
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container (min-width: 970px) {
+  .academy-cover-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.academy-course-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid #e7dbc9;
+  border-radius: 14px;
+  color: #20271f;
+  background: #fdf8f0;
+  box-shadow: 0 3px 12px -7px #765b3450;
+  text-decoration: none;
+}
+
+.academy-course-card:hover {
+  border-color: #b5a47e;
+}
+
+.academy-course-cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.86;
+  object-fit: cover;
+}
+
+.academy-course-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px 0;
+}
+
+.academy-course-info > span:nth-child(2) > span:last-child:not(:first-child) {
+  white-space: normal;
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.academy-course-info > svg {
+  flex-shrink: 0;
+  width: 13px;
+}
+
+.academy-course-reading {
+  margin-top: auto;
+  padding: 9px 11px 10px;
+}
+
+@media (max-width: 1080px) {
+  .academy-feature-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .academy-resume-copy {
+    width: 75%;
+  }
+}
+
+@media (max-width: 760px) {
+  .academy-feature-row,
+  .academy-secondary-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- The board as a whole: the compact scale ---- */
+
+.academy-dashboard {
+  margin-top: -22px;
+}
+
+.academy-dashboard > div:last-child {
+  padding-bottom: 16px;
+}
+
+.academy-secondary-row > section {
+  padding-block: 11px;
+}
+
+.academy-secondary-row header + div {
+  margin-top: 5px;
+}
+
+.academy-secondary-row header p {
+  font-size: 0.86rem;
+}
+
+.academy-secondary-row li a {
+  padding-block: 2px;
+}
+
+.academy-secondary-row li > span:nth-child(2) > span,
+.academy-secondary-row li a > span:nth-child(2) > span {
+  line-height: 1.2;
+}
+
+.academy-cover-grid {
+  margin-top: 8px;
+}
+
+.academy-course-info {
+  padding-top: 7px;
+}
+
+.academy-course-reading {
+  padding-block: 6px 8px;
+  line-height: 1.2;
+}
+
+.academy-dashboard #your-courses + p {
+  margin-top: 1px;
+  font-size: 0.9rem;
+}
+
+/* A short window (a 13 or 14 inch laptop): the board a size down, so that the courses stay in sight. */
+@media (min-width: 1100px) and (max-height: 930px) {
+  .academy-dashboard {
+    zoom: 0.93;
+  }
+  .academy-resume {
+    padding-block: 15px;
+  }
+  .academy-next-action {
+    padding-block: 4px;
+  }
+  .academy-course-cover {
+    aspect-ratio: 2.05;
+  }
+}
+
+@media (min-width: 1100px) and (max-height: 820px) {
+  .academy-dashboard {
+    zoom: 0.855;
+  }
+  .academy-resume-copy {
+    margin-top: 8px;
+  }
+  .academy-resume h3 {
+    font-size: 1.9rem;
+  }
+  .academy-next {
+    padding-block: 11px;
+  }
+  .academy-course-cover {
+    aspect-ratio: 2.35;
+  }
+}

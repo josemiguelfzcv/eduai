@@ -116,6 +116,11 @@ export default function CoursePage() {
           <p className="mt-1 text-ink-soft">{[course.code, course.term].filter(Boolean).join(', ')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {workspace && detail.lectures?.some((m) => m.role === 'lecture') && (
+            <Link href={`/courses/${course.id}/lectures`} className="btn btn-quiet no-underline">
+              View lectures
+            </Link>
+          )}
           <button type="button" className="btn btn-quiet" onClick={() => setEditing(true)}>
             Edit course
           </button>

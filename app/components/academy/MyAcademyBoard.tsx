@@ -1,5 +1,6 @@
 'use client'
 
+import './academy.css'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -7,6 +8,7 @@ import type { AcademyCourse, StudyAction } from '../../lib/academy'
 import { shortDay } from '../../lib/mastery'
 import {
   ActivityIcon,
+  ArrowRightIcon,
   BookIcon,
   CalendarIcon,
   CapIcon,
@@ -18,7 +20,7 @@ import {
 } from '../learn/icons'
 import { useAcademy, useAllCourses, useSnapshot } from '../shell/academy'
 import { useCourseArt } from '../shell/art'
-import { CourseGlyph } from '../shell/glyph'
+import { CourseGlyph, courseSubject } from '../shell/glyph'
 import { AddCourseDialog, lectureHref } from '../shell/Sidebar'
 import { usePreference } from '../shell/store'
 import {
@@ -28,7 +30,6 @@ import {
   DateTile,
   dayLabel,
   EmptyNote,
-  FeatureCard,
   minutesLabel,
   ModulePage,
   MoreLink,
@@ -48,9 +49,30 @@ import { SetupNotice } from './SetupNotice'
 // My Academy, as designed: the student's home. Four figures across the top, the lecture to pick up, what to study
 // next, what's due this week, what they did last, and their courses. "Progress" here is reading: the share of a
 // course's lesson sections the student has read. (What they have proven they know is Global Progress.)
+//
+// Everything on it comes from the account that is open: its courses, its lectures and how far each was read, its
+// plan and its deadlines. The pictures are the only thing chosen here, and they are chosen by subject.
 
-const DESCRIPTION =
-  'Your home base for all courses. Keep learning, stay on track, and make progress across your studies.'
+const DESCRIPTION = 'Your courses, progress, and next steps.'
+
+/** The subjects that have a picture of their own. A course of any other subject keeps the cover it was given. */
+const PICTURED = new Set(['history', 'physics', 'math', 'art', 'computing'])
+
+/** A course's cover: its subject's picture, or the one the course already had. */
+export function courseCover(course: { name: string; code: string | null }, fallback: string) {
+  const subject = courseSubject(course)
+  return PICTURED.has(subject) ? `/images/lyceo/academy/${subject}.webp` : fallback
+}
+
+/**
+ * The picture behind the lecture to pick up. A mechanics lecture has one of its own (a ball on a track); every other
+ * lecture is shown over its course's cover.
+ */
+export function resumeArt(course: { name: string; code: string | null }, lectureTitle: string, fallback: string) {
+  return courseSubject(course) === 'physics' && /mechanics|motion|track/i.test(`${course.name} ${lectureTitle}`)
+    ? '/images/lyceo/academy/energy-track.webp'
+    : courseCover(course, fallback)
+}
 
 export function MyAcademyBoard() {
   const { snapshot, problem, reload } = useSnapshot()
@@ -64,7 +86,7 @@ export function MyAcademyBoard() {
 
   if (!snapshot)
     return (
-      <ModulePage title="My Academy" description={DESCRIPTION}>
+      <ModulePage title="My Academy" description={DESCRIPTION} className="academy-dashboard">
         {problem?.setup ? (
           <SetupNotice />
         ) : problem ? (
@@ -166,7 +188,7 @@ export function MyAcademyBoard() {
   const newcomer = list.length === 0
 
   return (
-    <ModulePage title="My Academy" description={DESCRIPTION}>
+    <ModulePage title="My Academy" description={DESCRIPTION} className="academy-dashboard">
       <StatStrip>
         <Stat
           icon={<CapIcon size={29} />}
@@ -217,66 +239,63 @@ export function MyAcademyBoard() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-[minmax(0,0.97fr)_minmax(0,1fr)] items-start gap-4">
-            <FeatureCard icon={<BookIcon size={25} />} title="Continue Learning" subtitle="Pick up where you left off.">
-              {resume ? (
-                <Link
-                  href={lectureHref(resume.course.id, resume.lecture)}
-                  className="group block rounded-[14px] px-4 py-3.5 text-ink no-underline"
-                >
-                  <span className="flex items-center gap-3">
-                    <CourseGlyph course={resume.course} size={42} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-display text-[1.15rem] font-semibold leading-snug">
-                        {resume.course.code ? `${resume.course.code} · ${resume.course.name}` : resume.course.name}
-                      </span>
-                      <span className="block truncate text-[1rem] text-[#33342f]">
-                        {resume.number} {resume.lecture.title}
-                      </span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="grid size-[34px] shrink-0 place-items-center rounded-full bg-[#e3b84b] text-[#2d2206] shadow-[0_4px_10px_-5px_rgba(120,85,10,0.8)] transition-transform group-hover:scale-105 motion-reduce:transition-none"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
-                        <path d="M4 2.2v11.6a.6.6 0 0 0 .9.5l9.2-5.8a.6.6 0 0 0 0-1L4.9 1.7a.6.6 0 0 0-.9.5z" />
-                      </svg>
-                    </span>
-                  </span>
-                  <span className="mt-2.5 flex items-center gap-3 pl-[54px]">
-                    <Bar
-                      value={resume.lecture.sections ? resume.lecture.completed / resume.lecture.sections : 0}
-                      className="flex-1"
-                    />
-                    <span className="w-11 text-right text-[0.95rem] text-[#33342f]">
-                      {percent(resume.lecture.sections ? resume.lecture.completed / resume.lecture.sections : 0)}
-                    </span>
-                  </span>
-                  <span className="sr-only">Open this lecture</span>
-                </Link>
-              ) : (
-                <div className="px-6 py-6">
-                  <EmptyNote>
-                    {!loaded
-                      ? 'Opening your lectures'
-                      : reading.some((r) => r.lectures.length)
-                        ? 'You’ve read every lecture you added. Add the next one from its course.'
-                        : 'Add a lecture to one of your courses and Lyceo turns it into a lesson to read here.'}
-                  </EmptyNote>
-                </div>
+          <div className="academy-feature-row">
+            <section aria-labelledby="academy-resume-heading" className="academy-resume">
+              {resume && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  className="academy-resume-art"
+                  decoding="async"
+                  src={resumeArt(resume.course, resume.lecture.title, art.thumb(resume.course.id))}
+                  alt=""
+                />
               )}
-            </FeatureCard>
+              <h2 id="academy-resume-heading">
+                <BookIcon size={24} />
+                Continue Learning
+              </h2>
+              {resume ? (
+                <div className="academy-resume-copy">
+                  <span className="academy-resume-course">
+                    <CourseGlyph course={resume.course} size={24} tone="subject" />
+                    <span>{[resume.course.code, resume.course.name].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <h3>{resume.lecture.title}</h3>
+                  <Link className="academy-resume-action" href={lectureHref(resume.course.id, resume.lecture)}>
+                    Resume lesson <ArrowRightIcon size={16} />
+                  </Link>
+                  <div className="academy-resume-progress">
+                    <progress
+                      aria-label="Lesson reading progress"
+                      value={resume.lecture.completed}
+                      max={Math.max(1, resume.lecture.sections)}
+                    />
+                    <span>{percent(resume.lecture.sections ? resume.lecture.completed / resume.lecture.sections : 0)}</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="academy-resume-empty">
+                  {!loaded
+                    ? 'Opening your lectures'
+                    : reading.some((r) => r.lectures.length)
+                      ? 'You’ve read every lecture you added. Add the next one from its course.'
+                      : 'Add a lecture to one of your courses and Lyceo turns it into a lesson to read here.'}
+                </p>
+              )}
+            </section>
 
-            <Card
-              icon={<TargetIcon size={25} />}
-              title="What to study next"
-              subtitle="A personalized next step across your courses."
-            >
+            <Card icon={<TargetIcon size={25} />} title="What to study next" className="academy-next">
               {snapshot.plan.length ? (
                 <ul className="m-0 list-none p-0">
                   {snapshot.plan.slice(0, 3).map((a, i) => (
-                    <li key={a.key} className={i > 1 ? 'border-t border-[#ece2d1]' : ''}>
-                      <NextStep action={a} first={i === 0} code={codeOf(a.courseId, a.courseName)} starter={starter} />
+                    <li key={a.key} className={i > 0 ? 'border-t border-[#ece2d1]' : ''}>
+                      <NextStep
+                        action={a}
+                        first={i === 0}
+                        course={list.find((c) => c.id === a.courseId)}
+                        code={codeOf(a.courseId, a.courseName)}
+                        starter={starter}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -291,7 +310,7 @@ export function MyAcademyBoard() {
             </Card>
           </div>
 
-          <div className="grid grid-cols-2 items-start gap-4">
+          <div className="academy-secondary-row">
             <Card
               icon={<CalendarIcon size={25} />}
               title="Upcoming deadlines"
@@ -390,22 +409,20 @@ export function MyAcademyBoard() {
             </div>
 
             {view === 'grid' ? (
-              <ul className="m-0 mt-3 grid list-none grid-cols-1 @min-[28rem]:grid-cols-2 @min-[42rem]:grid-cols-3 @min-[56rem]:grid-cols-4 gap-4 p-0">
+              <ul className="academy-cover-grid">
                 {reading.map((r) => (
                   <li key={r.course.id}>
-                    <Link
-                      href={`/courses/${r.course.id}`}
-                      className="block rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] p-2 text-ink no-underline shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)] transition-shadow hover:shadow-[0_10px_24px_-12px_rgba(95,65,25,0.4)]"
-                    >
+                    <Link href={`/courses/${r.course.id}`} className="academy-course-card">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={art.thumb(r.course.id)}
+                        src={courseCover(r.course, art.thumb(r.course.id))}
                         alt=""
                         loading="lazy"
-                        className="h-[62px] w-full rounded-[11px] object-cover"
+                        decoding="async"
+                        className="academy-course-cover"
                       />
-                      <span className="flex items-center gap-2.5 px-2 pt-2.5">
-                        <CourseGlyph course={r.course} size={36} tone="grove" />
+                      <span className="academy-course-info">
+                        <CourseGlyph course={r.course} size={32} tone="subject" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[1.12rem] font-semibold leading-snug">
                             {courseTitle(r.course)}
@@ -416,7 +433,7 @@ export function MyAcademyBoard() {
                         </span>
                         <ChevronRightIcon size={18} />
                       </span>
-                      <CourseReading reading={r} className="px-2 pb-2 pt-2.5" />
+                      <CourseReading reading={r} className="academy-course-reading" />
                     </Link>
                   </li>
                 ))}
@@ -429,7 +446,7 @@ export function MyAcademyBoard() {
                       href={`/courses/${r.course.id}`}
                       className="flex items-center gap-4 py-3.5 text-ink no-underline"
                     >
-                      <CourseGlyph course={r.course} size={42} tone="grove" />
+                      <CourseGlyph course={r.course} size={42} tone="subject" />
                       <span className="w-[32%] min-w-0">
                         <span className="block truncate text-[1.06rem] font-semibold">{courseTitle(r.course)}</span>
                         {r.course.code && (
@@ -467,29 +484,21 @@ export function MyAcademyBoard() {
 function NextStep({
   action,
   first,
+  course,
   code,
   starter,
 }: {
   action: StudyAction
   first: boolean
+  /** The step's course, where it has one: its emblem stands at the start of the row. */
+  course: AcademyCourse | undefined
   code: string | null
   starter: ReturnType<typeof useStepStarter>
 }) {
   const writing = starter.busy === action.key
   return (
-    <StepTrigger
-      action={action}
-      starter={starter}
-      className={`flex w-full items-center gap-3 rounded-[10px] px-3 py-[3px] text-left text-ink no-underline transition-colors disabled:opacity-70 ${
-        first ? 'bg-[#efe9d3] hover:bg-[#e9e2c8]' : 'hover:bg-[#f4ecde]'
-      }`}
-    >
-      <span
-        aria-hidden="true"
-        className="grid size-[24px] shrink-0 place-items-center rounded-[7px] border border-[#cfc5b1] bg-[#fdfaf4] text-[#1f4a2c]"
-      >
-        <StepIcon kind={action.kind} size={15} />
-      </span>
+    <StepTrigger action={action} starter={starter} className="academy-next-action">
+      {course ? <CourseGlyph course={course} size={30} tone="tint" /> : <StepIcon kind={action.kind} size={20} />}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.98rem] font-medium leading-[1.3]">{action.title}</span>
         <span className="block truncate text-[0.88rem] leading-[1.35] text-[#4b4a43]">

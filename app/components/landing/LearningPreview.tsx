@@ -92,7 +92,7 @@ export function LearningScreen() {
           { label: 'Lectures', Icon: BookIcon },
           { label: 'Assignments', Icon: ClipboardIcon },
           { label: 'Materials', Icon: LayersIcon },
-          { label: 'Knowledge Map', Icon: NetworkIcon },
+          { label: 'Knowledge Tree', Icon: NetworkIcon },
         ].map(({ label, Icon }, i) => (
           <span
             key={label}

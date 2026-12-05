@@ -143,7 +143,7 @@ export default function GlobalProgressPage() {
                 return (
                   <li key={r.course.id}>
                     <Link
-                      href={`/courses/${r.course.id}/knowledge-map`}
+                      href={`/courses/${r.course.id}/knowledge-tree`}
                       title={`${r.counts.confirmed} of ${all} concepts confirmed`}
                       className="flex items-center gap-3.5 py-[9px] text-ink no-underline"
                     >

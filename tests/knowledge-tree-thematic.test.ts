@@ -85,7 +85,7 @@ describe('the outline by area (synthetic)', () => {
   })
 
   test('nothing in the code produces an outline: the only one is written by hand, in the fixtures', () => {
-    const callers = ['app/components/knowledge/TreeOfKnowledge.tsx', 'app/courses/[id]/knowledge-map/page.tsx', 'app/lib/server/academy.ts', 'app/lib/server/knowledge-tree.ts']
+    const callers = ['app/components/knowledge/TreeOfKnowledge.tsx', 'app/courses/[id]/knowledge-tree/page.tsx', 'app/lib/server/academy.ts', 'app/lib/server/knowledge-tree.ts']
     for (const path of callers) assert.ok(!/thematicStructure|plate-fixtures/.test(readFileSync(join(ROOT, path), 'utf8')), path)
     assert.match(readFileSync(join(ROOT, 'app/lib/knowledge-tree/thematic.ts'), 'utf8'), /Lyceo does not produce such an outline today/)
   })

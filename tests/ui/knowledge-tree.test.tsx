@@ -53,7 +53,7 @@ describe('the Tree of Knowledge', () => {
       assert.ok(!/prerequisite|unlock|locked/i.test(text), `${f.id}: no prerequisites or locks`)
     }
     const text = words(tree(syntheticDetail({ lectures: 10 })))
-    assert.match(text, /Tree of Knowledge/)
+    assert.match(text, /Knowledge Tree/)
     assert.match(text, /\d+ of \d+ skills confirmed/)
     assert.match(text, /\d+ not checked yet/)
     assert.match(text, /Every lecture grows a branch\. Every skill your answers confirm turns to gold\./)
@@ -81,7 +81,7 @@ describe('the Tree of Knowledge', () => {
 
   test('the scene can be focused and says how to use it; the view switch says which view is on', () => {
     const html = tree(syntheticDetail({ lectures: 3 }))
-    assert.match(html, /class="tok-scene" tabindex="0" role="group" aria-label="Tree of Knowledge: Synthetic Control Systems" aria-describedby="tok-help"/)
+    assert.match(html, /class="tok-scene" tabindex="0" role="group" aria-label="Knowledge Tree: Synthetic Control Systems" aria-describedby="tok-help"/)
     assert.match(words(html), /Press Enter on a branch to explore it, Escape to go back, plus and minus to zoom/)
     assert.match(html, /<button type="button" aria-pressed="true"><svg[^>]*>[\s\S]*?<\/svg>Tree<\/button>/)
     assert.match(html, /<button type="button" aria-pressed="false"><svg[^>]*>[\s\S]*?<\/svg>List<\/button>/)
@@ -171,10 +171,10 @@ describe('the list view', () => {
 
 describe('the page', () => {
   test('the flag decides: on, the tree; off, the list exactly as it was', () => {
-    const page = readSource('app/courses/[id]/knowledge-map/page.tsx')
+    const page = readSource('app/courses/[id]/knowledge-tree/page.tsx')
     assert.match(page, /if \(features\?\.knowledgeTree\) return <TreeOfKnowledgePage cinematic=\{!!features\.knowledgeTreeCinematic\} \/>\n {2}return <KnowledgeMapList \/>/)
     const list = readSource('app/components/knowledge/KnowledgeMapList.tsx')
-    assert.match(list, /title="Knowledge Map"/)
+    assert.match(list, /title="Knowledge Tree"/)
     assert.match(list, /An idea is confirmed after two right answers on different days, at least one of them a harder question\./)
   })
 

@@ -608,7 +608,7 @@ export function PlateScene({
         className="tok-plate-scene"
         tabIndex={0}
         role="group"
-        aria-label={`Tree of Knowledge: ${course.name}${stage === 'close' && branch ? `. ${branch.label}, seen from close` : ''}`}
+        aria-label={`Knowledge Tree: ${course.name}${stage === 'close' && branch ? `. ${branch.label}, seen from close` : ''}`}
         aria-describedby="tok-plate-help"
         data-plate={plate.id}
         data-stage={stage}

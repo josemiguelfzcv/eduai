@@ -210,7 +210,7 @@ export function TreeScene({
         className="tok-scene"
         tabIndex={0}
         role="group"
-        aria-label={`Tree of Knowledge: ${course.name}`}
+        aria-label={`Knowledge Tree: ${course.name}`}
         aria-describedby="tok-help"
         onKeyDown={onKeyDown}
       >

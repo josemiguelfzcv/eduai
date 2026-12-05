@@ -144,7 +144,7 @@ export function MyAcademyBoard() {
           done: true,
           title: `Confirmed: ${idea.name}`,
           meta: courseTitle(course),
-          href: `/courses/${course.id}/knowledge-map`,
+          href: `/courses/${course.id}/knowledge-tree`,
         })),
     ),
     ...(snapshot.sinceLastTime

@@ -4,20 +4,22 @@ import { createContext, useContext } from 'react'
 import { BookIcon, ClipboardIcon, HomeIcon, LayersIcon, NetworkIcon } from '../learn/icons'
 import type { Section } from './location'
 
-const MAP_PARTS: { section: Section; label: string; icon: React.ComponentType<{ size?: number }>; path: string }[] = [
+// A course's five parts, in the order the sidebar, the search and the breadcrumbs name them. The last is the
+// Knowledge Tree everywhere: in the menu, in the search, in its title and in its address (it was the Knowledge Map
+// at /knowledge-map, which still leads here).
+const PARTS: { section: Section; label: string; icon: React.ComponentType<{ size?: number }>; path: string }[] = [
   { section: 'overview', label: 'Overview', icon: HomeIcon, path: '' },
   { section: 'lectures', label: 'Lectures', icon: BookIcon, path: '/lectures' },
   { section: 'assignments', label: 'Assignments', icon: ClipboardIcon, path: '/assignments' },
   { section: 'materials', label: 'Materials', icon: LayersIcon, path: '/materials' },
-  { section: 'knowledge-map', label: 'Knowledge Map', icon: NetworkIcon, path: '/knowledge-map' },
+  { section: 'knowledge-tree', label: 'Knowledge Tree', icon: NetworkIcon, path: '/knowledge-tree' },
 ]
 
-const TREE_PARTS = MAP_PARTS.map((part) =>
-  part.section === 'knowledge-map' ? { ...part, label: 'Tree of Knowledge' } : part,
-)
-
+/** Whether the course's tree is drawn as a tree here (LYCEO_KNOWLEDGE_TREE) or shown as its list. */
 export const CourseTreeEnabled = createContext(false)
 
 export function useCourseParts() {
-  return useContext(CourseTreeEnabled) ? TREE_PARTS : MAP_PARTS
+  // The name is the same either way; the context stays for whoever needs to know which of the two is shown.
+  useContext(CourseTreeEnabled)
+  return PARTS
 }

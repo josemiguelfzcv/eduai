@@ -5,8 +5,8 @@ import { useMemo } from 'react'
 
 // Where the student is, read from the address: which course, which part of it, and which lecture or assignment.
 
-export type Section = 'overview' | 'lectures' | 'assignments' | 'materials' | 'knowledge-map'
-const SECTIONS: Section[] = ['overview', 'lectures', 'assignments', 'materials', 'knowledge-map']
+export type Section = 'overview' | 'lectures' | 'assignments' | 'materials' | 'knowledge-tree'
+const SECTIONS: Section[] = ['overview', 'lectures', 'assignments', 'materials', 'knowledge-tree']
 
 export type Location = {
   path: string

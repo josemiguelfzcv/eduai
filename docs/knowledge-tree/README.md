@@ -1,6 +1,7 @@
 # Tree of Knowledge: the approved pictures
 
-The course's tree (`/courses/<id>/knowledge-map`, and the development gallery at `/dev/tree/cinematic`) is drawn on
+The course's tree (`/courses/<id>/knowledge-tree`, shown as **Knowledge Tree**; `/courses/<id>/knowledge-map` redirects
+there; and the development gallery at `/dev/tree/cinematic`) is drawn on
 finished pictures of the Lyceum olive. This page says which pictures those are, where each came from, what was
 measured on them and what was decided when they were put in. The code that uses them is in
 `app/components/knowledge/plate/` and `app/lib/knowledge-tree/plate.ts`.

@@ -249,7 +249,7 @@ export function TreeOfKnowledge({
           )}
         </p>
         <h1 className="tok-title">
-          Tree of Knowledge
+          Knowledge Tree
           {demo && <span className="tok-demo-badge">{demo}</span>}
         </h1>
         {!brief && <p className="tok-lede">{lede}</p>}

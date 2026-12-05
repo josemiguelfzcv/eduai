@@ -17,12 +17,12 @@ const CinematicScene = dynamic(() => import('../../../components/knowledge/plate
 const CinematicBackdrop = dynamic(() => import('../../../components/knowledge/plate/PlateScene').then((m) => m.PlateBackdrop), { ssr: false })
 
 /**
- * The course's Knowledge Map. Where LYCEO_KNOWLEDGE_TREE is on, it opens as the Tree of Knowledge (with the list a
- * click away); everywhere else it is the list it has always been. LYCEO_TREE_CINEMATIC then decides how that tree
- * is drawn: on the approved pictures, or painted. What it shows is the same either way: the course as the records
- * hold it, by lecture.
+ * The course's Knowledge Tree (the Knowledge Map, as it was called; /knowledge-map still leads here). Where
+ * LYCEO_KNOWLEDGE_TREE is on, it opens as the tree (with the list a click away); everywhere else it is the list it
+ * has always been, under the same name. LYCEO_TREE_CINEMATIC then decides how that tree is drawn: on the approved
+ * pictures, or painted. What it shows is the same either way: the course as the records hold it, by lecture.
  */
-export default function KnowledgeMapPage() {
+export default function KnowledgeTreePage() {
   const features = useFeatures()
   if (features?.knowledgeTree) return <TreeOfKnowledgePage cinematic={!!features.knowledgeTreeCinematic} />
   return <KnowledgeMapList />

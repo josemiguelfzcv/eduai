@@ -40,7 +40,7 @@ export function KnowledgeMapList() {
   return (
     <LearnPage
       detail={detail}
-      title="Knowledge Map"
+      title="Knowledge Tree"
       description="What Lyceo has seen you do in this course. An idea is confirmed after two right answers on different days, at least one of them a harder question."
       actions={
         toPractice > 0 ? (

@@ -60,7 +60,7 @@ describe('the tree on the approved picture', () => {
     const html = scene(byArea())
     assert.match(html, /data-plate="lyceum-olive-v2"/)
     assert.match(html, /<img class="tok-plate-img" src="\/images\/lyceo\/tree\/olive\/plate\.webp" width="1672" height="941" alt=""/)
-    assert.match(html, /role="group" aria-label="Tree of Knowledge: Synthetic Control Systems"/)
+    assert.match(html, /role="group" aria-label="Knowledge Tree: Synthetic Control Systems"/)
     // Shown whole: nothing stands in for a part of the scene the picture doesn't reach.
     assert.ok(!html.includes('tok-plate-past'))
     // Before a branch is opened, no close-up is drawn or fetched: the page has the overview's picture and no other.
@@ -131,7 +131,7 @@ describe('the tree on the approved picture', () => {
     const m = byArea()
     const html = scene(m, { view: 'tree', selected: 'topic:time', expanded: ['topic:time'] })
     assert.match(html, /data-stage="close"/)
-    assert.match(html, /role="group" aria-label="Tree of Knowledge: Synthetic Control Systems\. Time response, seen from close"/)
+    assert.match(html, /role="group" aria-label="Knowledge Tree: Synthetic Control Systems\. Time response, seen from close"/)
     const [whole, near] = stages(html)
     // The whole tree is still drawn under it for the way back, but nobody can reach into it.
     assert.match(whole, /^[^>]*inert=""[^>]*aria-hidden="true"/)
@@ -345,9 +345,9 @@ describe('the tree’s own page, with the picture as its scene', () => {
     assert.match(html, /class="tok tok-on-plate"[^>]*data-view="tree" data-art="plate"/)
     // The page's one heading, with what the approved summary holds and in its order.
     const head = html.slice(html.indexOf('<header class="tok-head">'), html.indexOf('</header>'))
-    assert.equal(words(head).trim(), 'SYN 210 · Synthetic Control Systems Tree of Knowledge Synthetic 18 of 50 skills confirmed Select a medallion to explore its branch.')
+    assert.equal(words(head).trim(), 'SYN 210 · Synthetic Control Systems Knowledge Tree Synthetic 18 of 50 skills confirmed Select a medallion to explore its branch.')
     assert.equal(count(html, /<h1 /g), 1)
-    assert.match(head, /<h1 class="tok-title">Tree of Knowledge<span class="tok-demo-badge">Synthetic<\/span><\/h1>/)
+    assert.match(head, /<h1 class="tok-title">Knowledge Tree<span class="tok-demo-badge">Synthetic<\/span><\/h1>/)
     assert.match(head, /<p class="tok-tally" aria-live="polite"><span><strong>18 of 50 skills confirmed<\/strong><\/span><\/p>/)
     assert.match(head, /<p class="tok-how">Select a medallion to explore its branch\.<\/p>/)
     // The paragraph and the legend of states are not over the picture.
@@ -418,7 +418,7 @@ describe('where the prototype is kept', () => {
   test('the product’s pages don’t use it, but for the course tree behind its own flag', () => {
     for (const path of ['app/components/knowledge/TreeOfKnowledge.tsx', 'app/components/knowledge/TreeScene.tsx', 'app/layout.tsx'])
       assert.ok(!/PlateScene|plate\.css|plate-fixtures|thematicStructure|StaticAcademy/.test(readSource(path)), path)
-    const page = readSource('app/courses/[id]/knowledge-map/page.tsx')
+    const page = readSource('app/courses/[id]/knowledge-tree/page.tsx')
     // Never the synthetic courses, the outline by area or the made-up academy.
     assert.ok(!/plate-fixtures|thematicStructure|StaticAcademy|structureOf|demo=/.test(page))
     // The scene is not part of the page's own code: it is fetched when, and only when, the flag is on.
@@ -460,7 +460,7 @@ describe('where the prototype is kept', () => {
     assert.equal(count(gallery, /<PlateScene /g), 1)
     assert.match(gallery, /<PlateScene \{\.\.\.p\} wind=\{e\.wind\} \/>/)
     assert.match(gallery, /createContext<Experiment>\(\{ wind: true \}\)/)
-    for (const path of ['app/courses/[id]/knowledge-map/page.tsx', 'app/components/knowledge/TreeOfKnowledge.tsx', 'app/components/knowledge/TreeScene.tsx'])
+    for (const path of ['app/courses/[id]/knowledge-tree/page.tsx', 'app/components/knowledge/TreeOfKnowledge.tsx', 'app/components/knowledge/TreeScene.tsx'])
       assert.ok(!/framing|onFramed|\bwind\b|calm/i.test(readSource(path)), path)
   })
 

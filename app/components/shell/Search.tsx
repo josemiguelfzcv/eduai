@@ -49,7 +49,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           kind: 'Course',
           label: `${course.code || course.name} ${part.label}`,
           href: `/courses/${course.id}${part.path}`,
-          ...(part.section === 'knowledge-map' ? { aliases: 'Knowledge Map Tree of Knowledge' } : {}),
+          ...(part.section === 'knowledge-tree' ? { aliases: 'Knowledge Map Tree of Knowledge' } : {}),
         })
       }
       const detail = academy?.details[course.id]
@@ -74,7 +74,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           kind: 'Idea',
           label: idea.name,
           context: `${short}, ${idea.label}`,
-          href: `/courses/${course.id}/knowledge-map`,
+          href: `/courses/${course.id}/knowledge-tree`,
         })
     }
     return all

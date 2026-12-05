@@ -42,7 +42,7 @@ describe('the inspector and the list, on a hierarchy by area', () => {
 
   test('an area lists its concepts with their counts in words; a concept goes back to its area and lists its skills', () => {
     const area = words(panel('topic:time'))
-    assert.match(area, /Tree of Knowledge Area 2 of 5 Time response/)
+    assert.match(area, /Knowledge Tree Area 2 of 5 Time response/)
     assert.match(area, /6 of 9 skills confirmed/)
     assert.match(area, /Concepts First-order response 2 of 3 confirmed Second-order response 3 of 4 confirmed Steady-state error 1 of 2 confirmed/)
     assert.match(area, /Quick Check on these skills/)

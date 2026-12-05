@@ -122,7 +122,7 @@ function BranchPanel({
   const partsTitle = PARTS[structure.nodes[kids[0]]?.ref.kind ?? 'skill'] ?? 'Parts'
   return (
     <>
-      {above ? <Back label={above.label} onClick={() => act({ type: 'back' })} /> : <Back label="Tree of Knowledge" onClick={() => act({ type: 'reset' })} />}
+      {above ? <Back label={above.label} onClick={() => act({ type: 'back' })} /> : <Back label="Knowledge Tree" onClick={() => act({ type: 'reset' })} />}
       <div className="mt-3 flex items-start gap-3.5">
         <span className="tok-panel-tile" data-finish={finish}>
           {lecture ? <BookGlyph size={24} /> : <GroupGlyph size={22} />}
@@ -281,7 +281,7 @@ function SkillPanel({
   const marks = skill.shownFacets !== null && !!ev && ev.answers > 0
   return (
     <>
-      <Back label={parent?.label ?? 'Tree of Knowledge'} onClick={() => act({ type: 'back' })} />
+      <Back label={parent?.label ?? 'Knowledge Tree'} onClick={() => act({ type: 'back' })} />
       <div className="mt-3 flex items-start gap-3.5">
         <span className="tok-panel-tile" data-finish={LEAF_FINISH[state]}>
           <SprigGlyph size={24} />

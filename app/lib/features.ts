@@ -2,7 +2,7 @@
 export type Features = {
   learningLoop: boolean
   accountDeletion?: boolean
-  /** LYCEO_KNOWLEDGE_TREE: a course's Knowledge Map opens as the Tree of Knowledge. Off, it's the list. */
+  /** LYCEO_KNOWLEDGE_TREE: a course's Knowledge Tree opens as the tree. Off, it's the list. */
   knowledgeTree?: boolean
   /** LYCEO_TREE_CINEMATIC (with the one above): that tree is shown on the approved pictures. Off, it's the painted tree. */
   knowledgeTreeCinematic?: boolean

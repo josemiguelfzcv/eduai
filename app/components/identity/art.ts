@@ -1,4 +1,5 @@
 import { BANNERS } from '../../lib/art'
+import type { FamilyId } from '../../lib/learning-identity/catalog'
 
 // The pictures Learning Identity uses. Three were approved for it. The youthful Architect, cut out, and the empty
 // hall of the reveal are the approved files re-encoded for the web, with nothing redrawn (the statue's edge is the
@@ -18,6 +19,22 @@ export const IDENTITY_ART = {
   /** 255 × 385: all the approved design holds of it. Not to be swapped for a larger picture of another building. */
   temple: '/images/lyceo/identity/temple.webp',
 } as const
+
+/**
+ * The portraits of three families on their cards, 900 × 900 each: the files the approved demonstration carried,
+ * as they were. The Builders' card is the Architect's statue before the colonnade, so it has none.
+ */
+export const FAMILY_PORTRAITS: Partial<Record<FamilyId, string>> = {
+  explorers: '/images/lyceo/identity/families/explorers.webp',
+  reflectors: '/images/lyceo/identity/families/reflectors.webp',
+  sprinters: '/images/lyceo/identity/families/sprinters.webp',
+}
+
+/**
+ * What the Builders' three plates are made of, 273 × 175 each and drawn one over another: a climber on a rock face,
+ * a laurel, a compass, a wheel and its pinion. The approved demonstration's files, as they were.
+ */
+export const BUILDER_PLATE_ART = '/images/lyceo/identity/builders'
 
 /**
  * The temple as the sidebar needs it described. It was cut out of the approved Four Families mockup at x 0–254,

@@ -6,7 +6,8 @@ import { ARCHETYPES, archetypesOf, FAMILIES, FAMILY_ORDER, type Archetype, type 
 import { FAMILY_TINT } from '../../lib/learning-identity/emblems'
 import { ArrowRightIcon, ChartIcon } from '../learn/icons'
 import { LaurelMark } from '../learn/LaurelMark'
-import { IDENTITY_ART } from './art'
+import { FAMILY_PORTRAITS, IDENTITY_ART } from './art'
+import { BuilderElevation, BuilderPlate, hasBuilderPlate, useBuildersFit } from './Builders'
 import { CircleCard, CircleRow } from './Circle'
 import { ArchetypeGlyph, BulbIcon, CheckIcon, FamilyEmblem, RingIcon, SprigIcon } from './glyphs'
 import { FamilyHero } from './Hero'
@@ -18,10 +19,14 @@ import { Dialog, Medal, Panel, YOU_MARK } from './parts'
 // through. Opening any of them changes nothing about the student, and before the reveal none of them says which
 // family or archetype is theirs.
 
-/** The picture side of a family's card: the statue where the family has one, its emblem otherwise. */
+/**
+ * The picture side of a family's card: the family's portrait where it has one, the Architect's statue before the
+ * colonnade for The Builders, and the family's emblem if a picture cannot be loaded.
+ */
 function FamilyArt({ family }: { family: Family }) {
   const tint = FAMILY_TINT[family.id]
   const [failed, setFailed] = useState(false)
+  const portrait = failed ? undefined : FAMILY_PORTRAITS[family.id]
   const statue = family.id === 'builders' && !failed
   return (
     <div
@@ -29,10 +34,22 @@ function FamilyArt({ family }: { family: Family }) {
       className="relative w-[38%] min-w-[150px] shrink-0 overflow-hidden"
       style={{ background: `radial-gradient(120% 90% at 30% 20%, ${tint.soft}, #f3e9d6 55%, ${tint.ink}33)` }}
     >
-      {statue ? (
+      {portrait ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={portrait}
+          alt=""
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover"
+          // Each portrait is framed on its figure's head and shoulders; the runner stands a little right of centre.
+          style={{ objectPosition: family.id === 'sprinters' ? '57% 30%' : '50% 30%' }}
+          onError={() => setFailed(true)}
+        />
+      ) : statue ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={IDENTITY_ART.colonnade} alt="" className="absolute inset-0 h-full w-full object-cover opacity-90" style={{ objectPosition: '10% 35%' }} />
+          <BuilderElevation />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={IDENTITY_ART.architect}
@@ -142,21 +159,27 @@ function HowArchetypesWork({ onClose }: { onClose: () => void }) {
 function ArchetypeTile({ archetype, you }: { archetype: Archetype; you: boolean }) {
   const { paths } = useIdentity()
   const tint = FAMILY_TINT[archetype.family]
+  const plate = hasBuilderPlate(archetype.id)
   return (
     <li className="min-w-0">
       <Link
         href={paths.archetype(archetype.id)}
         aria-label={you ? `${archetype.name}, your archetype` : archetype.name}
         data-archetype={archetype.id}
-        className={`flex h-full flex-col overflow-hidden rounded-[16px] border-2 no-underline transition-shadow hover:shadow-[0_10px_22px_-14px_rgba(95,65,25,0.5)] ${
+        // A Builder's tile stands still under the pointer: its plate is the picture, and nothing on it moves.
+        className={`${plate ? 'li-builder-tile' : 'transition-shadow hover:shadow-[0_10px_22px_-14px_rgba(95,65,25,0.5)]'} flex h-full flex-col overflow-hidden rounded-[16px] border-2 no-underline ${
           you
             ? 'border-[#dcaa4b] bg-[linear-gradient(180deg,#feefd4,#fde7c2)] shadow-[0_10px_20px_-12px_rgba(185,125,20,0.85)]'
             : 'border-[#f0e0c6] bg-[#fdf3e6] shadow-[0_5px_12px_-9px_rgba(120,80,25,0.45)]'
         }`}
       >
-        <span className="grid h-[132px] place-items-center" style={{ background: `radial-gradient(110% 100% at 50% 0%, ${tint.soft}, #f3e9d6)` }}>
-          <Medal archetype={archetype.id} size={96} />
-        </span>
+        {plate ? (
+          <BuilderPlate id={archetype.id as 'architect' | 'climber' | 'engineer'} />
+        ) : (
+          <span className="grid h-[132px] place-items-center" style={{ background: `radial-gradient(110% 100% at 50% 0%, ${tint.soft}, #f3e9d6)` }}>
+            <Medal archetype={archetype.id} size={96} />
+          </span>
+        )}
         <span className="flex flex-1 flex-col px-5 pb-4 pt-3">
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-display text-[1.42rem] font-semibold leading-[1.15] text-[#1d1c19]">{archetype.name}</span>
@@ -176,11 +199,12 @@ export function FamilyDetail({ family: familyId }: { family: FamilyId }) {
   const yours = mine?.family.id === familyId
   const [how, setHow] = useState(false)
   const name = family.name.replace(/^The /, '')
+  const fit = useBuildersFit(familyId)
   return (
-    <div data-view="family" data-family={familyId}>
+    <div ref={fit} data-view="family" data-family={familyId}>
       <FamilyHero family={family} mine={yours} lead={familyId === 'builders' ? ARCHETYPES.architect : null} />
       <div className="mt-3.5 grid grid-cols-1 gap-3.5 @5xl:grid-cols-[minmax(0,0.92fr)_minmax(0,2fr)]">
-        <div className="grid content-start gap-3.5">
+        <div className="li-family-notes grid content-start gap-3.5">
           <Panel size="md" icon={<SprigIcon size={38} className="-ml-1 -mt-1 text-[#b68a2f]" />} title={`The ${name}’ Philosophy`}>
             <p className="m-0 text-[0.98rem] leading-[1.45] text-[#2b2a26]">{family.philosophy}</p>
           </Panel>
@@ -201,7 +225,7 @@ export function FamilyDetail({ family: familyId }: { family: FamilyId }) {
             <p className="m-0 text-[0.98rem] leading-[1.45] text-[#2b2a26]">{family.approach}</p>
           </Panel>
         </div>
-        <div className="grid content-start gap-3.5">
+        <div className="li-family-archetypes grid content-start gap-3.5">
           <Panel size="md"
             icon={<LaurelMark size={38} className="-ml-0.5 text-[#b8963f]" />}
             title="The Three Archetypes"

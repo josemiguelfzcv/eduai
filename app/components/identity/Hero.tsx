@@ -6,6 +6,7 @@ import { FAMILY_ORDER, type Archetype, type Family } from '../../lib/learning-id
 import { FAMILY_TINT } from '../../lib/learning-identity/emblems'
 import { ArrowRightIcon, UploadIcon } from '../learn/icons'
 import { IDENTITY_ART } from './art'
+import { BuilderElevation, StatueGlints } from './Builders'
 import { FamilyEmblem } from './glyphs'
 import { useIdentity } from './IdentityProvider'
 import { EmblemDisc, ILLUSTRATIVE, Medal, Note } from './parts'
@@ -240,6 +241,12 @@ export function FamilyHero({ family, mine, lead }: { family: Family; mine: boole
   const stage = family.id === 'builders' ? undefined : ({ '--stage-a': tint.deep, '--stage-b': tint.deep, '--stage-c': '#101c14' } as React.CSSProperties)
   return (
     <section className="li-hero" aria-labelledby={id} style={stage} data-stage="family">
+      {family.id === 'builders' && (
+        <>
+          <BuilderElevation />
+          <StatueGlints />
+        </>
+      )}
       {/* With a figure at the far end the words keep to their side of the stage: on a narrow page they wrap, and the
           emblem draws smaller, so the figure never stands over them. */}
       <div className={`relative flex min-w-0 items-center gap-[clamp(18px,2.6cqw,34px)] py-5 pl-[clamp(24px,3.6cqw,50px)] pr-4 ${lead ? 'max-w-[55%]' : ''}`}>

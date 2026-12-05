@@ -413,3 +413,207 @@
     animation: none;
   }
 }
+
+/* ---- The Builders ----
+   What only this family has, as approved in the demonstration: a stage that turns from Lyceo's green to a slate
+   blue, an elevation in gold line behind it, glints at the statue's end, a plate over each of its three archetypes,
+   and a page that fits a desktop screen. The stage's own size and the statue's place are the common ones above:
+   nothing here changes them. */
+
+[data-view='family'][data-family='builders'] .li-hero {
+  --stage-b: #103e43;
+  --stage-c: #16455a;
+  background: linear-gradient(100deg, #123b25 8%, #0d3d34 33%, #16495b 68%, #314c4e);
+}
+
+/* The elevation: over the far end of the stage, fading at both sides. */
+.li-builder-elevation {
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  width: 61%;
+  height: calc(100% - 4px);
+  color: #edce86;
+  opacity: 0.42;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #0000, #000 28% 73%, #0000);
+  mask-image: linear-gradient(90deg, #0000, #000 28% 73%, #0000);
+}
+.li-hero > .li-builder-elevation {
+  z-index: -1;
+}
+/* On the family's card it fills the picture, behind the statue. */
+[data-view='families'] [data-family='builders'] .li-builder-elevation {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #164d63;
+  opacity: 0.8;
+  -webkit-mask-image: linear-gradient(100deg, #000 5%, #000a 58%, #0000);
+  mask-image: linear-gradient(100deg, #000 5%, #000a 58%, #0000);
+}
+
+/* The plates. They are pictures: a tile's plate never moves, and the tile answers the keyboard with a ring. */
+.li-builder-plate {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 273 / 175;
+  background: radial-gradient(at 30% 35%, #2a5877, #153b5a 78%, #10314d);
+}
+.li-builder-plate[data-plate='climber'] {
+  background: #688895;
+}
+.li-builder-plate[data-plate='engineer'] {
+  background: radial-gradient(at 65% 27%, #50817b, #356465 67%, #214e54);
+}
+.li-builder-plate svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.li-builder-plate[data-plate='climber'] image {
+  filter: saturate(0.78);
+}
+.li-builder-instrument {
+  filter: drop-shadow(0 1.5px 1.1px #12283199);
+}
+.li-builder-arc {
+  fill: none;
+  stroke: #ffda73;
+  stroke-width: 1.1px;
+}
+.li-builder-tile:focus-visible {
+  outline: 3px solid #235879;
+  outline-offset: 3px;
+}
+
+/* The glints: in the stage's far part only, behind the statue and the words. Nothing is drawn for someone who
+   asked for less motion, or where the section is kept calm. */
+.li-statue-glints {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .li:not([data-calm]) .li-statue-glints {
+    position: absolute;
+    inset: 2px 2px 2px 56%;
+    z-index: -1;
+    display: block;
+    overflow: hidden;
+    border-radius: 0 var(--stage-r) var(--stage-r) 0;
+    pointer-events: none;
+  }
+  .li-statue-glints > span {
+    --drift: 5px;
+    position: absolute;
+    width: 2.5px;
+    height: 2.5px;
+    border-radius: 50%;
+    background: #fff2b8;
+    box-shadow: 0 0 5px 1px #ffd487b5;
+    opacity: 0;
+    animation: 6.8s ease-in-out infinite li-statue-glint;
+  }
+  .li-statue-glints > :nth-child(2n) {
+    --drift: -7px;
+    animation-duration: 7.9s;
+  }
+  /* Every third one is a four-pointed star. */
+  .li-statue-glints > :nth-child(3n + 1) {
+    width: 8px;
+    height: 8px;
+    background: radial-gradient(#fffbe4, #f6d081 65%);
+    clip-path: polygon(50% 0%, 60% 37%, 100% 50%, 60% 59%, 50% 100%, 39% 60%, 0 50%, 39% 40%);
+  }
+}
+@keyframes li-statue-glint {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.65);
+  }
+  32% {
+    opacity: 0.88;
+  }
+  65% {
+    opacity: 0.67;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--drift), -64px) scale(0.76);
+  }
+}
+
+/* On a desktop screen the Builders' page is laid out to be seen whole: the three notes in one column, the three
+   archetypes across the other with their feet in line, the circle under both, and everything under the stage
+   drawn at the scale that fits (--li-details-scale, set by useBuildersFit; 1 where the page already fits). On a
+   narrower screen none of this applies: the page is the common one, and it scrolls. */
+@media (min-width: 1024px) {
+  .li:has([data-family='builders'][data-view='family']) {
+    min-height: calc(100% + 40px);
+  }
+  .li:has([data-family='builders'][data-view='family']) .li-page {
+    padding-bottom: 8px;
+  }
+  [data-view='family'][data-family='builders'] > .grid,
+  [data-view='family'][data-family='builders'] > .flex:last-of-type {
+    zoom: var(--li-details-scale, 1);
+  }
+  [data-view='family'][data-family='builders'] > .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.92fr);
+    gap: 12px;
+    margin-top: 12px;
+  }
+  [data-view='family'][data-family='builders'] .li-family-notes {
+    align-content: stretch;
+    gap: 10px;
+  }
+  /* The archetypes' panel and the circle become rows of the page's own grid. */
+  [data-view='family'][data-family='builders'] .li-family-archetypes {
+    display: contents;
+  }
+  [data-view='family'][data-family='builders'] .li-family-archetypes > section:first-child > div:last-child {
+    display: grid;
+  }
+  [data-view='family'][data-family='builders'] .li-family-archetypes > [aria-label='Your circle'] {
+    grid-column: 1 / -1;
+  }
+  [data-view='family'][data-family='builders'] .li-family-archetypes > [aria-label='Your circle'] > div:nth-child(2) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 1.5rem;
+  }
+  [data-view='family'][data-family='builders'] .li-family-archetypes > [aria-label='Your circle'] ul {
+    flex: auto;
+    justify-content: space-around;
+  }
+  [data-view='family'][data-family='builders'] .li-family-archetypes > [aria-label='Your circle'] ul + p {
+    margin-top: 0;
+  }
+  [data-view='family'][data-family='builders'] > .grid section {
+    padding-block: 10px;
+  }
+  [data-view='family'][data-family='builders'] > .grid section > header + div {
+    margin-top: 5px;
+  }
+  [data-view='family'][data-family='builders'] > .grid > :first-child ul > li:not(:last-child) {
+    margin-block-end: 3px;
+  }
+  /* Three tiles in a row, each as tall as the tallest: their lower edges are in line. */
+  [data-view='family'][data-family='builders'] > .grid ul:has(.li-builder-tile) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  [data-view='family'][data-family='builders'] .li-builder-plate {
+    max-height: 175px;
+  }
+  [data-view='family'][data-family='builders'] > .flex:last-of-type {
+    margin-top: 9px;
+  }
+}
+/* On a short desktop screen the sidebar's list of courses is drawn smaller too, so it does not ask for a scroll of
+   its own beside a page that fits. */
+@media (min-width: 1024px) and (max-height: 765px) {
+  [data-student-workspace]:has([data-view='family'][data-family='builders']) #app-sidebar button[aria-expanded] ~ ul,
+  [data-student-workspace]:has([data-view='family'][data-family='builders']) #app-sidebar button[aria-expanded] ~ button:last-child {
+    zoom: min(1, calc((100dvh - 425px) / 350px));
+  }
+}

@@ -263,9 +263,13 @@ describe('the Overview and Performance', () => {
     const css = source('app/components/identity/identity.css')
     assert.match(css, /\.li-hero-back\s*\{[^}]*z-index: -2;/)
     assert.match(css, /\.li-hero-frond\s*\{[^}]*pointer-events: none;/)
-    // No picture was made for it: the section's own folder holds the three approved ones and nothing else. The
-    // statue, the hall of the reveal, and the temple at the foot of the sidebar.
-    assert.deepEqual(readdirSync(join(import.meta.dirname, '..', '..', 'public/images/lyceo/identity')).sort(), ['architect.webp', 'hall.webp', 'temple.webp'])
+    // No picture was made for it. The section's own folder holds the three approved ones (the statue, the hall of
+    // the reveal, and the temple that stood at the foot of the sidebar) and what the approved demonstration carried:
+    // three families' portraits, and the five pictures the Builders' plates are made of. Nothing else.
+    const held = (dir = '') => readdirSync(join(import.meta.dirname, '..', '..', 'public/images/lyceo/identity', dir)).sort()
+    assert.deepEqual(held(), ['architect.webp', 'builders', 'families', 'hall.webp', 'temple.webp'])
+    assert.deepEqual(held('families'), ['explorers.webp', 'reflectors.webp', 'sprinters.webp'])
+    assert.deepEqual(held('builders'), ['climber.webp', 'compass.webp', 'laurels.webp', 'pinion.webp', 'wheel.webp'])
   })
 
   test('each figure says what it counts, and study time is never time with a tab open', () => {

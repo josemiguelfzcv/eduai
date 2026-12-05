@@ -50,6 +50,44 @@ What was checked, and how:
   loaded (software rendering: 60 frames a second, as in the demonstration).
 - Not checked from here: the board with a real account's data, and how it scrolls on real hardware.
 
+## Block 3. Learning Archetype: the four families and The Builders
+
+| | |
+| --- | --- |
+| Real | **Three families' portraits** on their cards in The Four Families (Explorers, Reflectors, Sprinters). **The Builders as approved**: a stage that turns from Lyceo's green to a slate blue with an arcade drawn in fine gold line behind it, soft glints at the statue's end of the stage, a plate over each of its three archetypes (the Architect's compass, the Climber on the rock, the Engineer's wheel and pinion), tiles that stand still under the pointer with their lower edges in line, and a page that fits a desktop screen. The stage's size and the statue's place are the ones already approved: neither was touched. |
+| A catalogue, as before | These pages say what a family or an archetype is. For an account they mark nothing as the student's: there is still no rule that assigns an archetype. In the showcase they show the simulated student's, labelled as an illustration. |
+| Not there yet | Artwork of their own for the other three families' pages and for nine archetypes, which keep the catalogue's emblems and medals. |
+
+Where it is:
+
+| What | Where |
+| --- | --- |
+| The elevation, the glints, the plates, the fit | `app/components/identity/Builders.tsx` |
+| Their styles | the last part of `app/components/identity/identity.css` |
+| The portraits and the plates' pictures | `public/images/lyceo/identity/families/`, `public/images/lyceo/identity/builders/` |
+
+Decisions taken while bringing it in:
+
+- **The pictures are the demonstration's own files.** The three portraits (900 × 900) and the five pictures the
+  plates are made of (273 × 175) were taken out of the approved file as they were. Nothing was drawn, generated or
+  retouched.
+- **The page is fitted, but never below a readable size.** Where the Builders' page would scroll on a desktop
+  screen, what is under the stage is drawn smaller until it fits, as in the demonstration. Here it is never drawn
+  smaller than 80%: on a shorter screen (1366 × 768, say) the page is left at full size and scrolls. The
+  demonstration went on shrinking as far as it took; an earlier instruction stands against that (*do not force a
+  no-scroll layout by shrinking everything*). At 1440 × 900 and 1512 × 870 the page fits at 85% and 83%.
+- **The glints are decoration.** They are hidden from a screen reader, and not drawn at all for someone who asked
+  their device for less motion, or where the section is kept calm.
+- **The trail keeps My Archetype.** The demonstration's family and archetype pages began their trail at The Four
+  Families; the application's still begin at My Archetype, as its Four Families page does in both.
+- **The temple at the foot of the sidebar** was already gone from the application when this work began. It is
+  still drawn in the development gallery (`/dev/identity`), which reproduces the original mockup.
+
+Checked in a browser (5 December 2026): the four pages (The Four Families, The Builders, an archetype, another
+family) against the demonstration, element by element, the same but for the trail; the Builders' page at six
+window sizes (fits from 1440 × 900 up, scrolls at full size below, the three tiles' lower edges on one line in
+all of them, no sideways overflow); and the same pages as an account with no result.
+
 ## Block 4. Figures in lessons and the gallery of figures
 
 | | |
@@ -89,9 +127,11 @@ Decisions taken while bringing it in:
   touches nothing outside itself (tests hold it to that). It was moved out of the application's script into
   `public/`, so a lesson without it does not download it.
 - **A lab is named `lab` in a block.** The demonstration called it `maya_lab`; both read.
-- **The gallery opens where the development galleries do** (a developer's machine, a preview) and answers 404 in
-  production, until it is decided whether students should have it. It is inside the student's shell and needs a
-  session, like every page there.
+- **The gallery opens where the development galleries do** (a developer's machine, a preview) and is closed in
+  production, until it is decided whether students should have it: there its address shows the page that says
+  nothing was found, and draws no figure. Its HTTP status there is 200, not 404, because a page inside the
+  student's shell is drawn after the shell has been sent; it tells search engines not to index it. It is inside the
+  student's shell and needs a session, like every page there.
 
 Cost, where figures are on: the planner's request grows by one line (about 55 tokens). A section that is given a
 catalog model carries the list of models, about 560 tokens; no other section does. A figure costs no call of its own.
@@ -214,7 +254,7 @@ How it was checked against the approved demonstration (5 December 2026):
   by element (My Academy, Study Plan, Exam Readiness, Global Progress, a course, its lectures, three lectures with
   their figures, the Knowledge Tree, Note taking, the four tabs of Learning Identity, the gallery, a finished
   practice). They are the same but for the demonstration's navigation having Group Study, which is not in the
-  application yet. The Four Families pages do differ, and are a block of their own.
+  application yet. (The Four Families pages differed when this was first compared; Block 3 brought them in.)
 - **Using it**, in a plain browser with nothing stubbed: thirty-one checks, among them resuming the right lecture
   from Continue Learning, a Quick Check from a recommendation through to its summary, Ask Lyceo, writing on a note,
   filing a note as a lecture, Reset, Leave, a visitor's own session left as it was, and no request to the API, to

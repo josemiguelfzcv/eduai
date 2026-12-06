@@ -49,13 +49,6 @@ const migrations = readdirSync(join(root, 'supabase', 'migrations'))
   .filter((f) => /^\d{4}_.+\.sql$/.test(f))
   .sort()
   .map((f) => join(root, 'supabase', 'migrations', f))
-// Earlier Lyceo checkouts numbered these migrations before 0011_notes was integrated.
-const previousNames = new Map([
-  ['0012_generation_jobs.sql', '0011_generation_jobs.sql'],
-  ['0013_usage_attempts.sql', '0012_usage_attempts.sql'],
-  ['0014_generation_persistence.sql', '0013_generation_persistence.sql'],
-  ['0015_lyceum_learning_events.sql', '0014_lyceum_learning_events.sql'],
-])
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 
 const sql = postgres(url, { max: 1, onnotice: () => {}, connect_timeout: 15 })
@@ -76,9 +69,8 @@ try {
   for (const file of migrations) {
     const name = file.split('/').pop()
     const text = readFileSync(file, 'utf8')
-    const appliedAs = applied.has(name) ? name : previousNames.get(name)
-    if (appliedAs && applied.has(appliedAs)) {
-      if (applied.get(appliedAs) !== sha(text))
+    if (applied.has(name)) {
+      if (applied.get(name) !== sha(text))
         fail(`${name} changed after it was applied to staging. Add a new migration instead.`, 4)
       console.log(`  skip   ${name} (already applied)`)
     } else plan.push([name, file])

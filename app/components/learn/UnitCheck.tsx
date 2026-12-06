@@ -175,7 +175,6 @@ function Feedback({ state, screen, onNext, onExplain }: { state: CheckState; scr
     : result.feedback && !result.dontKnow && !SAYS_NOTHING.has(result.feedback)
       ? result.feedback
       : null
-  const choiceMark = verdict === 'correct' ? 'right' : verdict === 'incorrect' ? 'wrong' : 'selected'
   const given = answer?.answer?.trim() ?? ''
   const explaining = state.busy === 'explain'
   return (
@@ -185,7 +184,7 @@ function Feedback({ state, screen, onNext, onExplain }: { state: CheckState; scr
           {item.choices.map((choice, i) => {
             const picked = given.toUpperCase() === LETTERS[i]
             return (
-              <li key={i} className="lw-choice" data-picked={picked ? choiceMark : undefined}>
+              <li key={i} className="lw-choice" data-picked={picked ? (verdict === 'correct' ? 'right' : 'wrong') : undefined}>
                 <span className="lw-choice-letter" aria-hidden="true">
                   {LETTERS[i]}
                 </span>

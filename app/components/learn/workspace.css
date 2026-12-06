@@ -524,9 +524,6 @@ label.lw-choice:hover {
   font-weight: 600;
   color: var(--color-ws-soft);
 }
-.lw-choice[data-picked='selected'] {
-  border-color: var(--color-ink-soft, #696a60);
-}
 .lw-choice[data-picked='right'] {
   border-color: var(--color-ws-green);
   background: color-mix(in srgb, var(--color-ws-green) 7%, #ffffff);

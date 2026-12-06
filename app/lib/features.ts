@@ -6,7 +6,7 @@ export type Features = {
   knowledgeTree?: boolean
   /** LYCEO_TREE_CINEMATIC (with the one above): that tree is shown on the approved pictures. Off, it's the painted tree. */
   knowledgeTreeCinematic?: boolean
-  /** LYCEO_GROUP_STUDY: Group Study is available for live sessions and practice rounds. */
+  /** LYCEO_GROUP_STUDY: Group Study is in the navigation. A preview: practice rounds with simulated partners. */
   groupStudy?: boolean
 }
 

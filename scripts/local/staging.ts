@@ -42,6 +42,8 @@ export const VARIABLES: Record<string, Variable> = {
   LYCEO_GROUP_STUDY: { origin: 'settings' },
   LYCEO_TREE_CINEMATIC: { origin: 'settings' },
   LYCEO_LESSON_CACHE: { origin: 'settings' },
+  LYCEO_GENERATION_JOBS: { origin: 'settings' },
+  LYCEO_USAGE_ATTEMPTS: { origin: 'settings' },
   LYCEO_MODEL: { origin: 'settings' },
   LYCEO_MODEL_LESSON: { origin: 'settings' },
   LYCEO_MODEL_EXPLANATION: { origin: 'settings' },

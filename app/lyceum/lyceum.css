@@ -1,0 +1,625 @@
+.ly-workspace {
+  --forest: #173e30;
+  --gold: #f2d79b;
+  --ink: #1e3027;
+  --muted: #56655c;
+  --line: #d9dbcc;
+  --paper: #fffcf4;
+  box-sizing: border-box;
+  color: var(--ink);
+  font: 400 15px/1.5 var(--font-inter, Inter, Arial, sans-serif);
+  margin: auto;
+  max-width: 1350px;
+  --ly-page-padding: clamp(16px, 2.7vw, 44px);
+  padding: var(--ly-page-padding);
+  background: #f8f5eb;
+  min-height: 75vh;
+  outline: none;
+}
+.ly-workspace * {
+  box-sizing: border-box;
+}
+.ly-workspace h1,
+.ly-workspace h2,
+.ly-workspace h3,
+.ly-workspace p,
+.ly-workspace figure {
+  margin: 0;
+}
+.ly-workspace h1,
+.ly-workspace h2,
+.ly-workspace h3 {
+  font-family: var(--font-newsreader, Newsreader, Georgia, serif);
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  color: inherit;
+  font-weight: 550;
+}
+.ly-workspace h1 {
+  font-size: clamp(39px, 5vw, 76px);
+}
+.ly-workspace h2 {
+  font-size: clamp(25px, 2.5vw, 37px);
+}
+.ly-workspace h3 {
+  font-size: 23px;
+}
+.ly-workspace a {
+  color: inherit;
+  text-decoration: none;
+}
+.ly-workspace button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.ly-workspace :is(a, button, textarea):focus-visible {
+  outline: 3px solid #c78c31;
+  outline-offset: 3px;
+}
+.ly-workspace button:disabled {
+  cursor: default;
+}
+.ly-hero,
+.ly-course-cover {
+  border-radius: 17px;
+  overflow: hidden;
+  background-color: var(--forest);
+  color: #fffbed;
+  box-shadow: 0 6px 16px #252f2512;
+}
+.ly-hero {
+  background-size: cover;
+  background-position: center 54%;
+  padding: clamp(25px, 4.3vw, 65px);
+  min-height: 275px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+.ly-hero h1,
+.ly-course-cover h1 {
+  margin: 12px 0 10px;
+}
+.ly-hero p,
+.ly-course-cover p {
+  max-width: 370px;
+  line-height: 1.6;
+  color: #f5f1e3;
+}
+.ly-kicker,
+.ly-card small {
+  font-size: 11px;
+  line-height: 1.45;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.ly-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #5b704f;
+}
+.ly-hero .ly-kicker,
+.ly-course-cover .ly-kicker {
+  color: #edcf8a;
+}
+.ly-kicker i {
+  width: 22px;
+  height: 1px;
+  background: currentColor;
+}
+.ly-workspace .ly-primary,
+.ly-workspace .ly-gold,
+.ly-workspace .ly-small {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  border-radius: 6px;
+  padding: 10px 17px;
+  background: var(--forest);
+  color: #fff;
+  font-weight: 600;
+}
+.ly-workspace .ly-gold {
+  margin-top: 22px;
+  background: var(--gold);
+  color: #293425;
+}
+.ly-daily {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 15px 0 30px;
+  background: #f0f2e5;
+  padding: 15px 23px;
+}
+.ly-daily b,
+.ly-daily small {
+  display: block;
+}
+.ly-daily small,
+.ly-outline small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ly-streak,
+.ly-next {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ly-symbol,
+.ly-monogram {
+  display: grid;
+  place-items: center;
+  font:
+    25px Georgia,
+    serif;
+  width: 41px;
+  height: 41px;
+  border-radius: 50%;
+  background: #e5e8cf;
+  color: #4c633e;
+}
+.ly-next {
+  border-left: 1px solid #c8cdbb;
+  padding-left: 24px;
+  justify-content: space-between;
+}
+.ly-next a,
+.ly-link,
+.ly-back {
+  font-weight: 600;
+  font-size: 14px;
+}
+.ly-next a {
+  white-space: nowrap;
+}
+.ly-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 25px 0 16px;
+}
+.ly-section-title > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ly-filters {
+  display: flex;
+  gap: 3px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 2px;
+  background: #eeeee3;
+}
+.ly-filters button {
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.ly-filters [aria-pressed='true'] {
+  background: #fffdf7;
+  box-shadow: 0 1px 4px #25372522;
+  color: var(--forest);
+  font-weight: 600;
+}
+.ly-catalog {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.ly-card,
+.ly-panel,
+.ly-outline {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ly-card {
+  display: flex;
+  flex-direction: column;
+}
+.ly-card:hover,
+.ly-outline button:hover {
+  border-color: #a4ae99;
+  background: #fcf9ef;
+}
+.ly-card img {
+  width: 100%;
+  height: clamp(105px, 11vw, 165px);
+  object-fit: cover;
+}
+.ly-card-text {
+  flex: 1;
+  padding: 17px 18px 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.ly-card h3 {
+  margin: 6px 0;
+}
+.ly-card p {
+  color: var(--muted);
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+.ly-card footer {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+  border-top: 1px solid #dedfcf;
+  padding-top: 9px;
+  font-size: 12px;
+}
+.ly-card footer b {
+  font-size: 18px;
+}
+.ly-back {
+  display: inline-block;
+  margin-bottom: 15px;
+  color: var(--forest);
+}
+.ly-course-cover {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+}
+.ly-course-cover > div {
+  padding: clamp(22px, 4vw, 54px);
+}
+.ly-course-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ly-course-cover h1 {
+  font-size: clamp(36px, 4.5vw, 65px);
+}
+.ly-course-cover p {
+  max-width: 530px;
+}
+.ly-outline button {
+  display: flex;
+  width: 100%;
+  gap: 16px;
+  align-items: center;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  padding: 17px 20px;
+}
+.ly-outline button:last-child {
+  border: none;
+}
+.ly-outline button > b,
+.ly-answers button span {
+  display: grid;
+  place-items: center;
+  background: #edf0e0;
+  color: #4b613d;
+  border-radius: 8px;
+  min-width: 39px;
+  height: 39px;
+}
+.ly-outline button > span {
+  margin-left: auto;
+}
+.ly-outline h3 {
+  margin: 0 0 5px;
+}
+.ly-heading {
+  margin: 8px 0 23px;
+}
+.ly-heading h1 {
+  margin-top: 6px;
+  font-size: clamp(38px, 4vw, 58px);
+}
+.ly-readgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(240px, 0.85fr);
+  gap: 18px;
+  align-items: start;
+}
+.ly-panel {
+  padding: clamp(18px, 2.2vw, 32px);
+}
+.ly-reading p,
+.ly-tutor p,
+.ly-reading h2 + p {
+  margin-top: 10px;
+}
+.ly-reading h2 {
+  font-size: 28px;
+}
+.ly-worked {
+  margin-top: 17px;
+  border-left: 3px solid #aa854a;
+  padding: 3px 14px;
+}
+.ly-worked h3,
+.ly-saved h3 {
+  font-size: 21px;
+}
+.ly-workspace .ly-lens {
+  background: #f0f1e6;
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 17px;
+}
+.ly-lens figcaption {
+  font-size: 13px;
+  color: #435346;
+  margin-top: 8px;
+}
+.ly-dots {
+  display: grid;
+  grid-template-columns: repeat(10, 12px);
+  gap: 4px;
+}
+.ly-dots i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #d5d8cc;
+}
+.ly-dots i.hit {
+  background: #24523c;
+}
+.ly-dots i.eligible {
+  border: 1.5px solid #4b6c54;
+  background: transparent;
+}
+.ly-sequence {
+  display: flex;
+  gap: 7px;
+}
+.ly-sequence b {
+  border-radius: 5px;
+  background: #d4dfcc;
+  padding: 5px 8px;
+}
+.ly-sequence b.out {
+  font-weight: 400;
+  text-decoration: line-through;
+  color: #667368;
+  background: #e4e6db;
+}
+.ly-lens svg {
+  width: 100%;
+  max-height: 90px;
+}
+.ly-check {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 23px;
+}
+.ly-check:first-child {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.ly-check h2 {
+  font-size: 25px;
+  line-height: 1.22;
+  margin: 7px 0 13px;
+}
+.ly-answers,
+.ly-questions {
+  display: grid;
+  gap: 7px;
+}
+.ly-answers button,
+.ly-questions button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: #fffcf4;
+}
+.ly-answers button span {
+  min-width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.ly-answers button.correct,
+.ly-good,
+.ly-saved {
+  background: #e9f2df;
+  color: #224b31;
+}
+.ly-answers button.retry,
+.ly-feedback {
+  background: #fbefdf;
+  color: #77431f;
+}
+.ly-feedback,
+.ly-good,
+.ly-saved {
+  padding: 10px 14px;
+  border-radius: 7px;
+  margin: 10px 0;
+}
+.ly-workspace .ly-check .ly-primary {
+  margin-top: 12px;
+}
+.ly-link {
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+}
+.ly-tutor {
+  background: #eff1e7;
+}
+.ly-tutor-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ly-monogram {
+  background: #224c37;
+  color: #f2d79b;
+  border-radius: 12px;
+}
+.ly-tutor h2 {
+  font-size: 27px;
+}
+.ly-tutor small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ly-questions {
+  margin-top: 12px;
+}
+.ly-questions button {
+  font-size: 13px;
+  justify-content: space-between;
+}
+.ly-questions span {
+  color: #717e66;
+}
+.ly-thread {
+  max-height: 320px;
+  overflow: auto;
+}
+.ly-thread > div {
+  margin-top: 12px;
+  background: #fffdf5;
+  border-radius: 8px;
+  padding: 10px;
+}
+.ly-thread .user {
+  background: #e0e7d7;
+}
+.ly-thread b,
+.ly-tutor label {
+  font-size: 12px;
+  font-weight: 650;
+}
+.ly-thread p {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ly-tutor form {
+  margin-top: 15px;
+}
+.ly-tutor textarea {
+  width: 100%;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+  padding: 7px;
+  margin: 5px 0;
+}
+.ly-tutor .ly-small {
+  font-size: 13px;
+  padding: 6px 14px;
+}
+@media (max-width: 770px) {
+  .ly-catalog {
+    gap: 9px;
+  }
+  .ly-card-text {
+    padding: 12px;
+  }
+  .ly-readgrid {
+    grid-template-columns: 1fr;
+  }
+  .ly-course-cover {
+    grid-template-columns: 1.3fr 0.8fr;
+  }
+  .ly-daily {
+    padding: 12px;
+  }
+  .ly-section-title {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 570px) {
+  .ly-catalog {
+    grid-template-columns: 1fr;
+  }
+  .ly-card {
+    display: grid;
+    grid-template-columns: 32% 1fr;
+  }
+  .ly-card img {
+    height: 100%;
+    min-height: 145px;
+  }
+  .ly-card h3 {
+    font-size: 23px;
+  }
+  .ly-daily {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .ly-next {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 9px 0 0;
+  }
+  .ly-course-cover {
+    grid-template-columns: 1fr;
+  }
+  .ly-course-cover img {
+    display: none;
+  }
+  .ly-hero {
+    min-height: 250px;
+    background-position: 64% 50%;
+  }
+  .ly-hero p {
+    max-width: 285px;
+  }
+  .ly-section-title {
+    align-items: flex-start;
+  }
+  .ly-workspace {
+    --ly-page-padding: 14px;
+  }
+  .ly-streak,
+  .ly-next {
+    gap: 10px;
+  }
+}
+.ly-return-path {
+  display: inline-block;
+  margin: 12px 0 0 14px;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: underline !important;
+}
+.ly-ml-flow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ly-ml-flow b {
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 13px;
+  background: #dce6d6;
+  color: #35553e;
+}

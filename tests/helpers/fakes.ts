@@ -20,6 +20,8 @@ export function memoryDb(
   opts: {
     unmigrated?: boolean
     before0010?: boolean
+    /** A server response cap independent of a caller's requested limit. */
+    maxRows?: number
     /** Row-level security on deletes: a row this refuses is left in place, with no error (as Postgres does). */
     deletable?: (table: string, row: Row, tables: Record<string, Row[]>) => boolean
   } = {},
@@ -33,6 +35,8 @@ export function memoryDb(
     let columns = '*'
     let patch: Row | null = null
     let added: Row | null = null
+    const ordering: { column: string; ascending: boolean; nullsFirst: boolean }[] = []
+    let rowLimit: number | undefined
     const named = (list: string, c: string) => list.split(',').some((x) => x.trim() === c)
     const uses = (c: string) => named(columns, c) || (patch !== null && c in patch) || (added !== null && c in added)
     const q: Record<string, unknown> = {}
@@ -44,6 +48,13 @@ export function memoryDb(
     q.neq = (k: string, v: unknown) => (filters.push((r) => r[k] !== v), q)
     q.is = (k: string, v: unknown) => (filters.push((r) => (r[k] ?? null) === v), q)
     q.in = (k: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[k])), q)
+    q.gt = (k: string, v: number) => (filters.push((r) => typeof r[k] === 'number' && (r[k] as number) > v), q)
+    q.order = (column: string, options: { ascending?: boolean; nullsFirst?: boolean } = {}) => {
+      const ascending = options.ascending !== false
+      ordering.push({ column, ascending, nullsFirst: options.nullsFirst ?? !ascending })
+      return q
+    }
+    q.limit = (n: number) => ((rowLimit = n), q)
     q.or = (expr: string) => {
       const alts = expr.split(',').map((part) => {
         const [k, op, v] = part.split('.')
@@ -52,7 +63,7 @@ export function memoryDb(
       filters.push((r) => alts.some((f) => f(r)))
       return q
     }
-    for (const m of ['order', 'limit', 'not', 'gte', 'lte']) q[m] = () => q
+    for (const m of ['not', 'gte', 'lte']) q[m] = () => q
     q.update = (p: Row) => ((mode = 'update'), (patch = p), q)
     q.insert = (r: Row) => ((mode = 'insert'), (added = r), q)
     q.delete = () => ((mode = 'delete'), q)
@@ -85,15 +96,27 @@ export function memoryDb(
         tables[table] = list.filter((r) => !gone.includes(r))
         return { data: gone, error: null }
       }
+      const selected = [...hit].sort((a, b) => {
+        for (const o of ordering) {
+          const x = a[o.column]
+          const y = b[o.column]
+          if (x === y) continue
+          if (x == null) return o.nullsFirst ? -1 : 1
+          if (y == null) return o.nullsFirst ? 1 : -1
+          const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))
+          if (cmp) return o.ascending ? cmp : -cmp
+        }
+        return 0
+      }).slice(0, opts.maxRows === undefined ? rowLimit : Math.min(rowLimit ?? opts.maxRows, opts.maxRows))
       if (table === 'lesson_sections' && columns.includes('material_lessons!inner'))
         return {
-          data: hit.map((r) => ({
+          data: selected.map((r) => ({
             ...r,
             material_lessons: { material_id: tables.material_lessons?.find((l) => l.id === r.lesson_id)?.material_id },
           })),
           error: null,
         }
-      return { data: hit, error: null }
+      return { data: selected, error: null }
     }
     q.maybeSingle = async () => {
       const r = run()

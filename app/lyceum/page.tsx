@@ -1,48 +1,44 @@
 'use client'
 
-import Link from 'next/link'
-import { Breadcrumbs } from '../components/shell/Breadcrumbs'
-import { LANDING } from '../lib/art'
+import { useEffect, useMemo, useState } from 'react'
+import { supabase, postJSON } from '../lib/supabase'
+import { browserJournal, type Entry, type Journal } from './progress'
+import { Lyceum } from './workspace'
 
-/** The Lyceum: the longer-term vision of a connected world of knowledge. Not built yet, and said so. */
+function accountJournal(owner: string): Journal {
+  return {
+    mode: 'account',
+    async load() {
+      const { data, error } = await supabase
+        .from('lyceum_learning_events')
+        .select('course,lesson,kind,day')
+        .eq('user_id', owner)
+      if (error) throw error
+      return (data ?? []) as Entry[]
+    },
+    async record(entry) {
+      const eventKey = [entry.course, entry.kind, entry.lesson, entry.kind === 'review' ? entry.day : ''].join('/')
+      const { error } = await supabase
+        .from('lyceum_learning_events')
+        .upsert(
+          { user_id: owner, event_key: eventKey, ...entry },
+          { onConflict: 'user_id,event_key', ignoreDuplicates: true },
+        )
+      if (error) throw error
+    },
+    async ask(course, lesson, turns, recentChoice, review) {
+      return (await postJSON<{ answer: string }>('/api/lyceum/tutor', { course, lesson, turns, recentChoice, review }))
+        .answer
+    },
+  }
+}
 export default function LyceumPage() {
-  return (
-    <div className="px-8 pb-14 pt-5">
-      <div className="max-w-[72rem]">
-        <Breadcrumbs className="mb-5" />
-        <section className="relative overflow-hidden rounded-[22px] border border-[#ebdfcc] bg-[#fbf4e9] shadow-[0_3px_18px_-8px_rgba(95,65,25,0.2)]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={LANDING.lyceum}
-            alt=""
-            className="absolute inset-y-0 right-0 h-full w-[72%] object-cover object-[40%_60%]"
-            style={{
-              maskImage: 'linear-gradient(to right, transparent, #000 34%)',
-              WebkitMaskImage: 'linear-gradient(to right, transparent, #000 34%)',
-            }}
-          />
-          <div className="relative max-w-[34rem] px-10 py-14">
-            <p className="text-[0.8rem] font-semibold uppercase tracking-[0.16em] text-gold-deep">
-              The Lyceum — Coming soon
-            </p>
-            <h1 className="mt-4 font-display text-[2.3rem] font-bold leading-[1.1] tracking-[-0.015em] text-grove">
-              An entire world of knowledge, waiting to be explored.
-            </h1>
-            <p className="mt-4 font-display text-[1.15rem] text-[#2a2924]">
-              A living academy of ideas, disciplines, and discovery.
-            </p>
-            <p className="mt-6 max-w-[28rem] text-[0.92rem] leading-relaxed text-ink-soft">
-              The Lyceum isn’t open yet. For now, Lyceo works with your own courses, in My Academy.
-            </p>
-            <Link
-              href="/dashboard"
-              className="mt-7 inline-flex items-center rounded-full bg-grove px-5 py-2.5 text-[0.9rem] font-semibold text-ivory no-underline hover:bg-grove-soft"
-            >
-              Back to My Academy
-            </Link>
-          </div>
-        </section>
-      </div>
-    </div>
-  )
+  const [owner, setOwner] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => setOwner(session?.user.id ?? null))
+    return () => data.subscription.unsubscribe()
+  }, [])
+  const journal = useMemo(() => (owner ? accountJournal(owner) : browserJournal('guest')), [owner])
+  if (owner === undefined) return <p role="status">Opening The Lyceum…</p>
+  return <Lyceum key={owner ?? 'guest'} journal={journal} />
 }

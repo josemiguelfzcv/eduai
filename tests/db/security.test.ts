@@ -187,15 +187,17 @@ describe('staging schema security', { skip: skipReason }, () => {
       assert.deepEqual(day, { reserved: 0, spent: 0.0371 })
     })
 
-    test('unknown prices are charged at the estimate; failed calls with no cost are free', async () => {
-      const before = await spent(a)
+    test('unknown successful and failed costs keep a reservation without inventing a charge', async () => {
+      const before = await reservedAndSpent(a)
+      const chargedBefore = await spent(a)
       const [{ id: unpriced }] =
         await db.server`select private.usage_reserve(${a}, 'tts', 'elevenlabs', 'new-voice', 0.05, 'v') as id`
       await db.server`select private.usage_settle(${unpriced}, true, null)`
       const [{ id: failed }] =
         await db.server`select private.usage_reserve(${a}, 'tts', 'elevenlabs', 'new-voice', 0.05, 'v') as id`
       await db.server`select private.usage_settle(${failed}, false, null)`
-      assert.equal(round((await spent(a)) - before), 0.05)
+      assert.equal(round((await reservedAndSpent(a)) - before), 0.10)
+      assert.equal(await spent(a), chargedBefore)
     })
 
     test('the daily limit holds under 30 concurrent requests', async () => {

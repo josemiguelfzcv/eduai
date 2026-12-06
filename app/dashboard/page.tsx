@@ -105,14 +105,14 @@ function ClassicAcademy() {
             </p>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        {!isNew && <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-quiet" onClick={() => setAddingCourse(true)}>
             Add course
           </button>
           <Link href={uploadHref} className="btn btn-primary no-underline">
             {uploadLabel}
           </Link>
-        </div>
+        </div>}
       </header>
 
       {addingCourse && (
@@ -127,45 +127,16 @@ function ClassicAcademy() {
         </div>
       )}
 
-      {/* One column on phones, ordered today, upcoming, courses, unfiled, profile; two columns from lg. */}
-      <div className="mt-10 flex flex-col gap-12 lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-14">
-        <div className="contents lg:block lg:min-w-0 lg:space-y-14">
-          {last && (
-            <section aria-labelledby="last-title" className="order-1">
-              <h2 id="last-title" className="text-[1.5rem]">
-                Since last time
-              </h2>
-              <div className="panel mt-4 p-5 sm:p-6">
-                <p className="text-[0.88rem] text-ink-soft">
-                  Quick Check{last.courseName ? ` · ${last.courseName}` : ''} ·{' '}
-                  {new Date(last.lastActiveAt).toLocaleDateString('en-US', {
-                    weekday: 'long',
-                    month: 'short',
-                    day: 'numeric',
-                  })}
-                </p>
-                <div className="mt-2">
-                  <Closure summary={last.summary} compact />
-                </div>
-                <Link
-                  href={`/sessions/${last.sessionId}`}
-                  className="mt-3 inline-block text-forest underline underline-offset-4"
-                >
-                  {last.status === 'active' ? 'Pick up where you stopped' : 'See the whole closure'}
-                </Link>
-              </div>
-            </section>
-          )}
-
+      {isNew ? !addingCourse && <div className="mt-8"><Welcome onAddCourse={() => setAddingCourse(true)} /></div> : (
+        <div className="mt-8 space-y-8">
           <section aria-labelledby="today-title" className="order-1">
             <h2 id="today-title" className="text-[1.8rem]">
               What to study today
             </h2>
             <div className="mt-5">
               {snap.plan.length > 0 ? (
-                <TodayPlan plan={snap.plan} />
-              ) : isNew ? (
-                <Welcome onAddCourse={() => setAddingCourse(true)} />
+                <TodayPlan plan={snap.plan.slice(0, 1)} />
+
               ) : (
                 <div className="panel p-6">
                   <p className="font-display text-[1.3rem]">You’re caught up.</p>
@@ -225,51 +196,53 @@ function ClassicAcademy() {
               </div>
             </section>
           )}
-        </div>
+          <details className="border-t border-line pt-4">
+            <summary className="cursor-pointer font-medium">Study plan, deadlines and progress</summary>
+            <div className="mt-4 space-y-6">
+              {snap.plan.length > 1 && <TodayPlan plan={snap.plan.slice(1)} />}
+          {last && (
+            <section aria-labelledby="last-title" className="order-1">
+              <h2 id="last-title" className="text-[1.5rem]">
+                Since last time
+              </h2>
+              <div className="panel mt-4 p-5 sm:p-6">
+                <p className="text-[0.88rem] text-ink-soft">
+                  Quick Check{last.courseName ? ` · ${last.courseName}` : ''} ·{' '}
+                  {new Date(last.lastActiveAt).toLocaleDateString('en-US', {
+                    weekday: 'long',
+                    month: 'short',
+                    day: 'numeric',
+                  })}
+                </p>
+                <div className="mt-2">
+                  <Closure summary={last.summary} compact />
+                </div>
+                <Link
+                  href={`/sessions/${last.sessionId}`}
+                  className="mt-3 inline-block text-forest underline underline-offset-4"
+                >
+                  {last.status === 'active' ? 'Pick up where you stopped' : 'See the whole closure'}
+                </Link>
+              </div>
+            </section>
+          )}
 
-        <div className="contents lg:block lg:min-w-0 lg:space-y-10">
-          <div className="order-2">
-            <Deadlines deadlines={snap.deadlines} courses={snap.courses} onChange={load} />
-          </div>
-          <div className="order-5">
-            <LearningProfile learner={snap.learner} />
-          </div>
+              <Deadlines deadlines={snap.deadlines} courses={snap.courses} onChange={load} />
+              <LearningProfile learner={snap.learner} />
+            </div>
+          </details>
         </div>
-      </div>
+      )}
     </AppShell>
   )
 }
 
 function Welcome({ onAddCourse }: { onAddCourse: () => void }) {
-  const steps = [
-    { title: 'Add your courses', body: 'The classes you’re taking this term.' },
-    { title: 'Upload material', body: 'Slides or a recording from one class. Theo turns it into a lesson.' },
-    { title: 'Add your next exam', body: 'Theo uses the date to decide what to study first.' },
-  ]
   return (
-    <div className="panel p-6 sm:p-8">
-      <p className="font-display text-[1.5rem]">Set up your academy</p>
-      <ol className="mt-5 space-y-4">
-        {steps.map((s, i) => (
-          <li key={s.title} className="flex gap-4">
-            <span className="font-display text-[1.4rem] leading-none text-gold-deep" aria-hidden="true">
-              {i + 1}
-            </span>
-            <div>
-              <p className="font-medium">{s.title}</p>
-              <p className="text-[0.92rem] text-ink-soft">{s.body}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <button type="button" className="btn btn-primary" onClick={onAddCourse}>
-          Add your first course
-        </button>
-        <Link href="/demo" className="btn btn-quiet no-underline">
-          Try a 5-minute lesson
-        </Link>
-      </div>
-    </div>
+    <section className="panel max-w-2xl p-6 sm:p-8">
+      <h2 className="font-display text-2xl">Start with one course</h2>
+      <p className="mt-2 text-ink-soft">Choose a class you’re taking. Then add its slides or notes for your first lesson.</p>
+      <button type="button" className="btn btn-primary mt-4" onClick={onAddCourse}>Add your first course</button>
+    </section>
   )
 }

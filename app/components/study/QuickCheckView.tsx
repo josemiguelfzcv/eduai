@@ -351,7 +351,7 @@ const VERDICT: Record<string, { title: string; tone: string; mark: 'right' | 'wr
   partial: { title: 'Partly right.', tone: 'text-gold-deep', mark: null },
   incorrect: { title: 'Not quite.', tone: 'text-terracotta', mark: 'wrong' },
   unclear: {
-    title: 'That couldn’t be read as one answer, so it counts neither way.',
+    title: 'This answer was not scored.',
     tone: 'text-ink-soft',
     mark: null,
   },
@@ -371,8 +371,7 @@ function AnsweredQuestion(p: {
 }) {
   const item = p.step.item
   const final = p.step.answers.find((a) => a.final)
-  const v = VERDICT[p.result.verdict] ?? VERDICT.incorrect
-  const correctLetter = p.result.verdict === 'correct' && final ? final.answer.trim().toUpperCase() : null
+  const v = p.result.uncertain ? VERDICT.unclear : VERDICT[p.result.verdict] ?? VERDICT.unclear
   const label = item.round ? 'New problem' : `Question ${p.number} of ${p.total}`
   return (
     <section aria-live="polite">
@@ -382,7 +381,7 @@ function AnsweredQuestion(p: {
           {item.choices.map((choice, i) => {
             const letter = LETTERS[i]
             const mine = final?.answer.trim().toUpperCase() === letter
-            const state = mine ? (correctLetter ? 'right' : 'wrong') : 'idle'
+            const state = mine ? v.mark ?? 'picked' : 'idle'
             return (
               <div
                 key={letter}
@@ -391,6 +390,7 @@ function AnsweredQuestion(p: {
                 }`}
               >
                 <Letter letter={letter} state={state} />
+                {mine && <span className="sr-only">Your answer</span>}
                 <MathInline text={choice} className="pt-0.5 text-[1.02rem]" />
               </div>
             )
@@ -411,7 +411,7 @@ function AnsweredQuestion(p: {
           {v.mark && !p.result.dontKnow && <Mark kind={v.mark} />}
           {p.result.dontKnow ? 'That’s fine. Here’s how it works.' : v.title}
         </p>
-        {p.result.feedback && !p.result.dontKnow && (
+        {p.result.feedback && !p.result.dontKnow && !p.result.uncertain && (
           <MathText text={p.result.feedback} className="mt-2 max-w-[62ch] text-[1.02rem]" />
         )}
         {p.result.uncertain && (
@@ -420,7 +420,7 @@ function AnsweredQuestion(p: {
           </p>
         )}
         {final?.solution && !p.teachingNext && (
-          <details className="mt-4" open={p.result.verdict !== 'correct'}>
+          <details className="mt-4" open={!p.result.uncertain && p.result.verdict !== 'correct'}>
             <summary className="cursor-pointer text-[0.95rem] text-forest underline underline-offset-4">
               How to solve it
             </summary>

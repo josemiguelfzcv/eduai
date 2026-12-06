@@ -1,6 +1,8 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import { SidebarIcon } from '../learn/icons'
 import { GlobalSidebar, SidebarRail } from './Sidebar'
 import { TopBar } from './TopBar'
 import { useMedia, usePreference, usePreferenceNumber, within } from './store'
@@ -67,7 +69,7 @@ export function useWorkspaceTone() {
 
 export function AcademyShell({ children }: { children: React.ReactNode }) {
   const [sidebar, setSidebar] = usePreference('lyceo.nav.sidebar', 'open', ['open', 'rail'] as const)
-  const [ask, setAsk] = usePreference('lyceo.learn.ask', 'open', ['open', 'closed'] as const)
+  const [ask, setAsk] = usePreference('lyceo.learn.ask', 'closed', ['open', 'closed'] as const)
   const [askWidth, setAskWidth] = usePreferenceNumber('lyceo.learn.ask.width', ASK.width, ASK.min, ASK.max)
   // The width while the edge is being dragged; it is kept once the drag ends.
   const [dragged, setDragged] = useState<number | null>(null)
@@ -76,6 +78,10 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
   const [tone, setTone] = useState<Tone>('classic')
   const [animate, setAnimate] = useState(false)
   // Wide desktops keep Ask Lyceo beside the page; narrower laptop screens open it over the page.
+  const compact = useMedia('(max-width: 767px)')
+  const menu = useRef<HTMLDialogElement>(null)
+  const path = usePathname()
+  useEffect(() => { menu.current?.close() }, [path, compact])
   const wide = useMedia('(min-width: 1280px)')
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const holdScene = useCallback(() => () => {}, [])
@@ -123,12 +129,12 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
       <div
         data-student-workspace=""
         data-tone={tone}
-        className={`relative flex h-dvh min-w-[1024px] flex-col overflow-hidden text-ink ${
+        className={`relative flex h-dvh w-full min-w-0 flex-col overflow-hidden text-ink ${
           tone === 'workspace' ? 'bg-ws-page' : 'bg-[#f8f1e6]'
         }`}
       >
         <TopBar
-          left={open ? SIDEBAR_OPEN : SIDEBAR_RAIL}
+          left={compact ? 0 : open ? SIDEBAR_OPEN : SIDEBAR_RAIL}
           height={HEADER}
           motion={motion}
           scrolled={scrolled}
@@ -137,7 +143,20 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
         />
 
         <div className="relative flex min-h-0 flex-1">
-          <nav
+          {compact && <>
+            <button type="button" onClick={() => menu.current?.showModal()} aria-label="Open navigation"
+              aria-haspopup="dialog" className="absolute left-3 top-3 z-30 grid size-10 place-items-center rounded-lg bg-[#fdf9f2] text-grove">
+              <SidebarIcon size={20} />
+            </button>
+            <dialog ref={menu} aria-label="Academy navigation"
+              className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(85vw,300px)] border-0 bg-[#173b25] p-0 text-ivory backdrop:bg-black/35"
+              onClick={e => { if (e.target === e.currentTarget) menu.current?.close() }}>
+              <nav id="app-sidebar" aria-label="Lyceo" className="h-full">
+                <GlobalSidebar onCollapse={() => menu.current?.close()} />
+              </nav>
+            </dialog>
+          </>}
+          {!compact && <nav
             id="app-sidebar"
             aria-label="Lyceo"
             style={{ width: open ? SIDEBAR_OPEN : SIDEBAR_RAIL }}
@@ -148,7 +167,7 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
             ) : (
               <SidebarRail onExpand={() => setSidebar('open')} />
             )}
-          </nav>
+          </nav>}
 
           <main className="relative flex min-w-0 flex-1">
             <div

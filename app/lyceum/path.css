@@ -1,0 +1,545 @@
+.campus {
+  --ink: #203d31;
+  --muted: #56675c;
+  container-type: inline-size;
+  max-width: 1230px;
+  margin: auto;
+  color: var(--ink);
+}
+.campus-crumb {
+  margin: 0 0 20px;
+}
+.campus-crumb a,
+.lesson-course {
+  color: #446450;
+  font-size: 13px;
+}
+.campus-crumb a:hover,
+.lesson-course:hover {
+  text-decoration: underline;
+}
+.trail-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 0.54fr) minmax(0, 1.46fr);
+  align-items: start;
+  gap: clamp(24px, 4cqw, 56px);
+}
+.trail-sidebar {
+  position: sticky;
+  top: 22px;
+  padding: 13px 0 16px;
+}
+.campus .campus-subject {
+  color: #59715e;
+  text-transform: uppercase;
+  font-weight: 620;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+.ly-workspace .campus h1 {
+  font-size: clamp(44px, 5.1cqw, 65px);
+  font-weight: 480;
+  line-height: 1;
+  letter-spacing: -0.047em;
+  margin: 14px 0 12px;
+  text-wrap: balance;
+}
+.campus .campus-aim {
+  font-size: 15px;
+  line-height: 1.55;
+  color: #54645a;
+  max-width: 34ch;
+}
+.ly-workspace .campus-start {
+  margin: 20px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 15px;
+  border: 0;
+  background: #254c3b;
+  color: #fffcf0;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.campus-start:hover {
+  background: #183c2c;
+}
+.campus-progress {
+  padding: 13px 0 19px;
+  border-bottom: 1px solid #d5d8c9;
+}
+.campus-progress > div {
+  display: flex;
+  justify-content: space-between;
+  color: #3f5547;
+  font-size: 12px;
+}
+.campus-progress b {
+  font-weight: 570;
+}
+.campus-progress progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: 3px;
+  background: #d7dbce;
+  color: #4f755a;
+  margin: 8px 0 5px;
+  overflow: hidden;
+}
+.campus-progress progress::-webkit-progress-bar {
+  background: #d7dbce;
+}
+.campus-progress progress::-webkit-progress-value {
+  background: #4f755a;
+}
+.campus-progress progress::-moz-progress-bar {
+  background: #4f755a;
+}
+.campus-progress small {
+  font-size: 12px;
+  color: #596b5c;
+}
+.campus-desktop-index {
+  padding: 22px 0 0;
+}
+.ly-workspace .campus-desktop-index h2 {
+  font-size: 23px;
+  font-weight: 500;
+}
+.campus-desktop-index ol,
+.trail-lessons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.campus-desktop-index ol {
+  margin-top: 10px;
+}
+.ly-workspace .campus-desktop-index button {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  padding: 8px 0;
+  width: 100%;
+  color: #58675b;
+  border: 0;
+  background: transparent;
+}
+.campus-desktop-index button span {
+  font-size: 11px;
+  color: #73836f;
+  font-variant-numeric: tabular-nums;
+}
+.ly-workspace .campus-desktop-index [aria-current] {
+  font-weight: 650;
+  color: #20593d;
+}
+.campus-desktop-index button:hover {
+  text-decoration: underline;
+}
+.campus-mobile-nav {
+  display: none;
+}
+.trail-sheet {
+  min-width: 0;
+  border: 1px solid #b7c3ac;
+  border-radius: 13px;
+  overflow: clip;
+  background: #ecedda;
+  box-shadow: 0 5px 18px #314c3420;
+}
+.trail-heading,
+.lesson-map-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trail-heading {
+  padding: 12px 21px;
+  background: #244c3d;
+  color: #fff9e4;
+}
+.ly-workspace .trail-heading h2 {
+  font-size: 27px;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+.trail-heading > span {
+  font-size: 12px;
+  color: #dce6d4;
+}
+.trail-canvas {
+  background-color: #d5dec6;
+  background-size: 100% 100%;
+  background-position: center;
+  position: relative;
+}
+.campus-region {
+  position: relative;
+  height: clamp(285px, 29.5cqw, 360px);
+  scroll-margin-top: 8px;
+}
+.campus-section-head {
+  position: absolute;
+  left: 3%;
+  top: 5%;
+  padding: 4px 8px 6px;
+  background: #faf7e9ec;
+  border-left: 2px solid #b37b52;
+  border-radius: 0 5px 5px 0;
+  max-width: 72%;
+  pointer-events: none;
+  z-index: 1;
+}
+.campus-section-head span {
+  font-size: 9px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-weight: 650;
+  color: #83583f;
+}
+.ly-workspace .campus-section-head h2 {
+  font-size: clamp(22px, 2.3cqw, 30px);
+  line-height: 1.05;
+  font-weight: 480;
+  margin-top: 2px;
+}
+.trail-line,
+.trail-lessons {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.trail-line path {
+  vector-effect: non-scaling-stroke;
+  fill: none;
+  stroke-linejoin: round;
+}
+.trail-verge {
+  stroke: #fff9e6;
+  stroke-width: 9;
+}
+.trail-track {
+  stroke: #54816b;
+  stroke-width: 3.6;
+}
+.campus-region:nth-child(even) .trail-track {
+  stroke: #456f61;
+}
+.campus-stop {
+  position: absolute;
+  left: var(--station-x);
+  top: var(--station-y);
+  width: 0;
+  height: 0;
+  pointer-events: auto;
+}
+.ly-workspace .campus-stop button {
+  position: absolute;
+  top: 0;
+  left: -20px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 43cqw;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  text-align: left;
+  color: #254331;
+}
+.trail-pin,
+.lesson-station span {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid #567260;
+  background: #f7f6e7;
+  color: #395847;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.trail-pin {
+  width: 40px;
+  height: 40px;
+  box-shadow: 0 0 0 3px #faf6dfc9;
+}
+.campus-stop.current .trail-pin,
+.lesson-station.here span {
+  border-color: #fff4cc;
+  background: #1a523d;
+  color: #fff9df;
+  box-shadow: 0 0 0 2px #305641;
+}
+.campus-stop.done .trail-pin {
+  background: #d6e4d2;
+}
+.trail-tag {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: #f9f8eaf2;
+  padding: 5px 9px;
+  border-radius: 5px;
+  box-shadow: 0 1px 2px #243d2829;
+}
+.trail-tag strong {
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 590;
+}
+.trail-tag small {
+  color: #3b624d;
+  font-size: 10px;
+}
+.campus-stop button:hover .trail-tag {
+  background: #fffef5;
+  text-decoration: underline;
+}
+.campus-complete {
+  padding: 12px 18px;
+  background: #ecf0de;
+  color: #315641;
+  font-weight: 600;
+}
+.ly-workspace .lyceum-brandbar {
+  margin: calc(-1 * var(--ly-page-padding)) calc(-1 * var(--ly-page-padding)) clamp(18px, 2.1vw, 32px);
+  background: #173c30;
+  color: #fff8e6;
+  padding: 10px var(--ly-page-padding);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lyceum-brandbar a {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font: 500 31px/1 var(--font-newsreader, Newsreader, Georgia, serif);
+  letter-spacing: -0.035em;
+}
+.lyceum-brandbar > a img {
+  width: 39px;
+  height: 30px;
+}
+.lyceum-brandbar > span {
+  border-left: 1px solid #788b7d;
+  padding-left: 14px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 10px;
+  font-weight: 620;
+  color: #e8ddbe;
+}
+.ly-workspace .ly-monogram img {
+  width: 26px;
+  height: auto;
+  display: block;
+}
+.lesson-mast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 32%);
+  align-items: center;
+  gap: 30px;
+  margin-bottom: 22px;
+}
+.lesson-mast .ly-heading {
+  margin: 0;
+}
+.lesson-course {
+  display: inline-block;
+  margin-top: 8px;
+}
+.lesson-map {
+  background: #faf8ed;
+  border: 1px solid #bec7b4;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.lesson-map-top {
+  padding: 7px 12px;
+  border-bottom: 1px solid #d1d6c4;
+}
+.lesson-map-top strong {
+  font-size: 16px;
+  font-weight: 530;
+  font-family: var(--font-newsreader, Newsreader, Georgia, serif);
+}
+.ly-workspace .lesson-map-top .ly-back {
+  font-size: 12px;
+  font-weight: 550;
+  color: #30543e;
+  margin: 0;
+  display: inline-block;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lesson-route {
+  position: relative;
+  height: 68px;
+  background-size: 100% auto;
+  background-color: #dce4cd;
+}
+.lesson-route .trail-verge {
+  stroke-width: 6px;
+}
+.lesson-route .trail-track {
+  stroke-width: 2.6px;
+}
+.lesson-station {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.lesson-station span {
+  width: 25px;
+  height: 25px;
+  font-size: 10px;
+  border-width: 1.5px;
+}
+.ly-workspace .lesson-map > p {
+  padding: 4px 12px;
+  font-size: 11px;
+  color: #536353;
+}
+.lesson-map > p span {
+  padding: 0 2px;
+}
+@container (max-width:750px) {
+  .trail-layout {
+    grid-template-columns: minmax(175px, 0.6fr) minmax(0, 1.4fr);
+    gap: 22px;
+  }
+  .campus-stop button .trail-tag {
+    max-width: 22cqw;
+  }
+  .campus-section-head {
+    max-width: 88%;
+  }
+}
+@container (max-width:620px) {
+  .campus-crumb {
+    margin-bottom: 8px;
+  }
+  .trail-layout {
+    display: block;
+  }
+  .trail-sidebar {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding: 4px 0 14px;
+  }
+  .campus-subject,
+  .trail-sidebar h1,
+  .campus-aim {
+    grid-column: 1/-1;
+  }
+  .ly-workspace .campus h1 {
+    font-size: clamp(38px, 8.5cqw, 48px);
+    margin: 5px 0;
+  }
+  .campus .campus-aim {
+    max-width: 100%;
+    font-size: 14px;
+  }
+  .ly-workspace .campus-start {
+    justify-self: start;
+    margin: 10px 0 0;
+  }
+  .campus-progress {
+    border: 0;
+    align-self: center;
+    padding: 7px 0 0;
+  }
+  .campus-progress small {
+    font-size: 10px;
+  }
+  .campus-desktop-index {
+    display: none;
+  }
+  .campus-mobile-nav {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 11px;
+    font-size: 12px;
+    color: #4e6254;
+  }
+  .campus-mobile-nav select {
+    font: inherit;
+    min-height: 32px;
+    max-width: 85%;
+    border: 1px solid #c4cbb9;
+    background: #f7f7eb;
+    color: #34553e;
+    border-radius: 5px;
+    padding: 4px;
+  }
+  .trail-heading {
+    padding: 9px 12px;
+  }
+  .ly-workspace .trail-heading h2 {
+    font-size: 24px;
+  }
+  .trail-heading > span {
+    font-size: 11px;
+  }
+  .campus-region {
+    height: 285px;
+  }
+  .campus-section-head {
+    top: 4%;
+  }
+  .ly-workspace .campus-stop button {
+    max-width: 46cqw;
+    left: -15px;
+    gap: 5px;
+  }
+  .trail-pin {
+    width: 30px;
+    height: 30px;
+    font-size: 11px;
+  }
+  .campus-stop button .trail-tag {
+    max-width: unset;
+    padding: 4px 6px;
+  }
+  .trail-tag strong {
+    font-size: 12px;
+  }
+}
+@media (max-width: 720px) {
+  .lesson-mast {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .lesson-route {
+    height: 60px;
+  }
+}

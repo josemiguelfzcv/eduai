@@ -241,6 +241,19 @@ describe('writing a section, end to end', () => {
 
   test('flag on: the section is asked for with what is established about the student, and kept once', async () => {
     const { s, db, tables } = await seed('S3', ['s1', 's2'])
+    const client = db as unknown as { from: (table: string) => Record<string, (...args: unknown[]) => unknown> }
+    const from = client.from
+    let historyReads = 0
+    client.from = (table) => {
+      const q = from(table)
+      if (table !== 'session_events') return q
+      let continuedPage = false
+      const gt = q.gt
+      const then = q.then
+      q.gt = (key, value) => { if (key === 'id') continuedPage = true; return gt(key, value) }
+      q.then = (resolve, reject) => { if (!continuedPage) historyReads++; return then(resolve, reject) }
+      return q
+    }
     process.env.LYCEO_ADAPTIVE = 'on'
     process.env.LYCEO_FIGURES = 'on'
     console.log = () => {}
@@ -253,6 +266,7 @@ describe('writing a section, end to end', () => {
     assert.match(seen[0].text, /Questions they asked while reading this lesson/)
     assert.doesNotMatch(seen[0].text, /Use a normal pace/)
     assert.equal(tables.lesson_sections.filter((r) => r.section_id === 's3' && r.status === 'complete').length, 1)
+    assert.equal(historyReads, 1, 'the public view and section memory share one scoped history read')
     // Asked again, it is returned as it was kept: nothing is written twice.
     const again = await writeSection(db, s.userId, TARGET.id, 's3', CLOCK)
     assert.equal(seen.length, 1)
@@ -303,22 +317,19 @@ describe('writing a section, end to end', () => {
 })
 
 describe('what is known about the student never stands between them and their lesson', () => {
-  /** The student's answers can't be read when asked for by owner, which only the memories do. */
+  /** The memory profile can't be read; the public view's separate preferred-depth query still succeeds. */
   const withoutMemories = (db: unknown) => {
     const client = db as { from: (table: string) => Record<string, (...args: unknown[]) => unknown> }
     const real = client.from
     client.from = (table: string) => {
       const q = real(table)
-      if (table !== 'session_events') return q
-      let byOwner = false
-      const eq = q.eq
-      const then = q.then
-      q.eq = (key: unknown, value: unknown) => {
-        if (key === 'user_id') byOwner = true
-        return eq(key, value)
+      if (table !== 'users') return q
+      const select = q.select
+      q.select = (columns: unknown) => {
+        if (typeof columns === 'string' && columns.includes('career'))
+          q.maybeSingle = async () => ({ data: null, error: { code: 'XX000', message: 'the memory profile cannot be read' } })
+        return select(columns)
       }
-      q.then = (resolve: unknown, reject: unknown) =>
-        byOwner ? Promise.resolve({ data: null, error: { code: 'XX000', message: 'the answers cannot be read' } }).then(resolve as never, reject as never) : then(resolve, reject)
       return q
     }
   }

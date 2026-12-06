@@ -1,9 +1,10 @@
+import Link from 'next/link'
 import { LANDING } from '../../lib/art'
 import { LyceoMark } from '../LyceoMark'
 
 // Section 4, as the approved design: a 1920 × 819 frame of the academy's landscape that scales with the window, the
 // words on its sky at the left, and Lyceo's mark carved into the stone at the right. Positions are measured on that
-// frame, so sizes are in cqw of the section. The Lyceum isn't built yet, and the section says so.
+// frame, so sizes are in cqw of the section.
 
 const v = (px: number) => `${((px / 1920) * 100).toFixed(3)}cqw`
 
@@ -61,7 +62,6 @@ export function LyceumSection() {
       >
         <span aria-hidden="true" className="inline-block bg-[#9b6608]" style={{ width: v(33), height: v(3) }} />
         The Lyceum
-        <span className="sr-only"> (coming soon)</span>
       </p>
       <h2
         id="lyceum-title"
@@ -78,12 +78,12 @@ export function LyceumSection() {
       >
         A living academy of ideas, disciplines, and discovery.
       </p>
-      <p
+      <Link href="/lyceum"
         className="absolute m-0 inline-flex items-center justify-center rounded-full border-2 border-[#e9b043] bg-[rgba(38,40,36,0.6)] font-sans font-semibold text-[#ecb24a] backdrop-blur-[1px]"
         style={{ left: v(345), top: v(390), width: v(224), height: v(60), fontSize: v(21) }}
       >
-        Coming Soon
-      </p>
+        Explore courses
+      </Link>
     </section>
   )
 }

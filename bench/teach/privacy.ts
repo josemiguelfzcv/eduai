@@ -52,7 +52,9 @@ export type PrivateUse = {
  * Returns the real path of `p` if private benchmark files may be kept there, and throws PrivatePathError otherwise.
  */
 export function privatePath(p: string, use: PrivateUse) {
-  const root = use.root ?? repoRoot()
+  // Explicit roots may use an alias such as /var -> /private/var on macOS.
+  // Git-relative paths and containment checks must use the same real root as the output.
+  const root = realpathSync(use.root ?? repoRoot())
   const real = realPath(p)
   const privateRoot = realPath(join(root, 'bench', 'private'))
   if (within(real, privateRoot)) {

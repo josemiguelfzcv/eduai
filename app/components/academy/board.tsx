@@ -29,7 +29,7 @@ export function ModulePage({
   children,
 }: {
   title: string
-  description: string
+  description?: string
   /** A name for the page's own styles (My Academy's board has a layout of its own). */
   className?: string
   children: React.ReactNode
@@ -63,7 +63,7 @@ export function ModulePage({
           <h1 className="font-display text-[clamp(2.1rem,2.7vw,2.55rem)] font-semibold leading-[1.1] tracking-[-0.012em] text-[#1c3a26]">
             {title}
           </h1>
-          <p className="mt-1.5 max-w-[58rem] text-[1rem] leading-[1.4] text-[#3a3f38]">{description}</p>
+          {description && <p className="mt-1.5 max-w-[58rem] text-[1rem] leading-[1.4] text-[#3a3f38]">{description}</p>}
         </header>
         <div className="mt-4 space-y-4">{children}</div>
       </div>

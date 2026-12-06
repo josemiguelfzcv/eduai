@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { APICallError } from 'ai'
 import { escalation, route, type AskSignals } from '../app/lib/server/model-routing'
 import { ModelConfigError, outputRoom, providerOf, providerOptions, requireKey } from '../app/lib/server/models'
-import { failureOf, withFallback } from '../app/lib/server/model-call'
+import { failedBeforeProvider, failureOf, withFallback } from '../app/lib/server/model-call'
 import { estimateModelUsd } from '../app/lib/server/budget'
 import { modelCost, openaiCost } from '../app/lib/server/usage'
 
@@ -149,6 +149,65 @@ describe('provider failures', () => {
       /study limit/,
     )
     assert.equal(tried, 1)
+  })
+
+  test('a genuine primary configuration or budget refusal remains safe before-provider failure', async () => {
+    let requests = 0
+    await assert.rejects(withFallback(rt, async () => { requests++; return 'unused' }, {}), (err) => {
+      assert.ok(err instanceof ModelConfigError)
+      assert.equal(failedBeforeProvider(err), true)
+      return true
+    })
+    assert.equal(requests, 0)
+    const { UsageLimitError } = await import('../app/lib/server/budget')
+    const refused = new UsageLimitError('daily')
+    await assert.rejects(withFallback(rt, async () => { requests++; throw refused }, env), (err) => {
+      assert.equal(err, refused)
+      assert.equal(failedBeforeProvider(err), true)
+      return true
+    })
+    assert.equal(requests, 1, 'no fallback after a primary budget refusal')
+    assert.equal(failedBeforeProvider(apiError(500)), false)
+    assert.equal(failedBeforeProvider(new DOMException('Stopped after dispatch', 'AbortError')), false)
+  })
+
+  test('a missing fallback key cannot turn an uncertain primary into a safe retry', async () => {
+    let requests = 0
+    await assert.rejects(withFallback(rt, async () => {
+      requests++
+      throw new Error('Primary response was lost after dispatch')
+    }, { OPENAI_API_KEY: 'test-only' }), (err) => {
+      assert.ok(err instanceof ModelConfigError, 'preserve the original setup error for the existing UI')
+      assert.match(err.message, /ANTHROPIC_API_KEY/)
+      assert.equal(failureOf(err).kind, 'config')
+      assert.equal(failedBeforeProvider(err), false)
+      return true
+    })
+    assert.equal(requests, 1)
+  })
+
+  test('a fallback budget refusal retains uncertainty and preserves the exact original error', async () => {
+    const { UsageLimitError } = await import('../app/lib/server/budget')
+    const refused = new UsageLimitError('daily')
+    const tried: string[] = []
+    await assert.rejects(withFallback(rt, async (model) => {
+      tried.push(model)
+      if (model === rt.model) throw new Error('Primary response was lost after dispatch')
+      throw refused
+    }, env), (err) => {
+      assert.equal(err, refused)
+      assert.equal(refused.status, 429)
+      assert.equal(failureOf(err).kind, 'refused')
+      assert.equal(failedBeforeProvider(err), false)
+      return true
+    })
+    assert.deepEqual(tried, [rt.model, rt.fallback])
+    // A higher-level routed call propagates the same error rather than forgetting the earlier uncertainty.
+    await assert.rejects(withFallback(rt, async () => { throw refused }, env), (err) => {
+      assert.equal(err, refused)
+      assert.equal(failedBeforeProvider(err), false)
+      return true
+    })
   })
 })
 

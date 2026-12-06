@@ -347,3 +347,11 @@
     aspect-ratio: 2.35;
   }
 }
+
+.academy-details { padding: 14px 16px; border-block: 1px solid #ddd4c6; }
+@media (max-width: 767px) {
+  .academy-details .divide-x { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .academy-dashboard > div:last-child { padding-inline: 16px; }
+}
+.academy-details > summary { cursor: pointer; font-weight: 600; color: #284e39; }
+.academy-focus { max-width: 58rem; border-left: 4px solid #ad8733; }

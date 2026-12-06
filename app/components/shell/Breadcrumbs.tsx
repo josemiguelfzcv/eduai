@@ -44,6 +44,8 @@ export function useCrumbs(): Crumb[] {
   if (path.startsWith('/study-plan')) return [home, { label: 'Study Plan' }]
   if (path === '/notes') return [home, { label: 'Note taking' }]
   if (path === '/group-study') return [home, { label: 'Group Study' }]
+  if (path.startsWith('/group-study/rooms/')) return [home, { label: 'Group Study', href: '/group-study' }, { label: 'Study session' }]
+  if (path === '/group-study/practice') return [home, { label: 'Group Study', href: '/group-study' }, { label: 'Practice rounds' }]
   // One way of studying together, under the gallery.
   const mode = path.match(/^\/group-study\/([a-z-]+)\/?$/)?.[1]
   if (mode && isGroupMode(mode)) return [home, { label: 'Group Study', href: '/group-study' }, { label: GROUP_MODES[mode] }]

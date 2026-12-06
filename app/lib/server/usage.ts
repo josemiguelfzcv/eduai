@@ -1,5 +1,6 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
+import { currentUsageContext, type UsageContext } from './usage-context'
 
 /**
  * Usage and cost of every paid AI call, written as one JSON line per call to the server logs
@@ -60,7 +61,7 @@ export type TokenCounts = {
   cacheWriteTokens: number
 }
 
-export type UsageEvent = {
+export type UsageEvent = UsageContext & {
   task: string
   provider: 'anthropic' | 'elevenlabs' | 'openai'
   model: string
@@ -83,7 +84,12 @@ export type UsageEvent = {
   escalatedFrom?: string
 }
 
-export type UsageRecord = Omit<UsageEvent, 'userId'> & { user: string | null; costUsd: number | null }
+export type UsageRecord = Omit<UsageEvent, 'userId'> & {
+  user: string | null
+  costUsd: number | null
+  /** Unknown is not free; the budget retains its conservative reservation until reconciliation. */
+  costStatus: 'known' | 'unknown'
+}
 
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6
 
@@ -134,12 +140,18 @@ export function tokensFromSdk(usage: {
   inputTokens?: number
   outputTokens?: number
   inputTokenDetails?: { noCacheTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }
-}): TokenCounts {
+}): TokenCounts | undefined {
+  const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
+  // Some SDK errors/results have missing usage. Never turn missing counters into a measured zero-cost call.
+  if (!usage || !count(usage.outputTokens)) return undefined
+  if (!count(usage.inputTokens) && !count(usage.inputTokenDetails?.noCacheTokens)) return undefined
   const cacheReadTokens = usage.inputTokenDetails?.cacheReadTokens ?? 0
   const cacheWriteTokens = usage.inputTokenDetails?.cacheWriteTokens ?? 0
+  if (!count(cacheReadTokens) || !count(cacheWriteTokens)) return undefined
   const inputTokens =
     usage.inputTokenDetails?.noCacheTokens ?? Math.max(0, (usage.inputTokens ?? 0) - cacheReadTokens - cacheWriteTokens)
-  return { inputTokens, outputTokens: usage.outputTokens ?? 0, cacheReadTokens, cacheWriteTokens }
+  if (!count(inputTokens)) return undefined
+  return { inputTokens, outputTokens: usage.outputTokens, cacheReadTokens, cacheWriteTokens }
 }
 
 /** A stable, non-reversible tag so costs can be grouped per student without logging who they are. */
@@ -169,7 +181,8 @@ export function onUsage(listener: Listener) {
 
 export function recordUsage(event: UsageEvent): UsageRecord {
   const { userId, ...rest } = event
-  const record: UsageRecord = { ...rest, user: userTag(userId), costUsd: costOf(event) }
+  const costUsd = costOf(event)
+  const record: UsageRecord = { ...currentUsageContext(), ...rest, user: userTag(userId), costUsd, costStatus: costUsd === null ? 'unknown' : 'known' }
   if (process.env.LYCEO_USAGE_LOG !== 'off') console.log(JSON.stringify({ event: 'ai_usage', ...record }))
   for (const listener of listeners) listener(record)
   return record

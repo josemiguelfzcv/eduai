@@ -15,6 +15,10 @@ import type { Route } from './model-routing'
 
 export type Failure = 'config' | 'abort' | 'refused' | 'access' | 'provider'
 
+// Preserve the original error type/message for existing UX, while remembering that a failed provider preceded it.
+// In particular, a missing fallback key or its budget refusal does not prove the primary request did no work.
+const afterUncertainProvider = new WeakSet<object>()
+
 export function isAbort(err: unknown) {
   const name = (err as { name?: string } | null)?.name
   return name === 'AbortError' || name === 'TimeoutError'
@@ -32,6 +36,17 @@ export function failureOf(err: unknown): { kind: Failure; detail: string } {
     return { kind: status === 401 || status === 403 || status === 404 ? 'access' : 'provider', detail }
   }
   return { kind: 'provider', detail: err instanceof Error ? `${err.name}: ${err.message.slice(0, 200)}` : String(err) }
+}
+
+/**
+ * Whether a routed call failed in Lyceo's configuration/budget checks before any uncertain provider attempt.
+ * Use this for durable retry decisions, not failureOf alone: the final error can come from the fallback's setup
+ * after its primary already started. Ordinary provider failures and aborts are never assumed free or unstarted.
+ */
+export function failedBeforeProvider(err: unknown): boolean {
+  const kind = failureOf(err).kind
+  return (kind === 'config' || kind === 'refused')
+    && !(err !== null && typeof err === 'object' && afterUncertainProvider.has(err))
 }
 
 /**
@@ -59,8 +74,13 @@ export async function withFallback<T>(
         detail: failure.detail,
       }),
     )
-    requireKey(route.fallback, env)
-    return { value: await run(route.fallback, route.model), model: route.fallback, fallbackFrom: route.model }
+    try {
+      requireKey(route.fallback, env)
+      return { value: await run(route.fallback, route.model), model: route.fallback, fallbackFrom: route.model }
+    } catch (fallbackError) {
+      if (fallbackError !== null && typeof fallbackError === 'object') afterUncertainProvider.add(fallbackError)
+      throw fallbackError
+    }
   }
 }
 
@@ -70,17 +90,23 @@ export const modelName = (id: string) => MODEL_INFO[id]?.name ?? id
 /**
  * A response that streams events (stream-events.ts) while `run` works. `run` ends the answer with a "complete" or a
  * "failed" event; if it throws or returns without one, the browser is told it failed, with `failMessage`. The
- * student closing the page aborts `signal`.
+ * student closing the page aborts `signal`, unless finishOnDisconnect keeps the requested section running.
  */
 export function eventResponse(
   run: (emit: (e: StreamEvent) => void, signal: AbortSignal) => Promise<void>,
   failMessage: string,
+  options: {
+    /** Finish only the section already requested; a closed browser no longer discards that paid work. */
+    finishOnDisconnect?: boolean
+    /** Registered by the route through Next's after(). Best effort within maxDuration, not a durable worker. */
+    waitUntil?: (task: Promise<void>) => void
+  } = {},
 ): Response {
   const abort = new AbortController()
   const encoder = new TextEncoder()
   let open = true
   const body = new ReadableStream<Uint8Array>({
-    async start(controller) {
+    start(controller) {
       let ended = false
       const emit = (e: StreamEvent) => {
         if (!open || ended) return
@@ -91,24 +117,34 @@ export function eventResponse(
           open = false
         }
       }
-      try {
-        await run(emit, abort.signal)
-      } catch (err) {
-        if (!isAbort(err)) console.error('event stream failed', failureOf(err).detail)
-      }
-      if (!ended && !abort.signal.aborted) emit({ type: 'failed', message: failMessage, retryable: true })
-      if (open) {
-        open = false
+      // Defer starting work until the route has registered its lifetime with the platform.
+      const task = Promise.resolve().then(async () => {
         try {
-          controller.close()
-        } catch {
-          // Already closed by the browser.
+          if (!abort.signal.aborted) await run(emit, abort.signal)
+        } catch (err) {
+          if (!isAbort(err)) console.error('event stream failed', failureOf(err).detail)
         }
+        if (!ended && !abort.signal.aborted) emit({ type: 'failed', message: failMessage, retryable: true })
+        if (open) {
+          open = false
+          try {
+            controller.close()
+          } catch {
+            // Already closed by the browser.
+          }
+        }
+      })
+      try {
+        options.waitUntil?.(task)
+      } catch (err) {
+        abort.abort(err)
+        throw err
       }
+      return task
     },
     cancel() {
       open = false
-      abort.abort()
+      if (!options.finishOnDisconnect) abort.abort()
     },
   })
   return new Response(body, {

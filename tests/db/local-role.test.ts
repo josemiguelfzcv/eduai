@@ -348,20 +348,51 @@ describe('lyceo_local, a developer machine’s login on staging', { skip: skipRe
       // say): teach it, or the check would tell developers that staging is behind when it isn't.
       assert.deepEqual(absent, [])
       assert.ok(expected.relations.length >= 50)
-      assert.ok(new Set(expected.relations.map((r) => r.migration)).has(basename(MIGRATIONS.at(-1)!)))
+      // A migration may add only private functions. Its expectations must still reach the live probe.
+      const newest = MIGRATIONS.at(-1)!
+      const added = expectedOnStaging([{ name: basename(newest), text: readFileSync(newest, 'utf8') }])
+      assert.ok(added.relations.length + added.functions.length > 0, 'the newest migration is covered')
+      for (const relation of added.relations)
+        assert.ok(expected.relations.some((r) =>
+          r.schema === relation.schema && r.table === relation.table && r.column === relation.column
+          && r.migration === basename(newest)), 'the newest migration’s relation is covered')
+      for (const fn of added.functions)
+        assert.ok(expected.functions.includes(fn), `the newest migration’s ${fn} is covered`)
     })
 
     test('a staging database one migration behind is named as such, by the server role itself', async () => {
       const last = basename(MIGRATIONS.at(-1)!)
+      const prior = expectedOnStaging(
+        MIGRATIONS.slice(0, -1).map((file) => ({ name: basename(file), text: readFileSync(file, 'utf8') })),
+      )
+      const at = (r: (typeof expected.relations)[number]) => [r.schema, r.table, r.column].filter(Boolean).join('.')
+      const priorRelations = new Set(prior.relations.map(at))
+      const addedRelations = expected.relations.filter((r) => !priorRelations.has(at(r)))
+      const addedFunctions = expected.functions.filter((fn) => !prior.functions.includes(fn))
+      assert.ok(addedRelations.length + addedFunctions.length > 0, 'the latest migration adds a checked requirement')
       const behind = await createTestDb({ before: last })
       try {
         const results = await checkServerRole(behind.serverUrl, expected)
         const failed = results.filter((r) => r.result === 'FAIL')
+        const functionCheck = 'staging has the server functions this branch calls'
+        const relationCheck = 'staging has the tables and columns this branch reads'
         assert.deepEqual(
           failed.map((r) => r.check),
-          ['staging has the tables and columns this branch reads'],
+          [...(addedFunctions.length ? [functionCheck] : []), ...(addedRelations.length ? [relationCheck] : [])],
         )
-        assert.ok(failed[0].detail.includes(`not applied on staging: ${last}`))
+        if (addedRelations.length)
+          assert.ok(failed.find((r) => r.check === relationCheck)!.detail.includes(`not applied on staging: ${last}`))
+        if (addedFunctions.length) {
+          const detail = failed.find((r) => r.check === functionCheck)!.detail
+          const present = new Set((await behind.admin`
+            select p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+             where n.nspname = 'private'`).map((r) => r.name))
+          for (const fn of addedFunctions) {
+            assert.ok(!present.has(fn), `${fn} must be absent before its migration`)
+            assert.ok(detail.includes(fn), `the probe must name the missing ${fn}`)
+          }
+          assert.match(detail, /A migration is not applied there/)
+        }
       } finally {
         await behind.close()
       }

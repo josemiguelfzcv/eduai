@@ -61,7 +61,7 @@ describe('the Group Study widget', () => {
     // And the application says it above each of them to an account (in the showcase the strip already does).
     const page = read('app/components/group/GroupStudy.tsx')
     assert.match(page, /simulated === false && \(\s*<p className="group-preview" role="note">\s*<strong>Preview\.<\/strong>/)
-    assert.match(page, /with two simulated partners, Ana and Luis\. Sessions with your classmates are not open yet\./)
+    assert.match(page, /with two simulated partners, Ana and Luis\. Open Group Study to start a live session with classmates\./)
   })
 
   test('sends nothing anywhere, and keeps only the table’s notes and the relay’s language', () => {

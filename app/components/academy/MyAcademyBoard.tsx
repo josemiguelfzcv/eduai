@@ -44,6 +44,8 @@ import {
   Waiting,
 } from './board'
 import { kindLabel } from './format'
+import { StudyFocus } from './StudyFocus'
+import { LessonRows } from './LessonRows'
 import { SetupNotice } from './SetupNotice'
 
 // My Academy, as designed: the student's home. Four figures across the top, the lecture to pick up, what to study
@@ -52,8 +54,6 @@ import { SetupNotice } from './SetupNotice'
 //
 // Everything on it comes from the account that is open: its courses, its lectures and how far each was read, its
 // plan and its deadlines. The pictures are the only thing chosen here, and they are chosen by subject.
-
-const DESCRIPTION = 'Your courses, progress, and next steps.'
 
 /** The subjects that have a picture of their own. A course of any other subject keeps the cover it was given. */
 const PICTURED = new Set(['history', 'physics', 'math', 'art', 'computing'])
@@ -86,7 +86,7 @@ export function MyAcademyBoard() {
 
   if (!snapshot)
     return (
-      <ModulePage title="My Academy" description={DESCRIPTION} className="academy-dashboard">
+      <ModulePage title="My Academy" className="academy-dashboard">
         {problem?.setup ? (
           <SetupNotice />
         ) : problem ? (
@@ -188,192 +188,25 @@ export function MyAcademyBoard() {
   const newcomer = list.length === 0
 
   return (
-    <ModulePage title="My Academy" description={DESCRIPTION} className="academy-dashboard">
-      <StatStrip>
-        <Stat
-          icon={<CapIcon size={29} />}
-          value={`${list.length} ${list.length === 1 ? 'Course' : 'Courses'}`}
-          label="This term"
-        />
-        <Stat
-          icon={<Ring value={sections ? read / sections : 0} />}
-          value={loaded || sections ? percent(sections ? read / sections : 0) : '…'}
-          label="Overall progress"
-          title={`${read} of ${sections} lesson sections read, across your courses`}
-        />
-        <Stat
-          icon={<CalendarIcon size={29} />}
-          value={`${week.length} Upcoming ${week.length === 1 ? 'deadline' : 'deadlines'}`}
-          label="Next 7 days"
-        />
-        <Stat
-          icon={<ChartIcon size={29} />}
-          value={minutesLabel(minutes)}
-          label="In your study plan"
-          title="The time the next steps of your plan take"
-        />
-      </StatStrip>
-
+    <ModulePage title="My Academy" className="academy-dashboard">
       {newcomer ? (
-        <Card title="Set up your academy" subtitle="Three steps and Lyceo can plan your study.">
-          <ol className="m-0 grid list-none gap-5 p-0 sm:grid-cols-3">
-            {[
-              ['Add your courses', 'The classes you’re taking this term.'],
-              ['Add a lecture', 'Slides or a recording from one class. Lyceo turns it into a lesson.'],
-              ['Add your next exam', 'Lyceo uses the date to decide what to study first.'],
-            ].map(([title, body], i) => (
-              <li key={title} className="flex gap-4">
-                <span className="font-display text-[1.5rem] leading-none text-[#8a6412]" aria-hidden="true">
-                  {i + 1}
-                </span>
-                <span>
-                  <span className="block font-medium">{title}</span>
-                  <span className="block text-[0.92rem] text-[#4b4a43]">{body}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
-          <button type="button" className="btn btn-primary mt-6" onClick={() => setAdding(true)}>
+        <Card title="Start with one course" subtitle="Choose a class you’re taking. Then add its slides or notes for your first lesson.">
+          <button type="button" className="btn btn-primary mt-4" onClick={() => setAdding(true)}>
             Add your first course
           </button>
         </Card>
       ) : (
         <>
-          <div className="academy-feature-row">
-            <section aria-labelledby="academy-resume-heading" className="academy-resume">
-              {resume && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  className="academy-resume-art"
-                  decoding="async"
-                  src={resumeArt(resume.course, resume.lecture.title, art.thumb(resume.course.id))}
-                  alt=""
-                />
-              )}
-              <h2 id="academy-resume-heading">
-                <BookIcon size={24} />
-                Continue Learning
-              </h2>
-              {resume ? (
-                <div className="academy-resume-copy">
-                  <span className="academy-resume-course">
-                    <CourseGlyph course={resume.course} size={24} tone="subject" />
-                    <span>{[resume.course.code, resume.course.name].filter(Boolean).join(' · ')}</span>
-                  </span>
-                  <h3>{resume.lecture.title}</h3>
-                  <Link className="academy-resume-action" href={lectureHref(resume.course.id, resume.lecture)}>
-                    Resume lesson <ArrowRightIcon size={16} />
-                  </Link>
-                  <div className="academy-resume-progress">
-                    <progress
-                      aria-label="Lesson reading progress"
-                      value={resume.lecture.completed}
-                      max={Math.max(1, resume.lecture.sections)}
-                    />
-                    <span>{percent(resume.lecture.sections ? resume.lecture.completed / resume.lecture.sections : 0)}</span>
-                  </div>
-                </div>
-              ) : (
-                <p className="academy-resume-empty">
-                  {!loaded
-                    ? 'Opening your lectures'
-                    : reading.some((r) => r.lectures.length)
-                      ? 'You’ve read every lecture you added. Add the next one from its course.'
-                      : 'Add a lecture to one of your courses and Lyceo turns it into a lesson to read here.'}
-                </p>
-              )}
-            </section>
-
-            <Card icon={<TargetIcon size={25} />} title="What to study next" className="academy-next">
-              {snapshot.plan.length ? (
-                <ul className="m-0 list-none p-0">
-                  {snapshot.plan.slice(0, 3).map((a, i) => (
-                    <li key={a.key} className={i > 0 ? 'border-t border-[#ece2d1]' : ''}>
-                      <NextStep
-                        action={a}
-                        first={i === 0}
-                        course={list.find((c) => c.id === a.courseId)}
-                        code={codeOf(a.courseId, a.courseName)}
-                        starter={starter}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <EmptyNote>You’re caught up. New steps appear here as lectures and deadlines come in.</EmptyNote>
-              )}
-              {starter.error && (
-                <p role="alert" className="mb-0 mt-2 text-[0.9rem] text-terracotta">
-                  {starter.error}
-                </p>
-              )}
-            </Card>
-          </div>
-
-          <div className="academy-secondary-row">
-            <Card
-              icon={<CalendarIcon size={25} />}
-              title="Upcoming deadlines"
-              subtitle="Next 7 days across all courses."
-              action={<MoreLink href="/study-plan">View all</MoreLink>}
-            >
-              {week.length ? (
-                <ul className="m-0 list-none divide-y divide-[#ece2d1] p-0">
-                  {week.slice(0, 3).map((d) => (
-                    <li key={d.id} className="flex items-center gap-3 py-[3px] first:pt-0 last:pb-0">
-                      <DateTile iso={d.dueOn} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[0.98rem] font-medium leading-[1.3]">{d.title}</span>
-                        <span className="block truncate text-[0.88rem] leading-[1.35] text-[#4b4a43]">
-                          {codeOf(d.courseId, d.courseName)} · {kindLabel(d.kind)}
-                        </span>
-                      </span>
-                      <Tag>{d.daysLeft === 0 ? 'Today' : d.daysLeft === 1 ? 'Tomorrow' : `In ${d.daysLeft} days`}</Tag>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <EmptyNote>
-                  Nothing is due in the next 7 days.
-                  {upcoming[0] && ` Next: ${upcoming[0].title}, ${shortDay(upcoming[0].dueOn)}.`}
-                </EmptyNote>
-              )}
-            </Card>
-
-            <Card
-              icon={<ActivityIcon size={25} />}
-              title="Recent activity"
-              subtitle="Your latest learning progress."
-              action={<MoreLink href="/progress">View all</MoreLink>}
-            >
-              {activity.length ? (
-                <ul className="m-0 list-none divide-y divide-[#ece2d1] p-0">
-                  {activity.map((item) => (
-                    <li key={item.key}>
-                      <Link
-                        href={item.href}
-                        className="flex items-center gap-3 py-[3px] text-ink no-underline hover:text-[#1f4a2c]"
-                      >
-                        <span className="grid w-[30px] shrink-0 place-items-center text-[#1f4a2c]" aria-hidden="true">
-                          {item.done ? <Done /> : <BookIcon size={27} />}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[0.98rem] font-medium leading-[1.3]">{item.title}</span>
-                          <span className="block truncate text-[0.88rem] leading-[1.35] text-[#4b4a43]">
-                            {item.meta} · {dayLabel(item.at.slice(0, 10), today)}
-                          </span>
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : loaded ? (
-                <EmptyNote>Open a lecture or answer a Quick Check and it shows here.</EmptyNote>
-              ) : (
-                <Waiting />
-              )}
-            </Card>
-          </div>
+          <StudyFocus
+            lecture={resume && { title: resume.lecture.title, course: courseTitle(resume.course),
+              href: lectureHref(resume.course.id, resume.lecture), opened: !!resume.lecture.openedAt }}
+            action={snapshot.plan[0]}
+            starter={starter}
+            loading={!loaded && !list.some(c => academy?.problems[c.id])}
+            loadFailed={list.some(c => academy?.problems[c.id])}
+            course={list.length === 1 ? { id: list[0].id, name: courseTitle(list[0]) } : null}
+            hasMaterials={reading.some(r => r.lectures.length || details[r.course.id]?.materials?.length)}
+          />
 
           <section aria-labelledby="your-courses" className="@container">
             <div className="flex items-end justify-between gap-6">
@@ -384,9 +217,6 @@ export function MyAcademyBoard() {
                 >
                   Your Courses
                 </h2>
-                <p className="mt-0.5 text-[0.98rem] text-[#4b4a43]">
-                  All your courses in one place. Track progress, open course materials, and jump back in.
-                </p>
               </div>
               <div
                 role="group"
@@ -463,7 +293,177 @@ export function MyAcademyBoard() {
               </ul>
             )}
           </section>
+          <details className="academy-details">
+            <summary>Deadlines, study time and recent activity</summary>
+            <div className="mt-4 grid gap-5">
+              <StatStrip>
+                <Stat
+                  icon={<CapIcon size={29} />}
+                  value={`${list.length} ${list.length === 1 ? 'Course' : 'Courses'}`}
+                  label="This term"
+                />
+                <Stat
+                  icon={<Ring value={sections ? read / sections : 0} />}
+                  value={loaded || sections ? percent(sections ? read / sections : 0) : '…'}
+                  label="Lecture sections read"
+                  title={`${read} of ${sections} lesson sections read, across your courses`}
+                />
+                <Stat
+                  icon={<CalendarIcon size={29} />}
+                  value={`${week.length} Upcoming ${week.length === 1 ? 'deadline' : 'deadlines'}`}
+                  label="Next 7 days"
+                />
+                <Stat
+                  icon={<ChartIcon size={29} />}
+                  value={minutesLabel(minutes)}
+                  label="In your study plan"
+                  title="The time the next steps of your plan take"
+                />
+              </StatStrip>
+              <div className="academy-feature-row">
+                <section aria-labelledby="academy-resume-heading" className="academy-resume">
+                  {resume && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      className="academy-resume-art"
+                      decoding="async"
+                      src={resumeArt(resume.course, resume.lecture.title, art.thumb(resume.course.id))}
+                      alt=""
+                    />
+                  )}
+                  <h2 id="academy-resume-heading">
+                    <BookIcon size={24} />
+                    Continue Learning
+                  </h2>
+                  {resume ? (
+                    <div className="academy-resume-copy">
+                      <span className="academy-resume-course">
+                        <CourseGlyph course={resume.course} size={24} tone="subject" />
+                        <span>{[resume.course.code, resume.course.name].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      <h3>{resume.lecture.title}</h3>
+                      <Link className="academy-resume-action" href={lectureHref(resume.course.id, resume.lecture)}>
+                        Resume lesson <ArrowRightIcon size={16} />
+                      </Link>
+                      <div className="academy-resume-progress">
+                        <progress
+                          aria-label="Lesson reading progress"
+                          value={resume.lecture.completed}
+                          max={Math.max(1, resume.lecture.sections)}
+                        />
+                        <span>{percent(resume.lecture.sections ? resume.lecture.completed / resume.lecture.sections : 0)}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="academy-resume-empty">
+                      {!loaded
+                        ? 'Opening your lectures'
+                        : reading.some((r) => r.lectures.length)
+                          ? 'You’ve read every lecture you added. Add the next one from its course.'
+                          : 'Add a lecture to one of your courses and Lyceo turns it into a lesson to read here.'}
+                    </p>
+                  )}
+                </section>
+
+                <Card icon={<TargetIcon size={25} />} title="What to study next" className="academy-next">
+                  {snapshot.plan.length ? (
+                    <ul className="m-0 list-none p-0">
+                      {snapshot.plan.slice(0, 3).map((a, i) => (
+                        <li key={a.key} className={i > 0 ? 'border-t border-[#ece2d1]' : ''}>
+                          <NextStep
+                            action={a}
+                            first={i === 0}
+                            course={list.find((c) => c.id === a.courseId)}
+                            code={codeOf(a.courseId, a.courseName)}
+                            starter={starter}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyNote>You’re caught up. New steps appear here as lectures and deadlines come in.</EmptyNote>
+                  )}
+                  {starter.error && (
+                    <p role="alert" className="mb-0 mt-2 text-[0.9rem] text-terracotta">
+                      {starter.error}
+                    </p>
+                  )}
+                </Card>
+              </div>
+
+              <div className="academy-secondary-row">
+                <Card
+                  icon={<CalendarIcon size={25} />}
+                  title="Upcoming deadlines"
+                  subtitle="Next 7 days across all courses."
+                  action={<MoreLink href="/study-plan">View all</MoreLink>}
+                >
+                  {week.length ? (
+                    <ul className="m-0 list-none divide-y divide-[#ece2d1] p-0">
+                      {week.slice(0, 3).map((d) => (
+                        <li key={d.id} className="flex items-center gap-3 py-[3px] first:pt-0 last:pb-0">
+                          <DateTile iso={d.dueOn} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[0.98rem] font-medium leading-[1.3]">{d.title}</span>
+                            <span className="block truncate text-[0.88rem] leading-[1.35] text-[#4b4a43]">
+                              {codeOf(d.courseId, d.courseName)} · {kindLabel(d.kind)}
+                            </span>
+                          </span>
+                          <Tag>{d.daysLeft === 0 ? 'Today' : d.daysLeft === 1 ? 'Tomorrow' : `In ${d.daysLeft} days`}</Tag>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyNote>
+                      Nothing is due in the next 7 days.
+                      {upcoming[0] && ` Next: ${upcoming[0].title}, ${shortDay(upcoming[0].dueOn)}.`}
+                    </EmptyNote>
+                  )}
+                </Card>
+
+                <Card
+                  icon={<ActivityIcon size={25} />}
+                  title="Recent activity"
+                  subtitle="Your latest learning progress."
+                  action={<MoreLink href="/progress">View all</MoreLink>}
+                >
+                  {activity.length ? (
+                    <ul className="m-0 list-none divide-y divide-[#ece2d1] p-0">
+                      {activity.map((item) => (
+                        <li key={item.key}>
+                          <Link
+                            href={item.href}
+                            className="flex items-center gap-3 py-[3px] text-ink no-underline hover:text-[#1f4a2c]"
+                          >
+                            <span className="grid w-[30px] shrink-0 place-items-center text-[#1f4a2c]" aria-hidden="true">
+                              {item.done ? <Done /> : <BookIcon size={27} />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[0.98rem] font-medium leading-[1.3]">{item.title}</span>
+                              <span className="block truncate text-[0.88rem] leading-[1.35] text-[#4b4a43]">
+                                {item.meta} · {dayLabel(item.at.slice(0, 10), today)}
+                              </span>
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : loaded ? (
+                    <EmptyNote>Open a lecture or answer a Quick Check and it shows here.</EmptyNote>
+                  ) : (
+                    <Waiting />
+                  )}
+                </Card>
+              </div>
+            </div>
+          </details>
         </>
+      )}
+
+      {snapshot.unsorted.length > 0 && (
+        <Card title="Lessons to organize">
+          <LessonRows lessons={snapshot.unsorted} courses={list} onMoved={reload} />
+        </Card>
       )}
 
       {adding && (

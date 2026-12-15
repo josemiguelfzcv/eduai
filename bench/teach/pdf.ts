@@ -1,4 +1,5 @@
-import { createIsomorphicCanvasFactory, getDocumentProxy, getResolvedPDFJS, renderPageAsImage } from 'unpdf'
+import { getResolvedPDFJS, renderPageAsImage } from 'unpdf'
+import { canvasImport, openRenderablePdf } from '../../app/lib/server/pdf-render'
 import { readPdfPages } from '../../app/lib/server/material-map'
 import { splitPages, type PageText } from '../../app/lib/skill-map'
 
@@ -32,13 +33,6 @@ function textSigns(text: string) {
   return { math, table: tableRows >= 3 }
 }
 
-const canvasImport = () => import('@napi-rs/canvas')
-
-async function openPdf(bytes: Uint8Array) {
-  const CanvasFactory = await createIsomorphicCanvasFactory(canvasImport)
-  return getDocumentProxy(bytes.slice(), { CanvasFactory } as never)
-}
-
 /**
  * Which pages lose meaning in the text layer. Images and drawings are counted from the page's drawing operations
  * and compared with what most pages of the deck have (a logo or a theme's decorations on every slide isn't a
@@ -46,7 +40,7 @@ async function openPdf(bytes: Uint8Array) {
  */
 export async function pageRisks(bytes: Uint8Array, pages: PageText[]): Promise<PageRisk[]> {
   const { OPS } = await getResolvedPDFJS()
-  const pdf = await openPdf(bytes)
+  const pdf = await openRenderablePdf(bytes.slice())
   const imageOps = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat])
   const stats: { n: number; images: string[]; drawing: number }[] = []
   for (let n = 1; n <= pdf.numPages; n++) {
@@ -92,26 +86,8 @@ export async function pageRisks(bytes: Uint8Array, pages: PageText[]): Promise<P
 }
 
 /** Renders one page as a PNG, `longEdge` pixels on its longer side. */
-/**
- * unpdf's serverless pdf.js puts an empty stand-in for DOMMatrix on globalThis when there is none. Pages with
- * gradients (shading patterns) need a real one, or @napi-rs/canvas throws "Missing field `a`" while rendering. The
- * canvas package ships one, so it replaces the stand-in.
- */
-async function installRealDomMatrix() {
-  const { DOMMatrix } = await import('@napi-rs/canvas')
-  const g = globalThis as { DOMMatrix?: new (init?: number[]) => { a?: unknown } }
-  let real = false
-  try {
-    real = typeof g.DOMMatrix === 'function' && typeof new g.DOMMatrix([1, 0, 0, 1, 0, 0]).a === 'number'
-  } catch {
-    real = false
-  }
-  if (!real) g.DOMMatrix = DOMMatrix as never
-}
-
 export async function renderPage(bytes: Uint8Array, n: number, longEdge = 1400): Promise<Uint8Array> {
-  await installRealDomMatrix()
-  const pdf = await openPdf(bytes)
+  const pdf = await openRenderablePdf(bytes.slice())
   const view = (await pdf.getPage(n)).getViewport({ scale: 1 })
   const scale = longEdge / Math.max(view.width, view.height)
   const png = await renderPageAsImage(pdf, n, { canvasImport, scale })

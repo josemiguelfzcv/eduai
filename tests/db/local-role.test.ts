@@ -8,7 +8,7 @@ import { basename } from 'node:path'
 import postgres from 'postgres'
 import { checkServerRole } from '../../scripts/local/live'
 import { localRoleSql, newPassword, removalSql, scramVerifier } from '../../scripts/local/role'
-import { expectedOnStaging } from '../../scripts/local/staging'
+import { schemaObjectName, expectedOnStaging } from '../../scripts/local/staging'
 import { createTestDb, errorCode, makeUser, MIGRATIONS, skipReason, TEST_URL, type Sql, type TestDb } from './harness'
 
 const quiet = { onnotice: () => {} }
@@ -30,9 +30,8 @@ const connect = (user: string, password: string, database = db.name) =>
   postgres(urlFor(user, password, database), { max: 2, ...quiet })
 
 /** What `npm run local:env -- check --live` expects to find on staging: read from the migrations, as it reads them. */
-const expected = expectedOnStaging(
-  MIGRATIONS.map((file) => ({ name: basename(file), text: readFileSync(file, 'utf8') })),
-)
+const migrationFiles = MIGRATIONS.map((file) => ({ name: basename(file), text: readFileSync(file, 'utf8') }))
+const expected = expectedOnStaging(migrationFiles)
 
 /**
  * Everything that could show lyceo_server was touched: its password, attributes, settings and memberships, and who
@@ -338,11 +337,14 @@ describe('lyceo_local, a developer machine’s login on staging', { skip: skipRe
             union all
             select n.nspname || '.' || c.relname || '.' || a.attname
               from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
-             where a.attnum > 0 and not a.attisdropped and c.relkind in ('r', 'p')`
+             where a.attnum > 0 and not a.attisdropped and c.relkind in ('r', 'p')
+            union all
+            select n.nspname || '.' || c.relname || '.constraint:' || k.conname
+              from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace`
         ).map((r) => r.at),
       )
       const absent = expected.relations
-        .map((r) => [r.schema, r.table, r.column].filter(Boolean).join('.'))
+        .map(schemaObjectName)
         .filter((at) => !present.has(at))
       // If this fails after a new migration, the migration does something expectedOnStaging can't read (a rename,
       // say): teach it, or the check would tell developers that staging is behind when it isn't.
@@ -357,11 +359,14 @@ describe('lyceo_local, a developer machine’s login on staging', { skip: skipRe
       try {
         const results = await checkServerRole(behind.serverUrl, expected)
         const failed = results.filter((r) => r.result === 'FAIL')
-        assert.deepEqual(
-          failed.map((r) => r.check),
-          ['staging has the tables and columns this branch reads'],
-        )
-        assert.ok(failed[0].detail.includes(`not applied on staging: ${last}`))
+        const previous = expectedOnStaging(migrationFiles.slice(0, -1))
+        const missingFunctions = expected.functions.filter((name) => !previous.functions.includes(name))
+        const schemaCheck = 'staging has the tables and columns this branch reads'
+        const functionCheck = 'staging has the server functions this branch calls'
+        assert.deepEqual(failed.map((r) => r.check), missingFunctions.length ? [functionCheck, schemaCheck] : [schemaCheck])
+        assert.ok(failed.find((r) => r.check === schemaCheck)?.detail.includes(`not applied on staging: ${last}`))
+        for (const name of missingFunctions)
+          assert.ok(failed.find((r) => r.check === functionCheck)?.detail.includes(name))
       } finally {
         await behind.close()
       }

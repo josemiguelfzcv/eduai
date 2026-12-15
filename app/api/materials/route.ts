@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { isMaterialRole } from '../../lib/material-types'
 import { assertOwnCourse, rows, text } from '../../lib/server/academy'
 import { errorResponse, HttpError, requireUser } from '../../lib/server/auth'
 import { checkDeclaredFile, FILE_RULES, prepareUpload, privateUploadsEnabled } from '../../lib/server/materials'
@@ -30,7 +31,8 @@ export async function POST(req: NextRequest) {
     if ((count ?? 0) >= MAX_PENDING) throw new HttpError(429, 'Finish or cancel your other uploads first.')
 
     // What it is in the course, and its place in time: a new lecture comes after the course's last one.
-    const role = ['lecture', 'assignment', 'reading', 'other'].includes(body.role) ? body.role : 'lecture'
+    const role = body.role === undefined ? 'lecture' : body.role
+    if (!isMaterialRole(role)) throw new HttpError(400, 'Choose a valid material type.')
     const lectureDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.lectureDate ?? '')) ? body.lectureDate : null
     let sequence: number | null = null
     if (courseId !== null) {

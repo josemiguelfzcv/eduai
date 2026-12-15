@@ -1,193 +1,269 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
-import { Card, FeatureCard, ModulePage, Tag, useStepStarter, Waiting } from '../components/academy/board'
-import { DeadlineForm } from '../components/academy/Deadlines'
-import { dueLabel } from '../components/academy/format'
-import { TargetIcon } from '../components/learn/icons'
+import { Suspense, useState, useEffect } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useAcademy } from '../components/shell/academy'
-import { DEADLINE_KINDS, type DatedDeadline, type IdeaSummary } from '../lib/academy'
-import { examTopics, nextPractice, reviewBeforeExam, upcomingExams } from '../lib/exam-readiness'
-import { shortDay, STATE_LABEL } from '../lib/mastery'
-import { patchJSON } from '../lib/supabase'
-
-const examKinds = DEADLINE_KINDS.filter(k => k.id === 'exam' || k.id === 'quiz')
+import { ExamPractice } from '../components/exams/ExamPractice'
+import { Icon, Ring, Laurel, courseIcon, Details, day, type Settings } from '../components/exams/ExamUI'
+import { datedDeadlines, type Deadline, type DatedDeadline } from '../lib/academy'
+import { getJSON } from '../lib/supabase'
+import type { SavedExam } from '../lib/exam-readiness'
+import '../components/exams/exam.css'
 
 export default function ExamReadinessPage() {
+  return (
+    <div className="ex">
+      <Suspense fallback={<p role="status">Loading exams…</p>}>
+        <Workspace />
+      </Suspense>
+    </div>
+  )
+}
+function Workspace() {
   const academy = useAcademy()
-  const [selected, setSelected] = useState<number | null>(null)
-  const [adding, setAdding] = useState(false)
-  const { user, snapshot, snapshotProblem, loadSnapshot, loadCourse } = academy ?? {}
-  const exams = upcomingExams(snapshot?.deadlines ?? [])
-  const exam = exams.find(d => d.id === selected) ?? exams[0]
-  const courseId = exam?.courseId
-
-  useEffect(() => {
-    if (user && loadSnapshot) void loadSnapshot(true)
-  }, [user, loadSnapshot])
-  useEffect(() => {
-    // A student may have just returned from answering practice questions.
-    if (user && courseId && loadCourse) void loadCourse(courseId, true)
-  }, [user, courseId, loadCourse])
-
-  if (!academy) return <p className="p-8">Open <Link href="/dashboard">My Academy</Link> to view your exams.</p>
-
-  const detail = courseId ? academy.details[courseId] : null
-  const detailProblem = courseId ? academy.problems[courseId] : null
-  const addButton = <button type="button" className="btn btn-quiet" onClick={() => setAdding(true)}>Add exam</button>
-
-  return (
-    <ModulePage title="Exam Readiness" description="Choose an upcoming exam to see what you can do independently and what to practice next.">
-      {snapshotProblem ? (
-        <Card title="Couldn’t load your exams">
-          <p role="alert">{snapshotProblem.message}</p>
-          <button type="button" className="btn btn-quiet mt-3" onClick={() => loadSnapshot?.(true)}>Try again</button>
-        </Card>
-      ) : !snapshot ? <Card title="Loading exams"><Waiting /></Card> : (
-        <div className="space-y-5">
-          {adding ? (
-            <Card title="Add an upcoming exam">
-              <DeadlineForm courses={snapshot.courses} kinds={examKinds} submitLabel="Add exam"
-                onCancel={() => setAdding(false)}
-                onSaved={id => { setSelected(id); setAdding(false); void loadSnapshot?.(true) }} />
-            </Card>
-          ) : exams.length ? (
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="min-w-0 flex-auto sm:max-w-lg">
-                <span className="mb-1 block text-sm font-semibold">Upcoming exam or quiz</span>
-                <select className="field" value={exam.id} onChange={e => setSelected(Number(e.target.value))}>
-                  {exams.map(d => <option key={d.id} value={d.id}>{d.title} · {d.courseName} · {shortDay(d.dueOn)}</option>)}
-                </select>
-              </label>
-              {addButton}
-            </div>
-          ) : (
-            <Card title={snapshot.courses.length ? 'When is your next exam?' : 'Add your first course'}>
-              <p className="mb-4 text-ink-soft">{snapshot.courses.length
-                ? 'Add an exam or quiz with its date and the topics your instructor listed.'
-                : 'Your exam topics and practice history come from the course you choose.'}</p>
-              {snapshot.courses.length ? addButton : <Link className="btn btn-quiet" href="/dashboard">Open My Academy</Link>}
-            </Card>
-          )}
-          {!adding && exam && (
-            detailProblem ? <Card title="Couldn’t load course evidence"><p role="alert">{detailProblem}</p>
-              <button type="button" className="btn btn-quiet mt-3" onClick={() => loadCourse?.(exam.courseId, true)}>Try again</button>
-            </Card> : !detail ? <Card title="Loading course evidence"><Waiting /></Card> : (
-              <ExamReview key={exam.id} exam={exam} ideas={detail.ideas ?? []}
-                onSaved={async () => { await Promise.all([loadSnapshot?.(true), loadCourse?.(exam.courseId, true)]) }} />
-            )
-          )}
-        </div>
-      )}
-    </ModulePage>
+  const linked = useSearchParams().get('exam')
+  const [adding, add] = useState(false)
+  const [refresh, reload] = useState(0)
+  const [lookup, set] = useState<{ owner: string; plans: SavedExam[]; deadlines?: Deadline[]; error?: string } | null>(
+    null,
   )
-}
-
-function ExamReview({ exam, ideas, onSaved }: { exam: DatedDeadline; ideas: IdeaSummary[]; onSaved: () => Promise<void> }) {
-  const [editing, setEditing] = useState(false)
-  const starter = useStepStarter()
-  const topics = examTopics(exam.topics, ideas)
-  const confirmed = topics.filter(t => t.idea?.state === 'confirmed').length
-  const unlinked = topics.filter(t => !t.idea).length
-  const next = nextPractice(topics)
-  const review = reviewBeforeExam(topics, exam.dueOn)
-  const practice = (idea: IdeaSummary) => starter.check(String(idea.id), exam.courseId, [idea.id])
-
-  return (
-    <>
-      <FeatureCard title={exam.title} subtitle={exam.courseName + ' · ' + shortDay(exam.dueOn) + ' · ' + dueLabel(exam).text} icon={<TargetIcon size={23} />}>
-        <div className="grid gap-5 p-5 md:grid-cols-2">
-          <div>
-            <h3 className="text-sm font-semibold">Confirmed topics</h3>
-            {topics.length ? <>
-              <p className="my-2 font-display text-4xl text-forest">{confirmed} <span className="text-2xl text-ink-soft">of {topics.length}</span></p>
-              <p className="text-sm text-ink-soft">Based on independent answers in this course.</p>
-            </> : <p className="mt-2 text-ink-soft">Add the exam topics to see your preparation.</p>}
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold">What to practice next</h3>
-            {next ? <>
-              <p className="mt-1 font-display text-xl">{next.name}</p>
-              <p className="my-2 text-sm text-ink-soft">{next.reason}</p>
-              <button className="btn btn-primary" type="button" disabled={starter.busy !== null} onClick={() => practice(next)}>
-                {starter.busy === String(next.id) ? 'Preparing questions…' : 'Start Quick Check'}
-              </button>
-            </> : <p className="mt-2 text-ink-soft">{!topics.length ? 'Choose topics from your course to get a focused Quick Check.'
-              : unlinked ? 'Match the remaining topics to course concepts to find your next check.'
-              : review ? `Review ${review.name} on ${shortDay(review.day)} to refresh it before the exam.`
-              : 'You’ve confirmed every listed topic. You can revisit any one below.'}</p>}
-          </div>
-        </div>
-      </FeatureCard>
-      {starter.error && <p role="alert" className="text-terracotta">{starter.error}</p>}
-      <Card title="Exam topics" action={!editing && <button type="button" className="btn btn-quiet" onClick={() => setEditing(true)}>
-        {topics.length ? 'Edit topics' : 'Add topics'}</button>}>
-        {editing ? <ScopeForm exam={exam} ideas={ideas} onCancel={() => setEditing(false)}
-          onSaved={async () => { await onSaved(); setEditing(false) }} /> : topics.length ? (
-          <ul className="divide-y divide-line">
-            {topics.map(({ name, idea }) => <li key={name} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-              <div className="min-w-0 flex-1 basis-52">
-                <p className="font-medium">{name}</p>
-                <p className="mt-1 text-sm text-ink-soft">{idea?.reason ?? 'No unique match in this course. Edit the topic to link it to a course concept.'}</p>
-                {idea?.state === 'confirmed' && idea.reviewDueOn && idea.reviewDueOn <= exam.dueOn && (
-                  <p className="mt-1 text-sm text-forest">Review on {shortDay(idea.reviewDueOn)} before this exam.</p>
-                )}
-              </div>
-              <Tag tone={idea?.state === 'confirmed' ? 'sage' : idea?.state === 'needs_practice' ? 'clay' : 'stone'}>
-                {idea ? STATE_LABEL[idea.state] : 'Unmatched'}
-              </Tag>
-              {idea && <button type="button" disabled={starter.busy !== null} className="btn btn-quiet"
-                aria-label={'Practice ' + name} onClick={() => practice(idea)}>Practice</button>}
-            </li>)}
-          </ul>
-        ) : <p className="text-ink-soft">Use the syllabus or your instructor’s review guide to set the scope.</p>}
-      </Card>
-    </>
-  )
-}
-
-function ScopeForm({ exam, ideas, onSaved, onCancel }: {
-  exam: DatedDeadline; ideas: IdeaSummary[]; onSaved: () => Promise<void>; onCancel: () => void
-}) {
-  const [scope, setScope] = useState(exam.topics ?? '')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const topics = examTopics(scope, ideas)
-  const included = new Set(topics.flatMap(t => t.idea ? [t.idea.id] : []))
-  const available = ideas.filter(i => !included.has(i.id))
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      await patchJSON('/api/academy/deadlines/' + exam.id, { topics: scope.trim() })
-      await onSaved()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the exam topics.')
-      setSaving(false)
+  const [created, create] = useState<{ id: number; settings: Settings }>()
+  const [filter, select] = useState('All Exams')
+  const [query, search] = useState('')
+  const { user, snapshot, loadSnapshot, loadCourse, snapshotProblem } = academy ?? {}
+  const owner = user?.id
+  useEffect(() => {
+    if (owner) void loadSnapshot?.(true)
+  }, [owner, loadSnapshot])
+  useEffect(() => {
+    if (!owner) return
+    let active = true
+    getJSON<{ plans: SavedExam[]; deadlines?: Deadline[] }>('/api/exam-practice/saved')
+      .then(({ plans, deadlines }) => {
+        if (!Array.isArray(plans)) throw new Error('Invalid plans')
+        if (active) set({ owner, plans, deadlines })
+      })
+      .catch(() => {
+        if (active) set({ owner, plans: [], error: 'Couldn’t load saved plans.' })
+      })
+    return () => {
+      active = false
+    }
+  }, [owner, refresh])
+  const saved = lookup?.owner === owner ? lookup : null
+  const plans = new Map(saved?.plans.map((p) => [p.id, p]))
+  const all = new Map<number, DatedDeadline>()
+  for (const d of datedDeadlines(
+    saved?.deadlines ?? saved?.plans ?? [],
+    snapshot?.courses ?? [],
+    snapshot?.today ?? '',
+  ))
+    all.set(d.id, d)
+  for (const d of snapshot?.deadlines ?? []) if (['exam', 'quiz'].includes(d.kind)) all.set(d.id, d)
+  const exam = all.get(Number(linked))
+  const course = exam?.courseId
+  useEffect(() => {
+    if (owner && course) void loadCourse?.(course, true)
+  }, [owner, course, loadCourse])
+  function open(id?: number) {
+    const url = new URL(window.location.href)
+    if (id) url.searchParams.set('exam', String(id))
+    else url.searchParams.delete('exam')
+    window.history.pushState(null, '', url)
+    add(false)
+    if (!id) {
+      reload((n) => n + 1)
+      create(undefined)
     }
   }
-  return <form onSubmit={save} className="space-y-4">
-    {available.length > 0 && <label className="block"><span className="mb-1 block font-semibold">Add a course concept</span>
-      <select className="field" value="" disabled={saving} onChange={e => {
-        const idea = available.find(i => i.id === Number(e.target.value))
-        if (idea) setScope(s => [s.trimEnd(), idea.name].filter(Boolean).join('\n'))
-      }}>
-        <option value="">Select a concept</option>
-        {available.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-      </select>
-    </label>}
-    <label className="block"><span className="mb-1 block font-semibold">Topics on this exam</span>
-      <textarea className="field" rows={5} value={scope} disabled={saving} maxLength={500}
-        aria-describedby="scope-help" onChange={e => setScope(e.target.value)} />
-    </label>
-    <p id="scope-help" className="text-sm text-ink-soft">Use one topic per line. You can include topics that don’t have course material yet.</p>
-    {scope.length > 500 && <p role="alert">Shorten the topic list to 500 characters before saving.</p>}
-    {error && <p role="alert">{error}</p>}
-    <div className="flex flex-wrap gap-2">
-      <button type="submit" className="btn btn-primary" disabled={saving || scope.length > 500}>{saving ? 'Saving…' : 'Save topics'}</button>
-      <button type="button" className="btn btn-quiet" disabled={saving} onClick={onCancel}>Cancel</button>
+  if (!academy) return <Link href="/dashboard">Open My Academy</Link>
+  if (snapshotProblem)
+    return (
+      <div className="ex-page" role="alert">
+        {snapshotProblem.message}
+        <button onClick={() => loadSnapshot?.(true)}>Retry</button>
+      </div>
+    )
+  if (!snapshot || !saved)
+    return (
+      <div className="ex-page" role="status">
+        Loading exams…
+      </div>
+    )
+  if (adding)
+    return (
+      <Details
+        courses={snapshot.courses}
+        back={() => add(false)}
+        save={(id, settings) => {
+          create({ id, settings })
+          open(id)
+          reload((n) => n + 1)
+          void loadSnapshot?.(true)
+        }}
+      />
+    )
+  if (linked) {
+    if (!exam)
+      return (
+        <div className="ex-page">
+          <p>{created?.id === Number(linked) ? 'Opening exam…' : 'This exam is unavailable.'}</p>
+          <button onClick={() => open()}>My Exams</button>
+        </div>
+      )
+    const detail = academy.details[exam.courseId],
+      problem = academy.problems[exam.courseId]
+    if (!detail || problem)
+      return (
+        <div className="ex-page">
+          <p role="status">{problem || 'Loading course materials…'}</p>
+          {problem && <button onClick={() => loadCourse?.(exam.courseId, true)}>Retry</button>}
+          <button onClick={() => open()}>My Exams</button>
+        </div>
+      )
+    return (
+      <ExamPractice
+        key={owner + '-' + exam.id}
+        exam={exam}
+        detail={detail}
+        back={() => open()}
+        initial={created?.id === exam.id ? created.settings : undefined}
+        refresh={() => {
+          reload((n) => n + 1)
+          void loadSnapshot?.(true)
+        }}
+      />
+    )
+  }
+  const groups = ['In Preparation', 'Upcoming', 'Past']
+  const visible = Array.from(all.values()).filter((d) =>
+    (d.title + ' ' + d.courseName + ' ' + (snapshot.courses.find((c) => c.id === d.courseId)?.code ?? ''))
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  )
+  const group = (d: DatedDeadline) =>
+    d.completedAt || d.daysLeft < 0 ? 'Past' : plans.has(d.id) ? groups[0] : groups[1]
+  const insights = filter === 'Progress & Insights'
+  return (
+    <div className="ex-page ex-split">
+      <aside>
+        <Laurel />
+        <h2>Exam Readiness</h2>
+        {['My Exams', 'Progress & Insights', 'Past Exams'].map((t, i) => (
+          <button
+            key={t}
+            className="ex-side"
+            aria-pressed={i === 0 ? !insights && filter !== 'Past' : i === 1 ? insights : filter === 'Past'}
+            onClick={() => {
+              select(['All Exams', 'Progress & Insights', 'Past'][i])
+              search('')
+            }}
+          >
+            <Icon name={(['calendar', 'chart', 'layers'] as const)[i]} />
+            {t}
+          </button>
+        ))}
+      </aside>
+      <section>
+        <header>
+          <div>
+            <h1>{insights ? filter : 'My Exams'}</h1>
+            <p>
+              {insights
+                ? 'Independent mastery and attempts across your exams.'
+                : 'Prepare, track your progress and review past exams.'}
+            </p>
+          </div>
+          {snapshot.courses.length ? (
+            <button className="primary" onClick={() => add(true)}>
+              ＋ Add exam
+            </button>
+          ) : (
+            <Link href="/dashboard">Add a course</Link>
+          )}
+        </header>
+        {saved.error && (
+          <p role="alert">
+            {saved.error} <button onClick={() => reload((n) => n + 1)}>Retry lookup</button>
+          </p>
+        )}
+        <div className="ex-row filters">
+          {!insights &&
+            ['All Exams', ...groups].map((t) => (
+              <button key={t} aria-pressed={filter === t} onClick={() => select(t)}>
+                {t}
+              </button>
+            ))}
+          <label className="ex-search">
+            <Icon name="search" />
+            <input
+              type="search"
+              aria-label="Search exams or courses"
+              placeholder="Search exams, courses…"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
+        </div>
+        {(insights ? [filter] : groups.filter((t) => filter === 'All Exams' || filter === t)).map((t) => {
+          const exams = visible
+            .filter((d) => (insights ? plans.has(d.id) : group(d) === t))
+            .sort((a, b) => (t === 'Past' ? -1 : 1) * a.dueOn.localeCompare(b.dueOn))
+          if (!exams.length && filter === 'All Exams' && visible.length) return null
+          if (!exams.length && filter === 'All Exams' && t !== groups[0]) return null
+          return (
+            <div key={t} className="ex-group">
+              <h3>
+                <Icon name={t === 'Past' ? 'layers' : t === 'Upcoming' ? 'calendar' : 'target'} />
+                {t} ({exams.length})
+              </h3>
+              {!exams.length && <p className="ex-note">{query ? 'No matching exams.' : 'No exams here yet.'}</p>}
+              {exams.map((d) => {
+                const p = plans.get(d.id)
+                const code = snapshot.courses.find((c) => c.id === d.courseId)?.code
+                return (
+                  <article className="ex-entry" key={d.id}>
+                    <span className="ex-tile">
+                      <Icon name={d.completedAt ? 'check' : courseIcon(d.courseName, code)} size={30} />
+                    </span>
+                    <div className="grow">
+                      <small>
+                        {d.courseName} {code && '(' + code + ')'}
+                      </small>
+                      <h3>{d.title}</h3>
+                      <small>
+                        <Icon name="calendar" size={14} />
+                        {day(d.dueOn)}{' '}
+                        {p && insights ? ' · ' + p.attempts + ' graded attempts · ' + p.skills + ' skills' : ''}
+                      </small>
+                    </div>
+                    {p ? (
+                      <Ring small value={p.readiness ?? 0} />
+                    ) : (
+                      <small className="ex-status">
+                        {d.completedAt ? 'Completed' : t === 'Past' ? 'Past exam' : 'Not started'}
+                      </small>
+                    )}
+                    <button className={p && t !== 'Past' ? 'primary' : ''} onClick={() => open(d.id)}>
+                      {p?.mock
+                        ? 'Resume mock'
+                        : !p
+                          ? t === 'Past'
+                            ? 'Review materials'
+                            : 'Prepare for exam'
+                          : t === 'Past'
+                            ? 'Review results'
+                            : 'Continue preparation'}{' '}
+                      →
+                    </button>
+                  </article>
+                )
+              })}
+            </div>
+          )
+        })}
+      </section>
     </div>
-  </form>
+  )
 }

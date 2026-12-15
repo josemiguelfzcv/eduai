@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clockBody } from '../../lib/clock'
+import { materialNoun, materialTypes } from '../../lib/material-types'
 import type { LectureView } from '../../lib/views'
 import type { OutlineSection, ReadingAnchor } from '../../lib/written-lesson'
 import { postJSON, putJSON } from '../../lib/supabase'
@@ -86,8 +87,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
   // The lecture's own menu (delete), and the deletion panel once asked for.
   const [menu, setMenu] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const noun =
-    view.lecture.role === 'assignment' ? 'assignment' : view.lecture.role === 'reading' ? 'reading' : view.lecture.role === 'lecture' ? 'lecture' : 'material'
+  const noun = materialNoun(view.lecture.role)
   // The lecture's technical depth. A change is saved before the next section is asked for, so every section request
   // reads one depth on the server; sections already written, or being written, keep theirs.
   const [depth, setDepthState] = useState<TechnicalDepth>(view.depth)
@@ -105,21 +105,25 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
   const writing = (id: string) => !finished.has(id) && !failures[id] && !(id === section?.id && problem)
 
   // Plan the lesson once the student has chosen how deep it goes (the choice starts at their own default).
-  const plan = () => {
-    if (lesson || planning || view.lecture.status !== 'mapped') return
+  const plan = async () => {
+    if (lesson || planning || !['mapped', 'extracted'].includes(view.lecture.status)) return
     setPlanning(true)
     setProblem(null)
-    postJSON<LectureView>(`/api/lectures/${lectureId}/lesson`, { ...clockBody(), depth })
-      .then((v) => {
-        setView(v)
-        setDepthState(v.depth)
-        setTexts(v.lesson?.sections ?? {})
-        setFinished(new Set(Object.keys(v.lesson?.sections ?? {})))
-        setFailures(failuresOf(v.lesson?.failed))
-        setCurrent(v.lesson?.currentSection ?? v.lesson?.outline[0]?.id ?? null)
-      })
-      .catch((e) => setProblem(e instanceof Error ? e.message : 'Could not plan this lesson.'))
-      .finally(() => setPlanning(false))
+    try {
+      if (view.lecture.status === 'extracted') await postJSON(`/api/materials/${lectureId}/map`, {})
+      const v = await postJSON<LectureView>(`/api/lectures/${lectureId}/lesson`, { ...clockBody(), depth })
+      setView(v)
+      setDepthState(v.depth)
+      setTexts(v.lesson?.sections ?? {})
+      setFinished(new Set(Object.keys(v.lesson?.sections ?? {})))
+      setFailures(failuresOf(v.lesson?.failed))
+      setCurrent(v.lesson?.currentSection ?? v.lesson?.outline[0]?.id ?? null)
+      onProgress()
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'Could not plan this lesson.')
+    } finally {
+      setPlanning(false)
+    }
   }
 
   /** Changes the depth for what Lyceo hasn't written yet. Nothing on the page is rewritten or asked for again. */
@@ -276,11 +280,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
 
   const kicker = view.number
     ? `Lecture ${view.number} of ${view.total}`
-    : view.lecture.role === 'assignment'
-      ? 'Assignment'
-      : view.lecture.role === 'reading'
-        ? 'Reading'
-        : 'Material'
+    : view.lecture.role === 'other' ? 'Material' : materialTypes[view.lecture.role].label
 
   return (
     <LessonSheet
@@ -323,6 +323,9 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
         title={view.lecture.title}
         actions={
           <>
+            <Link href={`/materials/${lectureId}`} className={`${SECONDARY} no-underline`}>
+              Source material
+            </Link>
             {courseId && view.lecture.role === 'lecture' && (
               <Link href={`/courses/${courseId}/notes?lecture=m-${view.lecture.id}`} className={`${SECONDARY} no-underline`}>
                 Note taking
@@ -379,7 +382,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
       </LessonHeader>
 
       <div ref={contentRef} className="mt-[38px]">
-        {view.lecture.status !== 'mapped' ? (
+        {!['mapped', 'extracted'].includes(view.lecture.status) ? (
           <LessonNotice>
             Lyceo is still reading this material.{' '}
             <Link href={`/materials/${view.lecture.id}`} className="text-grove underline underline-offset-4">
@@ -390,15 +393,14 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
           <LessonNotice>
             {planning ? (
               <span className="flex items-center gap-3" aria-live="polite">
-                <span className="spinner" aria-hidden="true" /> Lyceo is planning this lesson from your lecture, at{' '}
+                <span className="spinner" aria-hidden="true" /> Lyceo is planning this lesson from your {noun}, at{' '}
                 {DEPTH_LABEL[depth]} depth. It takes about a minute.
               </span>
             ) : (
               <div>
-                <h2 className="lw-h2">How should Lyceo teach this lecture?</h2>
+                <h2 className="lw-h2">How should Lyceo teach this {noun}?</h2>
                 <p className="mt-2 text-[15px] leading-relaxed text-ws-soft">
-                  Every depth covers the same ideas, results and formulas from your lecture; it changes the path to
-                  them. You can change it while you read: it applies to the sections Lyceo hasn’t written yet.
+                  Choose the level of detail for this lesson. You can adjust it as you read.
                 </p>
                 <DepthChoice value={depth} onChange={setDepthState} />
                 {problem && (

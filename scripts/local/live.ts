@@ -5,7 +5,7 @@
 // doesn't exist. STAGING only: the caller has already refused anything that looks like production.
 import postgres from 'postgres'
 import { LOCAL_ROLE, SERVER_ROLE } from './role'
-import { describeDatabaseUrl, type Expected, type Result } from './staging'
+import { describeDatabaseUrl, schemaObjectName, type Expected, type Result } from './staging'
 
 type Report = (check: string, result: Result['result'], detail: string) => void
 const collect = (): [Result[], Report] => {
@@ -176,10 +176,12 @@ export async function checkServerRole(databaseUrl: string, schema: Expected): Pr
       select n.nspname || '.' || c.relname || '.' || a.attname as at
         from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
        where a.attnum > 0 and not a.attisdropped and c.relkind in ('r', 'p') and n.nspname in ('public', 'private')`
-    const present = new Set([...tables, ...columns].map((r) => r.at))
-    const lacking = schema.relations.filter(
-      (r) => !present.has([r.schema, r.table, r.column].filter(Boolean).join('.')),
-    )
+    const constraints = await sql<{ at: string }[]>`
+      select n.nspname || '.' || c.relname || '.constraint:' || k.conname as at
+        from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname in ('public', 'private')`
+    const present = new Set([...tables, ...columns, ...constraints].map((r) => r.at))
+    const lacking = schema.relations.filter((r) => !present.has(schemaObjectName(r)))
     const behind = [...new Set(lacking.map((r) => r.migration))].sort()
     report(
       'staging has the tables and columns this branch reads',
@@ -187,9 +189,9 @@ export async function checkServerRole(databaseUrl: string, schema: Expected): Pr
       behind.length
         ? `not applied on staging: ${behind.join(', ')} (no ${lacking
             .slice(0, 3)
-            .map((r) => [r.schema, r.table, r.column].filter(Boolean).join('.'))
+            .map(schemaObjectName)
             .join(', ')}${lacking.length > 3 ? ', …' : ''})`
-        : `${schema.relations.length} tables and columns, through ${
+        : `${schema.relations.length} schema objects, through ${
             schema.relations
               .map((r) => r.migration)
               .sort()

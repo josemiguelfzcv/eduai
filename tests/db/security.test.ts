@@ -825,8 +825,12 @@ describe('staging schema security', { skip: skipReason }, () => {
       const [row] =
         await db.admin`select role, sequence, lecture_date::text as day from public.materials where id = ${m.id}`
       assert.deepEqual({ ...row }, { role: 'reading', sequence: 3, day: '2026-11-20' })
+      const [exam] = await as(db, A(), (tx) =>
+        tx`update public.materials set role = 'exam' where id = ${m.id} returning role`,
+      )
+      assert.equal(exam.role, 'exam')
       assert.equal(
-        await errorCode(() => as(db, A(), (tx) => tx`update public.materials set role = 'exam' where id = ${m.id}`)),
+        await errorCode(() => as(db, A(), (tx) => tx`update public.materials set role = 'unknown_type' where id = ${m.id}`)),
         '23514',
       )
     })

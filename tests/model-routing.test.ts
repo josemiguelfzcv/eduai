@@ -34,6 +34,15 @@ describe('routing', () => {
     assert.equal(route('ask', { ...env, LYCEO_AI_FALLBACK: 'none' }).fallback, null)
   })
 
+  test('exam rounds follow the blueprint model and fallback policy in each profile', () => {
+    for (const env of [
+      {}, { LYCEO_MODEL: 'claude-haiku-4-5' }, { LYCEO_AI_ROUTING: 'v2' },
+      { LYCEO_AI_ROUTING: 'v2', LYCEO_MODEL_SKILL_MAP: 'gpt-6.1-terra', LYCEO_AI_FALLBACK: 'legacy' },
+    ]) {
+      assert.deepEqual(route('exam-practice', env), { ...route('skill-map', env), task: 'exam-practice' })
+    }
+  })
+
   test('per-task overrides, checked against the models the installed SDKs know', () => {
     const env = { LYCEO_AI_ROUTING: 'v2', LYCEO_MODEL_ASK: 'gpt-6.1-terra', LYCEO_MODEL_LESSON: 'claude-sonnet-5-5' }
     assert.equal(route('ask', env).model, 'gpt-6.1-terra')

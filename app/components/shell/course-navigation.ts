@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from 'react'
 import { BookIcon, ClipboardIcon, HomeIcon, LayersIcon, NetworkIcon } from '../learn/icons'
+import type { LectureSummary } from '../../lib/views'
 import type { Section } from './location'
 
 // A course's five parts, in the order the sidebar, the search and the breadcrumbs name them. The last is the
@@ -25,4 +26,10 @@ export function useCourseParts() {
   // The name is the same either way; the context stays for whoever needs to know which of the two is shown.
   useContext(CourseTreeEnabled)
   return PARTS
+}
+
+export function materialHref(courseId: number, material: LectureSummary) {
+  if (!material.sections || material.status !== 'mapped') return `/materials/${material.id}`
+  const section = material.role === 'assignment' ? 'assignments' : 'lectures'
+  return `/courses/${courseId}/${section}/${material.id}`
 }

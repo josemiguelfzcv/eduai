@@ -6,25 +6,17 @@ import { shortDay } from '../../lib/mastery'
 import { patchJSON, putJSON } from '../../lib/supabase'
 import type { LectureSummary, MaterialRole } from '../../lib/views'
 import { ArrowLeftIcon, CheckCircleIcon, PlayCircleIcon } from './icons'
+import { assessmentGroup, materialNoun, materialTypes } from '../../lib/material-types'
+import { MaterialTypeSelect } from './MaterialTypeSelect'
+import { materialHref } from '../shell/course-navigation'
 import { DeleteLecture } from './DeleteLecture'
 
 // A course's materials as rows: what each one is, when it was given, and how far the student has read it. Each row
 // can be edited in place (title, kind, date), moved up or down to match the order they were taught (for lectures),
 // and deleted, after a panel that says what goes with it.
 
-const ROLE_LABEL: Record<MaterialRole, string> = {
-  lecture: 'Lecture',
-  assignment: 'Assignment',
-  reading: 'Reading',
-  other: 'Other',
-}
-
-export const materialHref = (courseId: number, m: LectureSummary) =>
-  m.status === 'mapped' ? `/courses/${courseId}/lectures/${m.id}` : `/materials/${m.id}`
-
 export function readingStatus(m: LectureSummary) {
-  if (m.status !== 'mapped') return 'Lyceo is reading it'
-  if (!m.sections) return 'Not started'
+  if (!m.sections) return 'Saved'
   if (m.completed >= m.sections) return 'Read'
   return `${m.completed} of ${m.sections} sections read`
 }
@@ -102,7 +94,7 @@ export function MaterialRows({
                   {m.title}
                 </Link>
                 <span className="text-[0.84rem] text-ink-soft">
-                  {[m.lectureDate ? shortDay(m.lectureDate) : null, readingStatus(m)].filter(Boolean).join(', ')}
+                  {[assessmentGroup(m.role) && materialTypes[m.role].label, m.lectureDate && shortDay(m.lectureDate), readingStatus(m)].filter(Boolean).join(', ')}
                 </span>
                 <button
                   type="button"
@@ -135,7 +127,7 @@ export function MaterialRows({
                 <div className="mt-3">
                   <DeleteLecture
                     materialId={m.id}
-                    noun={NOUN[m.role]}
+                    noun={materialNoun(m.role)}
                     onDeleted={async () => {
                       setDeleting(null)
                       setEditing(null)
@@ -152,8 +144,6 @@ export function MaterialRows({
     </>
   )
 }
-
-const NOUN: Record<MaterialRole, string> = { lecture: 'lecture', assignment: 'assignment', reading: 'reading', other: 'material' }
 
 function EditMaterial({
   material,
@@ -202,14 +192,8 @@ function EditMaterial({
           <input className={field} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required />
         </label>
         <label className="text-[0.82rem] font-medium text-ink-soft">
-          What it is
-          <select className={field} value={role} onChange={(e) => setRole(e.target.value as MaterialRole)}>
-            {(Object.keys(ROLE_LABEL) as MaterialRole[]).map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABEL[r]}
-              </option>
-            ))}
-          </select>
+          Material type
+          <MaterialTypeSelect className={field} value={role} onChange={setRole} />
         </label>
         <label className="text-[0.82rem] font-medium text-ink-soft">
           Date given
@@ -218,7 +202,7 @@ function EditMaterial({
       </div>
       {role === 'assignment' && material.role !== 'assignment' && (
         <p className="mt-2 text-[0.82rem] text-ink-soft">
-          As an assignment, Lyceo explains the ideas behind its problems but doesn’t solve them for you.
+          Lyceo creates new problems when you practice with a graded assignment.
         </p>
       )}
       {problem && (
@@ -240,7 +224,7 @@ function EditMaterial({
           disabled={saving}
           className="rounded-full px-3 py-2 text-[0.85rem] font-medium text-terracotta hover:bg-terracotta/[0.07] disabled:opacity-60"
         >
-          Delete {NOUN[material.role]}
+          Delete {materialNoun(material.role)}
         </button>
         {(canMoveUp || canMoveDown) && (
           <span className="ml-auto flex gap-1.5">

@@ -29,6 +29,7 @@ import {
   describePublicKey,
   duplicates,
   expectedOnStaging,
+  schemaObjectName,
   isSystem,
   learningLoopNeeds,
   planMerge,
@@ -820,8 +821,9 @@ describe('what staging must have, read from the migrations', () => {
   })
 
   test('the tables and columns, each with the migration that brings it', () => {
-    const at = (r: (typeof expected.relations)[number]) => [r.schema, r.table, r.column].filter(Boolean).join('.')
-    const by = new Map(expected.relations.map((r) => [at(r), r.migration]))
+    const by = new Map(expected.relations.map((r) => [schemaObjectName(r), r.migration]))
+    assert.equal(by.has('public.materials.constraint:materials_role_with_assessments'), false)
+    assert.equal(by.get('public.materials.constraint:materials_role_with_review_problems'), '0019_review_problems.sql')
     assert.equal(by.get('public.materials'), '0002_learning_loop.sql')
     assert.equal(by.get('private.item_keys'), '0003_trusted_server.sql')
     assert.equal(by.get('public.lesson_sections'), '0007_learning_environment.sql')

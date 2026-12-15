@@ -84,6 +84,7 @@ export interface MaterialStore {
   head(key: string): Promise<{ bytes: number; contentType: string | null } | null>
   readStart(key: string, bytes: number): Promise<Uint8Array>
   read(key: string): Promise<Uint8Array>
+  stream(key: string): Promise<ReadableStream<Uint8Array>>
   copy(from: string, to: string): Promise<void>
   remove(key: string): Promise<void>
   /** Deletes every object under a prefix. Returns how many were deleted. */
@@ -142,6 +143,11 @@ function r2Store(): MaterialStore | null {
       return bytesOf(res.Body)
     },
     read: async (key) => bytesOf((await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }))).Body),
+    stream: async (key) => {
+      const { Body } = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
+      if (!Body) throw new Error('The stored file has no body')
+      return Body.transformToWebStream()
+    },
     copy: async (from, to) => {
       await s3.send(new CopyObjectCommand({ Bucket: bucket, CopySource: `${bucket}/${from}`, Key: to }))
     },

@@ -61,16 +61,20 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     const request = getJSON<CourseDetail>(`/api/academy/courses/${id}?${clockQuery()}`)
       .then(
         (detail) => {
+          if (loading.current.get(id) !== request) return
           loaded.current.add(id)
           setDetails((all) => ({ ...all, [id]: detail }))
           setProblems((all) => (all[id] ? { ...all, [id]: undefined } : all))
         },
         (e: unknown) => {
+          if (loading.current.get(id) !== request) return
           // The page shows what went wrong; the navigation keeps what it had.
           setProblems((all) => ({ ...all, [id]: e instanceof Error ? e.message : 'Could not load the course.' }))
         },
       )
-      .finally(() => loading.current.delete(id))
+      .finally(() => {
+        if (loading.current.get(id) === request) loading.current.delete(id)
+      })
     loading.current.set(id, request)
     return request
   }, [])

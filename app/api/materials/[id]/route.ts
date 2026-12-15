@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { isMaterialRole, type MaterialRole } from '../../../lib/material-types'
 import { isIsoDate, text } from '../../../lib/server/academy'
 import { errorResponse, HttpError, requireUser } from '../../../lib/server/auth'
 import { deleteMaterialFiles, privateUploadsEnabled } from '../../../lib/server/materials'
 import { forgetMaterial } from '../../../lib/server/records'
 import { requireLearningLoop } from '../../../lib/server/learning-data'
-import { materialView } from '../../../lib/server/material-map'
+import { materialView, savedMaterial } from '../../../lib/server/material-map'
 import { deletionImpact, ideasChoice, removeIdeas } from '../../../lib/server/material-delete'
 
 type Context = { params: Promise<{ id: string }> }
@@ -16,13 +17,13 @@ export async function GET(req: NextRequest, context: Context) {
     requireLearningLoop(user)
     const id = Number((await context.params).id)
     if (!Number.isSafeInteger(id)) throw new HttpError(404, 'That material does not exist.')
+    if (req.nextUrl.searchParams.get('summary') === '1')
+      return NextResponse.json(await savedMaterial(db, id, user.id))
     return NextResponse.json(await materialView(db, id, user.id))
   } catch (err) {
     return errorResponse(err, 'Could not load this material.')
   }
 }
-
-const ROLES = ['lecture', 'assignment', 'reading', 'other'] as const
 
 /**
  * Changes what a material is in its course: its title, whether it's a lecture, an assignment or a reading, and the
@@ -37,11 +38,11 @@ export async function PATCH(req: NextRequest, context: Context) {
     if (!Number.isSafeInteger(id)) throw new HttpError(404, 'That material does not exist.')
     const body = await req.json().catch(() => ({}))
 
-    const changes: { title?: string; role?: (typeof ROLES)[number]; lecture_date?: string | null; policy?: 'graded' } =
+    const changes: { title?: string; role?: MaterialRole; lecture_date?: string | null; policy?: 'graded' } =
       {}
     if ('title' in body) changes.title = text(body.title, 'Title', 200, true)!
     if ('role' in body) {
-      if (!ROLES.includes(body.role)) throw new HttpError(400, 'Choose lecture, assignment, reading or other.')
+      if (!isMaterialRole(body.role)) throw new HttpError(400, 'Choose a valid material type.')
       changes.role = body.role
       if (body.role === 'assignment') changes.policy = 'graded'
     }

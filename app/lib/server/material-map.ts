@@ -4,15 +4,13 @@ import { extractText } from 'unpdf'
 import { joinPages, mapHeadline, sameName, type VerifiedIdea } from '../skill-map'
 import { HttpError } from './auth'
 import type { MaterialRow, SkillRow, SourceRow } from './learning-data'
-import type { IdeaView, MaterialView } from '../views'
+import type { IdeaView, MaterialRole, MaterialView, SavedMaterial } from '../views'
 
 // A material from file to skill map: its text read page by page, and the map written as the student's own rows
 // (skills and skill_sources, under row-level security), ready for a yes or no on what Lyceo wasn't sure of.
 
 /** public.materials.text holds at most this much. */
 const MAX_TEXT = 400_000
-/** Below this much text a PDF is a scan or a picture deck, and there is nothing to map. */
-const MIN_TEXT = 200
 
 export async function readPdfPages(bytes: Uint8Array) {
   const { text: pageTexts } = await extractText(bytes, { mergePages: false })
@@ -24,12 +22,6 @@ export async function readPdfPages(bytes: Uint8Array) {
     kept.push(clean)
     size += clean.length + 2
   }
-  const total = kept.join(' ').replace(/\s+/g, ' ').trim().length
-  if (total < MIN_TEXT)
-    throw new HttpError(
-      422,
-      'This PDF has almost no selectable text, so it’s probably a scan. Export the slides as a PDF from PowerPoint, Keynote or Google Slides and upload that.',
-    )
   return { ...joinPages(kept), totalPages: pageTexts.length, keptPages: kept.length }
 }
 
@@ -44,10 +36,10 @@ export async function getMaterial(db: SupabaseClient, id: number, userId: string
   const row = must(
     (await db
       .from('materials')
-      .select('id, title, kind, academy_course_id, status, policy, failure, created_at, pages')
+      .select('id, title, kind, academy_course_id, status, policy, failure, created_at, pages, role, storage_key')
       .eq('id', id)
       .eq('user_id', userId)
-      .maybeSingle()) as DbResult<MaterialRow & { pages: { n: number }[] }>,
+      .maybeSingle()) as DbResult<MaterialRow & { pages: { n: number }[]; role: MaterialRole; storage_key: string | null }>,
   )
   if (!row) throw new HttpError(404, 'That material does not exist.')
   return row
@@ -124,8 +116,7 @@ export async function writeSkillMap(db: SupabaseClient, material: MaterialRow, i
   }
 }
 
-export async function materialView(db: SupabaseClient, materialId: number, userId: string): Promise<MaterialView> {
-  const material = await getMaterial(db, materialId, userId)
+async function materialDetails(db: SupabaseClient, material: Awaited<ReturnType<typeof getMaterial>>) {
   const course =
     material.academy_course_id === null
       ? null
@@ -136,6 +127,32 @@ export async function materialView(db: SupabaseClient, materialId: number, userI
             .eq('id', material.academy_course_id)
             .maybeSingle()) as DbResult<{ id: number; name: string }>,
         )
+  return {
+    id: material.id,
+    title: material.title,
+    kind: material.kind,
+    status: material.status,
+    policy: material.policy,
+    failure: material.failure,
+    courseId: material.academy_course_id,
+    courseName: course?.name ?? null,
+    pageCount: material.pages?.length ?? 0,
+    createdAt: material.created_at,
+  }
+}
+
+export async function savedMaterial(db: SupabaseClient, id: number, userId: string): Promise<SavedMaterial> {
+  const m = await getMaterial(db, id, userId)
+  const [details, lesson] = await Promise.all([
+    materialDetails(db, m),
+    db.from('material_lessons').select('id').eq('material_id', id).maybeSingle(),
+  ])
+  if (lesson.error) throw lesson.error
+  return { ...details, role: m.role, hasOriginalPdf: m.kind === 'pdf' && !!m.storage_key, hasLesson: !!lesson.data }
+}
+
+export async function materialView(db: SupabaseClient, materialId: number, userId: string): Promise<MaterialView> {
+  const material = await getMaterial(db, materialId, userId)
   const sources = must(
     (await db
       .from('skill_sources')
@@ -178,18 +195,7 @@ export async function materialView(db: SupabaseClient, materialId: number, userI
     })
   const already = ideas.filter((i) => i.already).length
   return {
-    material: {
-      id: material.id,
-      title: material.title,
-      kind: material.kind,
-      status: material.status,
-      policy: material.policy,
-      failure: material.failure,
-      courseId: material.academy_course_id,
-      courseName: course?.name ?? null,
-      pageCount: material.pages?.length ?? 0,
-      createdAt: material.created_at,
-    },
+    material: await materialDetails(db, material),
     headline: ideas.length ? mapHeadline(ideas.length, already) : null,
     ideas,
   }

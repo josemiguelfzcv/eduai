@@ -1,5 +1,5 @@
 import 'server-only'
-import { anthropic } from '@ai-sdk/anthropic'
+import { languageModel, outputRoom, providerOf, providerOptions } from './models'
 import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { gradeChoice, gradeExpression, gradeNumber, type RuleVerdict } from '../grading/equivalence'
@@ -24,6 +24,7 @@ export type Verdict = 'correct' | 'partial' | 'incorrect' | 'unclear'
 
 export type Graded = {
   verdict: Verdict
+  criteria?: { point: string; met: boolean }[]
   rubricMet: number | null
   rubricTotal: number | null
   errorTag: string | null
@@ -137,18 +138,25 @@ export async function judge(
   key: ItemKey,
   answer: string,
   variant: 'a' | 'b',
-  opts: { userId: string | null; model: string; studySessionId?: number | null },
+  opts: { userId: string | null; model: string; studySessionId?: number | null; fallbackFrom?: string },
 ) {
   const { system, prompt, order } = gradingPrompt(item, key, answer, variant)
-  const maxOutputTokens = 1200
+  const openai = providerOf(opts.model) === 'openai'
+  const maxOutputTokens = openai ? outputRoom(opts.model, 1200) : 1200
   const { output } = await tracked(
     'grade-v2',
     opts.model,
     opts.userId,
-    { promptChars: system.length + prompt.length, maxOutputTokens, studySessionId: opts.studySessionId },
+    {
+      promptChars: system.length + prompt.length,
+      maxOutputTokens,
+      studySessionId: opts.studySessionId,
+      fallbackFrom: opts.fallbackFrom,
+    },
     () =>
       generateText({
-        model: anthropic(opts.model),
+        model: languageModel(opts.model),
+        providerOptions: openai ? providerOptions(opts.model) : undefined,
         system,
         output: Output.object({ schema: judgmentSchema }),
         maxOutputTokens,
@@ -167,9 +175,12 @@ export async function gradeAttempt(opts: {
   studySessionId?: number | null
   /** Grade twice and require agreement: set when this answer could confirm a skill. */
   confirming?: boolean
+  includeCriteria?: boolean
+  maxAnswerChars?: number
   model?: string
+  fallbackFrom?: string
 }): Promise<Graded> {
-  const answer = opts.answer.trim().slice(0, 1500)
+  const answer = opts.answer.trim().slice(0, opts.maxAnswerChars ?? 1500)
   const model = opts.model ?? GRADE_MODEL
   const manipulative = looksLikeManipulation(answer)
 
@@ -192,7 +203,7 @@ export async function gradeAttempt(opts: {
     }
   }
 
-  const call = { userId: opts.userId, model, studySessionId: opts.studySessionId }
+  const call = { userId: opts.userId, model, studySessionId: opts.studySessionId, fallbackFrom: opts.fallbackFrom }
   const first = await judge(opts.item, opts.key, answer, 'a', call)
   let doubleGraded: boolean | null = null
   let needsReview = false
@@ -205,6 +216,9 @@ export async function gradeAttempt(opts: {
   const verdict: Verdict = manipulative ? 'unclear' : first.verdict
   return {
     verdict,
+    ...(opts.includeCriteria && ambiguity === 'none' && !needsReview
+      ? { criteria: opts.key.rubric?.map(({ point }, i) => ({ point, met: first.judgment.points[i]?.met === true })) }
+      : {}),
     rubricMet: verdict === 'unclear' ? null : first.met,
     rubricTotal: verdict === 'unclear' ? null : first.total,
     errorTag: first.judgment.errorTag.trim() || null,

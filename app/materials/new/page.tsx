@@ -4,10 +4,13 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { AppShell, useRequiredUser } from '../../components/AppShell'
+import { MaterialTypeSelect } from '../../components/learn/MaterialTypeSelect'
+import { isMaterialRole, type MaterialRole } from '../../lib/material-types'
+import { useAcademy } from '../../components/shell/academy'
 import type { AcademyCourse } from '../../lib/academy'
 import { getJSON, postJSON } from '../../lib/supabase'
 
-type Step = 'idle' | 'upload' | 'read' | 'map'
+type Step = 'idle' | 'upload' | 'save'
 const MAX_BYTES = 32 * 1024 * 1024
 const isPdf = (f: File) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
 
@@ -29,25 +32,19 @@ function put(upload: Started['upload'], file: File, onProgress: (pct: number) =>
   })
 }
 
-type Role = 'lecture' | 'assignment' | 'reading' | 'other'
-const ROLES: { id: Role; label: string }[] = [
-  { id: 'lecture', label: 'Lecture' },
-  { id: 'assignment', label: 'Assignment' },
-  { id: 'reading', label: 'Reading' },
-  { id: 'other', label: 'Other' },
-]
-
-/** Add material: one class's slides or notes as a PDF, uploaded privately, read page by page and mapped into ideas. */
+/** Add material: a PDF saved privately to its course. */
 export default function AddMaterial() {
   useRequiredUser()
   const router = useRouter()
+  const academy = useAcademy()
+  const saving = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const [courses, setCourses] = useState<AcademyCourse[] | null>(null)
   const [courseId, setCourseId] = useState('')
   const [newCourse, setNewCourse] = useState('')
   const [title, setTitle] = useState('')
   const [graded, setGraded] = useState(false)
-  const [role, setRole] = useState<Role>('lecture')
+  const [role, setRole] = useState<MaterialRole>('lecture')
   const [lectureDate, setLectureDate] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -55,7 +52,7 @@ export default function AddMaterial() {
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
   // Kept across retries, so a failed step resumes instead of uploading again.
-  const [materialId, setMaterialId] = useState<number | null>(null)
+  const [attempt, setAttempt] = useState<Started | null>(null)
   const [uploaded, setUploaded] = useState(false)
 
   useEffect(() => {
@@ -65,11 +62,11 @@ export default function AddMaterial() {
         const params = new URLSearchParams(window.location.search)
         const wanted = params.get('course')
         const kind = params.get('role')
-        if (ROLES.some((r) => r.id === kind)) setRole(kind as Role)
+        if (isMaterialRole(kind)) setRole(kind)
         if (wanted && list.some((c) => String(c.id) === wanted)) setCourseId(wanted)
         else if (list.length === 1) setCourseId(String(list[0].id))
       })
-      .catch(() => setCourses([]))
+      .catch(() => setError('Could not load your courses. Refresh the page to try again.'))
   }, [])
 
   const choose = (f: File | undefined) => {
@@ -78,7 +75,7 @@ export default function AddMaterial() {
     if (!isPdf(f)) return setError('Lyceo reads PDFs here. Export your slides or notes as a PDF and try again.')
     if (f.size > MAX_BYTES) return setError('That PDF is over 32 MB. Try exporting it without images.')
     setFile(f)
-    setMaterialId(null)
+    setAttempt(null)
     setUploaded(false)
     if (!title) setTitle(f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' '))
   }
@@ -87,21 +84,22 @@ export default function AddMaterial() {
   const ready = !!file && !!title.trim() && (noCourses ? !!newCourse.trim() : !!courseId)
 
   const run = async () => {
-    if (!file || !ready) return
+    if (!file || !ready || saving.current) return
+    saving.current = true
+    setStep('upload')
     setError(null)
     try {
-      let id = materialId
-      if (!id) {
-        let course = Number(courseId)
-        if (noCourses) {
-          const created = await postJSON<{ course: AcademyCourse }>('/api/academy/courses', { name: newCourse.trim() })
-          course = created.course.id
-          setCourses([created.course])
-          setCourseId(String(course))
-        }
-        setStep('upload')
-        setProgress(0)
-        const started = await postJSON<Started>('/api/materials', {
+      let course = Number(courseId)
+      if (noCourses) {
+        const { course: created } = await postJSON<{ course: AcademyCourse }>('/api/academy/courses', { name: newCourse.trim() })
+        course = created.id
+        setCourses([created])
+        setCourseId(String(course))
+        void academy?.reloadCourses()
+      }
+      let started = attempt
+      if (!started) {
+        started = await postJSON<Started>('/api/materials', {
           title: title.trim(),
           contentType: 'application/pdf',
           bytes: file.size,
@@ -110,38 +108,36 @@ export default function AddMaterial() {
           role,
           lectureDate: lectureDate || null,
         })
-        id = started.materialId
-        setMaterialId(id)
-        await put(started.upload, file, setProgress)
+        setAttempt(started)
       }
       if (!uploaded) {
-        setStep('read')
-        await postJSON(`/api/materials/${id}/complete`, {})
+        setProgress(0)
+        await put(started.upload, file, setProgress)
         setUploaded(true)
       }
-      setStep('map')
-      await postJSON(`/api/materials/${id}/map`, {})
-      router.push(`/materials/${id}`)
+      setStep('save')
+      await postJSON(`/api/materials/${started.materialId}/complete`, {})
+      if (academy) {
+        await academy.loadCourse(course, true)
+        void academy.loadSnapshot(true)
+      }
+      const section = role === 'lecture' ? 'lectures' : role === 'assignment' ? 'assignments' : 'materials'
+      router.replace(academy ? `/courses/${course}/${section}` : `/courses/${course}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Try again.')
       setStep('idle')
+      saving.current = false
     }
   }
 
   const busy = step !== 'idle'
-  const steps: { id: Step; label: string; note?: string }[] = [
-    { id: 'upload', label: 'Uploading privately', note: step === 'upload' ? `${Math.round(progress)}%` : undefined },
-    { id: 'read', label: 'Reading each page' },
-    { id: 'map', label: 'Finding the ideas', note: step === 'map' ? 'usually 15 to 30 seconds' : undefined },
-  ]
-  const order: Step[] = ['upload', 'read', 'map']
+  const locked = busy || !!attempt
 
   return (
     <AppShell>
       <h1 className="text-[clamp(1.9rem,3.6vw,2.6rem)]">Add material</h1>
       <p className="mt-3 max-w-[60ch] text-ink-soft">
-        Upload the slides or notes from one class as a PDF. Lyceo finds the ideas in it, shows you where each one is,
-        and checks what you can already do.
+        Save a PDF to your course. You can create a lesson or practice with it later.
       </p>
 
       <div className="mt-8 max-w-2xl space-y-6">
@@ -156,7 +152,7 @@ export default function AddMaterial() {
               placeholder="Statistics 201"
               value={newCourse}
               onChange={(e) => setNewCourse(e.target.value)}
-              disabled={busy}
+              disabled={locked}
             />
             <p className="mt-1.5 text-[0.88rem] text-ink-soft">Lyceo creates the course with this name.</p>
           </div>
@@ -170,7 +166,7 @@ export default function AddMaterial() {
               className="field"
               value={courseId}
               onChange={(e) => setCourseId(e.target.value)}
-              disabled={busy || courses === null}
+              disabled={locked || courses === null}
             >
               <option value="">{courses === null ? 'Loading your courses…' : 'Choose a course'}</option>
               {(courses ?? []).map((c) => (
@@ -189,10 +185,10 @@ export default function AddMaterial() {
           <input
             id="title"
             className="field"
-            placeholder="Lecture 14: Bayes’ rule"
+            placeholder="e.g. Lecture 14 or Practice midterm"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            disabled={busy}
+            disabled={locked}
           />
         </div>
 
@@ -237,7 +233,7 @@ export default function AddMaterial() {
           ) : (
             <>
               <p className="font-display text-[1.25rem] font-semibold">Drop a PDF here</p>
-              <p className="mt-1 text-ink-soft">Slides or notes, up to 32 MB</p>
+              <p className="mt-1 text-ink-soft">Up to 32 MB</p>
               <label htmlFor="file" className="btn btn-quiet mt-5 cursor-pointer">
                 Choose a PDF
               </label>
@@ -245,39 +241,13 @@ export default function AddMaterial() {
           )}
         </div>
 
-        <fieldset>
-          <legend className="mb-2 font-bold">What is it?</legend>
-          <div className="flex flex-wrap gap-2">
-            {ROLES.map((r) => (
-              <label
-                key={r.id}
-                className={`cursor-pointer rounded-full border px-4 py-1.5 text-[0.92rem] transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-gold ${
-                  role === r.id
-                    ? 'border-forest bg-forest text-ivory'
-                    : 'border-line bg-[#fffdf8] hover:border-stone-deep'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="role"
-                  value={r.id}
-                  className="sr-only"
-                  checked={role === r.id}
-                  onChange={() => setRole(r.id)}
-                  disabled={busy}
-                />
-                {r.label}
-              </label>
-            ))}
-          </div>
-          <p className="mt-1.5 text-[0.88rem] text-ink-soft">
-            {role === 'lecture'
-              ? 'Lectures are taught in order in the course, each as a written lesson.'
-              : role === 'assignment'
-                ? 'Lyceo practices its ideas with problems of its own and never solves the assignment’s.'
-                : 'It sits with the course’s materials, and opens as a written lesson too.'}
-          </p>
-        </fieldset>
+        <div>
+          <label htmlFor="material-type" className="mb-2 block font-bold">Material type</label>
+          <MaterialTypeSelect id="material-type" className="field" value={role} onChange={setRole} disabled={locked} />
+          {role === 'assignment' && (
+            <p className="mt-1.5 text-[0.88rem] text-ink-soft">Lyceo creates new problems when you practice with a graded assignment.</p>
+          )}
+        </div>
 
         <div>
           <label htmlFor="lecture-date" className="mb-2 block font-bold">
@@ -290,7 +260,7 @@ export default function AddMaterial() {
             className="field max-w-[14rem]"
             value={lectureDate}
             onChange={(e) => setLectureDate(e.target.value)}
-            disabled={busy}
+            disabled={locked}
           />
         </div>
 
@@ -301,7 +271,7 @@ export default function AddMaterial() {
               className="mt-1 size-4 accent-forest"
               checked={graded}
               onChange={(e) => setGraded(e.target.checked)}
-              disabled={busy}
+              disabled={locked}
             />
             <span>
               This is graded work
@@ -319,28 +289,14 @@ export default function AddMaterial() {
         )}
 
         {busy ? (
-          <ol className="panel space-y-3 p-5" aria-live="polite">
-            {steps.map((s) => {
-              const state = order.indexOf(s.id) < order.indexOf(step) ? 'done' : s.id === step ? 'now' : 'later'
-              return (
-                <li key={s.id} className={`flex items-center gap-3 ${state === 'later' ? 'text-ink-soft/70' : ''}`}>
-                  {state === 'now' ? (
-                    <span className="spinner" aria-hidden="true" />
-                  ) : (
-                    <span aria-hidden="true" className="inline-block w-4 text-center text-moss">
-                      {state === 'done' ? '✓' : '·'}
-                    </span>
-                  )}
-                  <span className={state === 'now' ? 'font-bold' : ''}>{s.label}</span>
-                  {s.note && <span className="text-[0.88rem] text-ink-soft">{s.note}</span>}
-                </li>
-              )
-            })}
-          </ol>
+          <p role="status" className="flex items-center gap-3 py-2 text-ink-soft">
+            <span className="spinner" aria-hidden="true" />
+            {step === 'upload' ? `Uploading PDF · ${Math.round(progress)}%` : 'Saving to your course…'}
+          </p>
         ) : (
           <div className="flex flex-wrap items-center gap-4">
             <button type="button" className="btn btn-primary" onClick={run} disabled={!ready}>
-              {materialId ? 'Try again' : 'Upload and read'}
+              {attempt ? 'Try again' : role === 'lecture' ? 'Save lecture' : 'Save material'}
             </button>
             <Link href="/dashboard" className="text-ink-soft underline underline-offset-4">
               Cancel

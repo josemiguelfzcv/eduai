@@ -256,8 +256,8 @@ export default function CoursePage() {
                           {m.title}
                         </Link>
                         <span className="text-[0.85rem] text-ink-soft">
-                          {m.status === 'mapped'
-                            ? `${m.ideas} ${m.ideas === 1 ? 'idea' : 'ideas'}`
+                          {m.status === 'mapped' || m.status === 'extracted'
+                            ? 'Saved'
                             : m.status === 'failed'
                               ? 'Couldn’t be used'
                               : 'Being read'}

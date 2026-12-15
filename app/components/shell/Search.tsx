@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { SearchIcon } from '../learn/icons'
+import { materialTypes } from '../../lib/material-types'
 import { useAcademy } from './academy'
 import { GroupStudyEnabled, useCourseParts } from './course-navigation'
 import { assignmentHref, lectureHref } from './Sidebar'
@@ -69,8 +70,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
         )
       for (const m of materials.filter((m) => m.role === 'assignment'))
         all.push({ kind: 'Assignment', label: m.title, context: short, href: assignmentHref(course.id, m) })
-      for (const m of materials.filter((m) => m.role === 'reading' || m.role === 'other'))
-        all.push({ kind: 'Material', label: m.title, context: short, href: lectureHref(course.id, m) })
+      for (const m of materials.filter((m) => m.role !== 'lecture' && m.role !== 'assignment'))
+        all.push({ kind: 'Material', label: m.title, context: short, aliases: materialTypes[m.role].label, href: lectureHref(course.id, m) })
       for (const idea of detail?.ideas ?? [])
         all.push({
           kind: 'Idea',

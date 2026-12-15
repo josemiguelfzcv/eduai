@@ -1,6 +1,7 @@
 // The shapes the learning loop's routes return, shared with the pages that show them. Types only.
 
 import type { SessionItem, SessionSummary } from './study'
+import type { MaterialRole } from './material-types'
 import type { TechnicalDepth } from './depth'
 
 export type JoinedIdea = {
@@ -42,6 +43,12 @@ export type MaterialView = {
   ideas: IdeaView[]
 }
 
+export type SavedMaterial = MaterialView['material'] & {
+  role: MaterialRole
+  hasOriginalPdf: boolean
+  hasLesson: boolean
+}
+
 export type AnswerView = { verdict: string; answer: string; solution: string | null; final: boolean; mode: string }
 
 export type SessionView = {
@@ -70,7 +77,7 @@ export type SessionView = {
 
 // ---------- the learning environment ----------
 
-export type MaterialRole = 'lecture' | 'assignment' | 'reading' | 'other'
+export type { MaterialRole } from './material-types'
 
 /** A material in the course sidebar. Lectures carry their lesson's progress. */
 export type LectureSummary = {

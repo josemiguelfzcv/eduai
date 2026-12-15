@@ -5,14 +5,7 @@ import { useParams } from 'next/navigation'
 import { AddLink, LearnPage, PageNote, Paper } from '../../../components/learn/LearnPage'
 import { MaterialRows } from '../../../components/learn/MaterialRows'
 import { useCourseWorkspace } from '../../../components/shell/academy'
-import type { MaterialRole } from '../../../lib/views'
-
-const GROUPS: { role: MaterialRole; title: string; empty: string }[] = [
-  { role: 'lecture', title: 'Lectures', empty: 'No lectures yet.' },
-  { role: 'assignment', title: 'Assignments', empty: 'No assignments yet.' },
-  { role: 'reading', title: 'Readings', empty: 'No readings yet.' },
-  { role: 'other', title: 'Other', empty: 'Nothing else yet.' },
-]
+import { materialGroups, materialTypes } from '../../../lib/material-types'
 
 /** Everything the student added to the course, by kind, with what Lyceo found in each. */
 export default function MaterialsPage() {
@@ -27,7 +20,7 @@ export default function MaterialsPage() {
     <LearnPage
       detail={detail}
       title="Materials"
-      description="Everything you’ve added to this course. Each one opens as a written lesson; its ideas are what Lyceo checks you on."
+      description="Files saved to this course, grouped by type."
       actions={<AddLink href={`/materials/new?course=${courseId}`}>Add material</AddLink>}
     >
       {!detail ? (
@@ -36,18 +29,22 @@ export default function MaterialsPage() {
         </Paper>
       ) : (
         <>
-          {GROUPS.filter((g) => g.role === 'lecture' || all.some((m) => m.role === g.role)).map((g) => (
-            <Paper key={g.role} title={g.title}>
-              <MaterialRows
-                items={all.filter((m) => m.role === g.role)}
-                courseId={courseId}
-                numbered={g.role === 'lecture'}
-                order={all.map((m) => m.id)}
-                onChanged={workspace.reload}
-                empty={g.empty}
-              />
-            </Paper>
-          ))}
+          {materialGroups.map((group) => {
+            const items = all.filter((m) => materialTypes[m.role].group === group)
+            if (!items.length && group !== 'Lectures') return null
+            return (
+              <Paper key={group} title={group}>
+                <MaterialRows
+                  items={items}
+                  courseId={courseId}
+                  numbered={group === 'Lectures'}
+                  order={all.map((m) => m.id)}
+                  onChanged={workspace.reload}
+                  empty="No lectures yet."
+                />
+              </Paper>
+            )
+          })}
           {waiting.length > 0 && (
             <Paper title="Not ready">
               <ul className="divide-y divide-[#efe5d5]">

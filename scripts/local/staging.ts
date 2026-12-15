@@ -527,8 +527,12 @@ export function duplicates(text: string): string[] {
 export type Expected = {
   /** The functions in schema private that the migrations grant to the server role: everything the app's server calls. */
   functions: string[]
-  /** The tables the migrations create and the columns they add, each with the migration that brings it. */
-  relations: { migration: string; schema: string; table: string; column?: string }[]
+  /** The tables, columns and named constraints added by the migrations, each with the migration that brings it. */
+  relations: { migration: string; schema: string; table: string; column?: string; constraint?: string }[]
+}
+
+export function schemaObjectName(r: Expected['relations'][number]) {
+  return [r.schema, r.table, r.constraint ? 'constraint:' + r.constraint : r.column].filter(Boolean).join('.')
 }
 
 /** SQL without what only looks like statements: function bodies and comments. */
@@ -575,6 +579,12 @@ export function expectedOnStaging(migrations: { name: string; text: string }[]):
           relations.set(`${schema}.${table}.${c[1]}`, { migration: name, schema, table, column: c[1] })
         for (const c of body.matchAll(new RegExp(`\\bdrop\\s+column\\s+(?:if\\s+exists\\s+)?${NAME}\\b`, 'gi')))
           forget(schema, table, c[1])
+        for (const c of body.matchAll(/\b(add|drop)\s+constraint\s+(?:if\s+exists\s+)?([a-z_][a-z0-9_]*)/gi)) {
+          const relation = { schema, table, constraint: c[2], migration: name }
+          const key = schemaObjectName(relation)
+          if (c[1].toLowerCase() === 'add') relations.set(key, relation)
+          else relations.delete(key)
+        }
       } else if ((m = /^grant\s+execute\s+on\s+function\s+([\s\S]+?)\s+to\s+([\s\S]+)$/i.exec(statement))) {
         if (new RegExp(`\\b${SERVER_ROLE}\\b`).test(m[2]))
           for (const f of m[1].matchAll(/\bprivate\.([a-z_][a-z0-9_]*)\s*\(/gi)) functions.add(f[1])

@@ -34,6 +34,7 @@ function memoryStore() {
     },
     readStart: async (key, bytes) => objects.get(key)!.body.slice(0, bytes),
     read: async (key) => objects.get(key)!.body,
+    stream: async (key) => new Response(Uint8Array.from(objects.get(key)!.body)).body!,
     copy: async (from, to) => {
       objects.set(to, { ...objects.get(from)! })
     },

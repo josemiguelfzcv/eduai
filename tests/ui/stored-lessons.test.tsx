@@ -240,6 +240,10 @@ describe("a stored lecture on the lecture's own page", () => {
   test('a lecture stored before it had a lesson, or still being read, has its own page too', () => {
     const none = page({ ...stored('earlier-first'), lesson: null })
     assert.ok(none.includes('How should Lyceo teach this lecture?') && none.includes('Write the lesson'))
+    const saved = stored('earlier-first')
+    const unstarted = page({ ...saved, lecture: { ...saved.lecture, status: 'extracted' }, lesson: null })
+    assert.ok(unstarted.includes('Write the lesson'))
+    assert.ok(!unstarted.includes('Lyceo is still reading'))
     const reading = page({ ...stored('earlier-first'), lesson: null, lecture: { ...stored('earlier-first').lecture, status: 'reading' } })
     assert.ok(reading.includes('Lyceo is still reading this material.'))
   })

@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ['@napi-rs/canvas', 'unpdf'],
   // A course's Knowledge Tree was the Knowledge Map, at /knowledge-map. Links saved from then (a bookmark, a tab left
   // open, a message) are sent on to where it lives now, with whatever they carried after the "?".
   async redirects() {

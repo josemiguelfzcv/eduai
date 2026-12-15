@@ -323,7 +323,8 @@ export function MyAcademyBoard() {
                     <li key={d.id} className="flex items-center gap-3 py-[3px] first:pt-0 last:pb-0">
                       <DateTile iso={d.dueOn} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[0.98rem] font-medium leading-[1.3]">{d.title}</span>
+                        <span className="block truncate text-[0.98rem] font-medium leading-[1.3]">{d.kind === 'exam' || d.kind === 'quiz'
+                          ? <Link className="underline underline-offset-2" href={`/exam-readiness?exam=${d.id}`}>{d.title}</Link> : d.title}</span>
                         <span className="block truncate text-[0.88rem] leading-[1.35] text-[#4b4a43]">
                           {codeOf(d.courseId, d.courseName)} · {kindLabel(d.kind)}
                         </span>

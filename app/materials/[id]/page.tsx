@@ -2,62 +2,55 @@
 
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AppShell, LoadingNote, useRequiredUser } from '../../components/AppShell'
+import { DeleteLecture } from '../../components/learn/DeleteLecture'
+import { useAcademy } from '../../components/shell/academy'
 import { startQuickCheck } from '../../components/study/client'
-import { MaterialMapView } from '../../components/study/MaterialMapView'
-import type { IdeaView, MaterialView } from '../../lib/views'
-import { getJSON, postJSON } from '../../lib/supabase'
+import { materialTypes } from '../../lib/material-types'
+import type { SavedMaterial } from '../../lib/views'
+import { apiFetch, getJSON, postJSON, supabase } from '../../lib/supabase'
 
-/** A material's skill map: every idea with its page, and a yes or no only for what Lyceo wasn't sure of. */
-export default function MaterialMap() {
+export default function MaterialPage() {
+  const id = Number(useParams<{ id: string }>().id)
+  return <SavedFile key={id} id={id} />
+}
+
+function SavedFile({ id }: { id: number }) {
   const user = useRequiredUser()
   const router = useRouter()
-  const id = Number(useParams<{ id: string }>().id)
-  const [view, setView] = useState<MaterialView | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const mapping = useRef(false)
-
-  const show = useCallback(async (next: MaterialView) => {
-    setView(next)
-    setError(null)
-    // Text read but no map yet (an earlier attempt was interrupted): write it now.
-    if (next.material.status === 'extracted' && !mapping.current) {
-      mapping.current = true
-      try {
-        setView(await postJSON<MaterialView>(`/api/materials/${next.material.id}/map`, {}))
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Could not find the ideas.')
-      } finally {
-        mapping.current = false
-      }
-    }
-  }, [])
+  const academy = useAcademy()
+  const [material, setMaterial] = useState<SavedMaterial | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState<'practice' | 'download' | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    if (user) getJSON<MaterialView>(`/api/materials/${id}`).then(show, (e) => setError(e.message))
-  }, [user, id, show])
-
-  const decide = async (idea: IdeaView, keep: boolean) => {
-    setBusy(`idea-${idea.sourceId}`)
-    try {
-      setView(await postJSON<MaterialView>(`/api/materials/${id}/decide`, { sourceId: idea.sourceId, keep }))
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save that.')
-    } finally {
-      setBusy(null)
+    if (!user) return
+    let active = true
+    getJSON<SavedMaterial>(`/api/materials/${id}?summary=1`).then(
+      (m) => {
+        if (active) setMaterial(m)
+      },
+      (e: Error) => {
+        if (active) setError(e.message)
+      },
+    )
+    return () => {
+      active = false
     }
-  }
+  }, [id, user])
 
-  const study = async () => {
-    if (!view?.material.courseId) return
-    setBusy('study')
-    setError(null)
+  const practice = async () => {
+    if (!material?.courseId || busy) return
+    setBusy('practice')
+    setError('')
     try {
-      await postJSON(`/api/materials/${id}/accept`, {})
-      const sessionId = await startQuickCheck({ courseId: view.material.courseId, materialId: id })
+      if (material.status === 'extracted') {
+        await postJSON(`/api/materials/${id}/map`, {})
+        setMaterial({ ...material, status: 'mapped' })
+      }
+      const sessionId = await startQuickCheck({ courseId: material.courseId, materialId: id })
       router.push(`/sessions/${sessionId}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start the Quick Check.')
@@ -65,54 +58,97 @@ export default function MaterialMap() {
     }
   }
 
-  // The main way to study a material: its written lesson, in the course's learning environment.
-  const lesson = async () => {
-    if (!view?.material.courseId) return
-    setBusy('lesson')
-    setError(null)
+  const download = async () => {
+    if (!material || busy) return
+    setBusy('download')
+    setError('')
     try {
-      await postJSON(`/api/materials/${id}/accept`, {})
-      router.push(`/courses/${view.material.courseId}/lectures/${id}`)
+      const { data } = await supabase.auth.getSession()
+      const session = data.session
+      if (!session) throw new Error('Sign in to download your PDF.')
+      const response = await apiFetch(`/api/materials/${id}/file`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      })
+      if (!response.ok) throw new Error((await response.json()).error || 'Could not download the PDF.')
+      const url = URL.createObjectURL(await response.blob())
+      const a = document.createElement('a')
+      a.href = url
+      a.download = material.title.replace(/\.pdf$/i, '') + '.pdf'
+      a.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not open the lesson.')
+      setError(e instanceof Error ? e.message : 'Could not download the PDF.')
+    } finally {
       setBusy(null)
     }
   }
 
-  // Deleted by the deletion panel, which shows what goes with it first: leave for the course.
-  const remove = () => router.push(view?.material.courseId ? `/courses/${view.material.courseId}` : '/dashboard')
+  const courseId = material?.courseId
+  const group = material?.role === 'lecture' ? 'lectures' : material?.role === 'assignment' ? 'assignments' : 'materials'
+  const back = courseId ? `/courses/${courseId}${academy ? '/' + group : ''}` : '/dashboard'
+  const ready = material?.status === 'mapped' || material?.status === 'extracted'
+  const metadata = material && [
+    material.courseName,
+    materialTypes[material.role].label,
+    material.kind.toUpperCase(),
+    material.pageCount ? `${material.pageCount} ${material.pageCount === 1 ? 'page' : 'pages'}` : null,
+  ].filter(Boolean).join(' · ')
 
-  if (!view) {
-    return (
-      <AppShell>
-        {error ? (
-          <div role="alert" className="panel p-6">
-            <p>{error}</p>
-            <Link href="/dashboard" className="btn btn-quiet mt-4 no-underline">
-              Back to My Academy
-            </Link>
-          </div>
-        ) : (
-          <LoadingNote>Opening the material</LoadingNote>
-        )}
-      </AppShell>
-    )
+  const leaveAfterDelete = async () => {
+    if (courseId) await academy?.loadCourse(courseId, true)
+    router.replace(back)
   }
 
   return (
     <AppShell>
-      <MaterialMapView
-        view={view}
-        error={error}
-        busy={busy}
-        confirmDelete={confirmDelete}
-        onRetry={() => getJSON<MaterialView>(`/api/materials/${id}`).then(show, (e) => setError(e.message))}
-        onDecide={decide}
-        onStudy={study}
-        onLesson={view.material.courseId ? lesson : undefined}
-        onAskDelete={setConfirmDelete}
-        onDelete={remove}
-      />
+      {material ? (
+        <div className="max-w-2xl">
+          <p className="text-sm text-ink-soft">{metadata}</p>
+          <h1 className="mt-2 text-[clamp(1.9rem,3.6vw,2.6rem)]">{material.title}</h1>
+          {material.status === 'failed' ? (
+            <p role="alert" className="mt-5 text-terracotta">{material.failure ?? 'Lyceo couldn’t read this file.'}</p>
+          ) : material.status === 'pending' ? (
+            <p className="mt-5 text-ink-soft">This upload hasn’t finished.</p>
+          ) : (
+            <p className="mt-3 text-ink-soft">{courseId ? 'Saved to your course.' : 'Saved to My Academy.'}</p>
+          )}
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            {material.hasOriginalPdf && (
+              <button type="button" className="btn btn-primary" disabled={!!busy} onClick={download}>
+                {busy === 'download' ? 'Downloading…' : 'Download PDF'}
+              </button>
+            )}
+            {ready && courseId && (
+              <>
+                <Link className="btn btn-quiet" href={`/courses/${courseId}/${group === 'assignments' ? 'assignments' : 'lectures'}/${id}`}>
+                  {material.hasLesson ? 'Open lesson' : 'Create lesson'}
+                </Link>
+                <button type="button" className="btn btn-quiet" disabled={!!busy} onClick={practice}>
+                  {busy === 'practice' ? 'Preparing questions…' : 'Quick Check'}
+                </button>
+              </>
+            )}
+            {(material.status === 'failed' || material.status === 'pending') && (
+              <Link className="btn btn-quiet" href={`/materials/new${courseId ? '?course=' + courseId : ''}`}>Upload a file</Link>
+            )}
+          </div>
+          <div className="mt-10 flex flex-wrap items-baseline gap-5 text-sm">
+            <Link className="text-ink-soft underline" href={back}>{courseId ? 'Back to course' : 'My Academy'}</Link>
+            {!deleting && <button type="button" className="text-ink-soft underline" onClick={() => setDeleting(true)}>Delete material</button>}
+          </div>
+          {deleting && (
+            <div className="mt-4">
+              <DeleteLecture
+                materialId={id}
+                noun="material"
+                onCancel={() => setDeleting(false)}
+                onDeleted={leaveAfterDelete}
+              />
+            </div>
+          )}
+        </div>
+      ) : !error ? <LoadingNote>Opening the material</LoadingNote> : null}
+      {error && <p role="alert" className="mt-4 text-terracotta">{error}</p>}
     </AppShell>
   )
 }

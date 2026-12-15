@@ -9,6 +9,7 @@ import type { PlannedQuestion } from '../study'
 import { checkExplanation, type ExplanationExpectation } from '../lesson-checks'
 import { checkSkillMap, type MapIssue } from '../skill-map-checks'
 import { tracked } from './ai'
+import { HttpError } from './auth'
 import { withFallback } from './model-call'
 import { route, skillMapEscalation, type Route } from './model-routing'
 import { languageModel, outputRoom, providerOptions } from './models'
@@ -64,6 +65,8 @@ You are mapping one material of a student's course into the ideas they will be q
 - Only ideas this material actually teaches. If an idea is clearly central but never stated in a sentence, include it with an empty quote.
 - quote: copy 6 to 25 consecutive words exactly as they appear on one of the cited pages. No paraphrase, no ellipsis.
 - If an idea is the same as one already in the course (same skill, even if named differently), give that skill's id in sameAsExistingId and keep its meaning. Different ideas that merely share a topic are not the same.${opts.graded ? '\n- This material is from a graded assignment. Map the ideas it practices; never restate its problems as ideas.' : ''}`
+  if (!opts.pages.some((p) => p.text.trim()))
+    throw new HttpError(422, 'Your PDF is saved. To generate study material, upload a version with selectable text.')
   const existing = opts.existing.length
     ? opts.existing.map((s) => `- id ${s.id}: ${s.name}${s.objective ? ` (${s.objective})` : ''}`).join('\n')
     : '(none yet)'

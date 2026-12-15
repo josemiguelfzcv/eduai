@@ -20,7 +20,7 @@ export default function LecturesPage() {
     <LearnPage
       detail={detail}
       title="Lectures"
-      description="In the order they were taught. Open one to study it as a written lesson, with Ask Lyceo beside it. If the order or a date is off, edit it here."
+      description="Your saved lectures, in course order. Open one to use the PDF or study with Lyceo."
       actions={<AddLink href={`/materials/new?course=${courseId}&role=lecture`}>Add a lecture</AddLink>}
     >
       {/* The notes the student filed as lectures of their own: a course with nothing uploaded still has its lectures. */}
@@ -36,7 +36,7 @@ export default function LecturesPage() {
             numbered
             order={all.map((m) => m.id)}
             onChanged={workspace.reload}
-            empty="No lectures yet. Add the slides or notes from a class and Lyceo turns them into a lesson."
+            empty="Add your first lecture to save its slides or notes here."
           />
         ) : (
           <p className="text-ink-soft">Opening the course</p>

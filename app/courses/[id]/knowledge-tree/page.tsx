@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useParams, useRouter } from 'next/navigation'
 import { useMemo } from 'react'
+import { ExamSkillTree } from '../../../components/exams/ExamSkillTree'
 import { KnowledgeMapList } from '../../../components/knowledge/KnowledgeMapList'
 import { TreeOfKnowledge, type TreeActions } from '../../../components/knowledge/TreeOfKnowledge'
 import { PageNote } from '../../../components/learn/LearnPage'
@@ -23,6 +24,10 @@ const CinematicBackdrop = dynamic(() => import('../../../components/knowledge/pl
  * pictures, or painted. What it shows is the same either way: the course as the records hold it, by lecture.
  */
 export default function KnowledgeTreePage() {
+  return <><CourseTree /><ExamSkillTree /></>
+}
+
+function CourseTree() {
   const features = useFeatures()
   if (features?.knowledgeTree) return <TreeOfKnowledgePage cinematic={!!features.knowledgeTreeCinematic} />
   return <KnowledgeMapList />

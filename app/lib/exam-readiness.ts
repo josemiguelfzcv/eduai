@@ -1,8 +1,27 @@
-import type { DatedDeadline, IdeaSummary } from './academy'
+import { datedDeadlines, type AcademyCourse, type DatedDeadline, type Deadline, type IdeaSummary } from './academy'
 
 export function upcomingExams(deadlines: DatedDeadline[]) {
-  return deadlines.filter(d => (d.kind === 'exam' || d.kind === 'quiz') && !d.completedAt && d.daysLeft >= 0)
+  return deadlines
+    .filter((d) => (d.kind === 'exam' || d.kind === 'quiz') && !d.completedAt && d.daysLeft >= 0)
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.id - b.id)
+}
+
+export type SavedExam = Deadline & { skills: number; readiness?: number; attempts?: number; mock?: boolean }
+
+export function examChoices(deadlines: DatedDeadline[], plans: SavedExam[], courses: AcademyCourse[], today: string) {
+  const upcoming = upcomingExams(deadlines)
+  const counts = new Map(plans.map((p) => [p.id, p.skills]))
+  const saved = datedDeadlines(plans, courses, today)
+  const upcomingIds = new Set(upcoming.map((d) => d.id))
+  const exams = [...upcoming, ...saved.filter((d) => !upcomingIds.has(d.id)).reverse()]
+  // Prefer existing work when the next exam has duplicate entries with the same visible label.
+  const first = exams[0]
+  const preferred =
+    first &&
+    exams.find(
+      (d) => d.courseId === first.courseId && d.title === first.title && d.dueOn === first.dueOn && counts.has(d.id),
+    )
+  return { exams, counts, defaultExam: preferred ?? first }
 }
 
 export type ExamTopic = { name: string; idea: IdeaSummary | null }
@@ -30,14 +49,18 @@ export function examTopics(scope: string | null, ideas: IdeaSummary[]): ExamTopi
 const priority = { needs_practice: 0, review: 1, new: 2, learning: 3, confirmed: 4 }
 
 export function nextPractice(topics: ExamTopic[]) {
-  const ideas = topics.flatMap(topic => topic.idea && topic.idea.state !== 'confirmed' ? [topic.idea] : [])
+  const ideas = topics.flatMap((topic) => (topic.idea && topic.idea.state !== 'confirmed' ? [topic.idea] : []))
   return ideas.sort((a, b) => priority[a.state] - priority[b.state])[0] ?? null
 }
 
 export function reviewBeforeExam(topics: ExamTopic[], dueOn: string) {
-  return topics.flatMap(({ idea }) =>
-    idea?.state === 'confirmed' && idea.reviewDueOn && idea.reviewDueOn <= dueOn
-      ? [{ name: idea.name, day: idea.reviewDueOn }]
-      : [],
-  ).sort((a, b) => a.day.localeCompare(b.day))[0] ?? null
+  return (
+    topics
+      .flatMap(({ idea }) =>
+        idea?.state === 'confirmed' && idea.reviewDueOn && idea.reviewDueOn <= dueOn
+          ? [{ name: idea.name, day: idea.reviewDueOn }]
+          : [],
+      )
+      .sort((a, b) => a.day.localeCompare(b.day))[0] ?? null
+  )
 }

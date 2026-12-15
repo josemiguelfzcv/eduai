@@ -26,7 +26,7 @@ import { FingerprintIcon } from '../identity/glyphs'
 import { LyceoMark } from '../LyceoMark'
 import { useAcademy } from './academy'
 import { useLocation } from './location'
-import { GroupStudyEnabled, useCourseParts } from './course-navigation'
+import { GroupStudyEnabled, materialHref, useCourseParts } from './course-navigation'
 import { CourseGlyph } from './glyph'
 import { usePreference, usePreferenceSet } from './store'
 
@@ -81,10 +81,7 @@ function usePlaces(): Place[] {
   return more.length ? [...places, ...more] : places
 }
 
-export const lectureHref = (courseId: number, m: LectureSummary) =>
-  m.status === 'mapped' ? `/courses/${courseId}/lectures/${m.id}` : `/materials/${m.id}`
-export const assignmentHref = (courseId: number, m: LectureSummary) =>
-  m.status === 'mapped' ? `/courses/${courseId}/assignments/${m.id}` : `/materials/${m.id}`
+export { materialHref as lectureHref, materialHref as assignmentHref } from './course-navigation'
 
 const isRead = (m: LectureSummary) => m.sections > 0 && m.completed >= m.sections
 
@@ -367,9 +364,7 @@ function CourseNav({
                     items={list}
                     numbered={part.section === 'lectures'}
                     loading={!detail}
-                    href={(m) =>
-                      part.section === 'lectures' ? lectureHref(course.id, m) : assignmentHref(course.id, m)
-                    }
+                    href={(m) => materialHref(course.id, m)}
                     activeId={here && where.section === part.section ? where.itemId : null}
                     activeRef={activeRef}
                     empty={part.section === 'lectures' ? 'No lectures yet' : 'No assignments yet'}

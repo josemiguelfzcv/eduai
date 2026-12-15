@@ -7,7 +7,7 @@ import { modelInfo, ModelConfigError, type Effort } from './models'
 //   LYCEO_AI_ROUTING=v2      GPT-6.2 Sol plans and writes lessons and corrective feedback; GPT-6 Luna maps materials
 //                            into skills and answers Ask Lyceo, escalating to Sol when a question needs more.
 //
-// Every other task (Quick Check questions, practice problems, grading, the voice lesson) stays on the legacy model in
+// Exam Readiness also uses the blueprint model for its rounds. Other modules (Quick Check, study sessions and voice) stay on the legacy model in
 // both, until it has been measured. Per-task overrides: LYCEO_MODEL_LESSON, LYCEO_MODEL_EXPLANATION, LYCEO_MODEL_ASK,
 // LYCEO_MODEL_ASK_ESCALATION, LYCEO_MODEL_SKILL_MAP. Skill mapping can escalate a map that fails its checks to a
 // stronger model, only when LYCEO_MODEL_SKILL_MAP_ESCALATION names one (gpt-6.1-terra, say); unset, it doesn't.
@@ -26,6 +26,7 @@ export type Task =
   | 'ask-escalated'
   | 'skill-map-escalated'
   | 'skill-map'
+  | 'exam-practice'
   | 'questions'
   | 'practice'
   | 'guided'
@@ -54,17 +55,21 @@ export function profileOf(env: Env = process.env): Profile {
 
 export const legacyModel = (env: Env = process.env) => env.LYCEO_MODEL?.trim() || 'claude-sonnet-4-6'
 
+// Exam rounds use the same configured model as their course-material blueprint.
+const examSourceModel = { model: 'gpt-6-luna', override: 'LYCEO_MODEL_SKILL_MAP' }
+
 const V2: Partial<Record<Task, { model: string; override: string }>> = {
   'lesson-plan': { model: 'gpt-6.2-sol', override: 'LYCEO_MODEL_LESSON' },
   'lesson-section': { model: 'gpt-6.2-sol', override: 'LYCEO_MODEL_LESSON' },
   explanation: { model: 'gpt-6.2-sol', override: 'LYCEO_MODEL_EXPLANATION' },
   ask: { model: 'gpt-6-luna', override: 'LYCEO_MODEL_ASK' },
   'ask-escalated': { model: 'gpt-6.2-sol', override: 'LYCEO_MODEL_ASK_ESCALATION' },
-  'skill-map': { model: 'gpt-6-luna', override: 'LYCEO_MODEL_SKILL_MAP' },
+  'skill-map': examSourceModel,
+  'exam-practice': examSourceModel,
 }
 
 /** Tasks that fall back to the legacy model only when LYCEO_AI_FALLBACK=legacy says so. */
-const FALLBACK_ONLY_IF_ASKED: Task[] = ['skill-map', 'skill-map-escalated']
+const FALLBACK_ONLY_IF_ASKED: Task[] = ['skill-map', 'skill-map-escalated', 'exam-practice']
 
 function fallbackSetting(env: Env): 'default' | 'none' | 'legacy' {
   const raw = (env.LYCEO_AI_FALLBACK ?? '').trim().toLowerCase()

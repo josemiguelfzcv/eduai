@@ -181,6 +181,8 @@ body:has(.site-nav-mobile-sheet[open]) {
   }
 
   .site-nav .site-nav-brand {
+    /* The CSS optimizer folds translate:none into transform; reset the desktop utility's own offset too. */
+    --tw-translate-y: 0;
     position: static;
     min-height: 44px;
     gap: 7px !important;

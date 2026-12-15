@@ -73,7 +73,7 @@ async function box(page, selector) {
     const round = (number) => Math.round(number * 10) / 10
     return {
       visible: rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none',
-      x: round(rect.left), right: round(rect.right), width: round(rect.width), height: round(rect.height),
+      x: round(rect.left), y: round(rect.top), right: round(rect.right), bottom: round(rect.bottom), width: round(rect.width), height: round(rect.height),
       font: round(parseFloat(style.fontSize)),
       client: element.clientWidth, scroll: element.scrollWidth,
     }
@@ -192,6 +192,11 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
             fits(selector, await box(page, selector), measured.viewport, { width: measured.viewport, content: false })
           }
           if (viewport.width < 1024) {
+            const header = await box(page, '.site-nav')
+            const brand = await box(page, '.site-nav-brand')
+            report.measurements.brand = brand
+            fits('Header wordmark', brand, measured.viewport)
+            assert.ok(brand.y >= header.y - tolerance && brand.bottom <= header.bottom + tolerance, `Header wordmark is vertically clipped: ${JSON.stringify({ header, brand })}`)
             fits('Compact hero title', hero, measured.viewport, { font: 44 })
             fits('Closing invitation', closing, measured.viewport, { width: measured.viewport * 0.7 })
             const type = {}

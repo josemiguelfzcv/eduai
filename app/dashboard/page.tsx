@@ -54,6 +54,16 @@ function ClassicAcademy() {
       .then(() => load())
   }, [user, load])
 
+  // Resolve the device's session before mounting account navigation. On a fresh
+  // Home Screen launch, prefetching those links races the redirect to sign-in.
+  if (!user) {
+    return (
+      <main className="grid min-h-dvh place-items-center px-6 py-12">
+        <LoadingNote>Opening your academy…</LoadingNote>
+      </main>
+    )
+  }
+
   if (!snap) {
     return (
       <AppShell wide>

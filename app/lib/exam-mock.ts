@@ -1,12 +1,15 @@
 import type { Evidence } from './exam-practice'
+import type { Facet } from './mastery'
 
 export type MockItem = {
   id: string
   skill: number
+  facet?: Facet
   prompt: string
   points: number
   answer: string
   marked: boolean
+  repeated?: true
 }
 export type MockPaper = {
   id: string
@@ -31,7 +34,7 @@ export function score(items: MockItem[], grades: Evidence[], indices = items.map
     pending = 0
   for (const i of indices) {
     const grade = grades[i]
-    if (!grade || grade.verdict === 'unclear') {
+    if (!grade || grade.verdict === 'unclear' || grade.grading?.needsReview) {
       pending++
       continue
     }

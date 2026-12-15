@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, RetryError } from 'ai'
 import { ModelConfigError } from '../../../lib/server/models'
 import { errorResponse, HttpError, requireUser } from '../../../lib/server/auth'
-import { accessExam } from '../../../lib/server/exam-store'
+import { accessExam, deleteExam } from '../../../lib/server/exam-store'
+import { syncSoon } from '../../../lib/server/calendar-sync'
 import {
   askExam,
   guideExam,
@@ -92,6 +93,17 @@ export async function GET(req: Request, ctx: Context) {
     )
   } catch (e) {
     return errorResponse(e, 'Could not load exam practice.')
+  }
+}
+
+export async function DELETE(req: Request, ctx: Context) {
+  try {
+    const auth = await requireUser(req)
+    await deleteExam(auth, (await ctx.params).id)
+    syncSoon(auth.db, auth.user.id)
+    return Response.json({ ok: true })
+  } catch (e) {
+    return errorResponse(e, 'Could not delete this exam. Please try again.')
   }
 }
 

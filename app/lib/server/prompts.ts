@@ -43,17 +43,17 @@ export function sectionPages(pages: PageText[], wanted: number[], limit: number)
 
 const PACE_RULES: Record<Personalization['pace'], string> = {
   gentle:
-    'This student has been missing check-ins lately. Use smaller steps and 6 to 8 segments, open each segment with a one-sentence recap, and keep each check question to a single idea.',
+    'Recent answers need more support. Use smaller steps and 6 to 8 segments, open each segment with a one-sentence recap, and keep each check question to a single idea. An unanswered or skipped check is not a mistake.',
   steady: 'Use a normal pace: 4 to 7 segments depending on how much material there is.',
   brisk:
-    'This student gets most check-ins right on the first try. Move briskly with 4 to 6 segments, skip the obvious, and make check questions apply the idea to a new case.',
+    'Recent answers support a brisker pace. Use 4 to 6 segments, keep independently demonstrated ideas concise without dropping required content, and make check questions apply the idea to a new case. Do not assume untested prerequisites are known.',
 }
 
 export function describeStudent(p: Personalization) {
   const style = getStyle(p.styleId)
   const lines = [
     p.major ? `- Major: ${p.major}. Use examples from this field when they fit naturally.` : null,
-    style ? `- How they like to learn: ${style.teach}` : null,
+    style ? `- Student-chosen presentation preference: ${style.teach} Treat this as a changeable preference, not a fixed learning style or evidence of prior knowledge. Use another representation when the task or their response calls for it.` : null,
     `- Pace: ${PACE_RULES[p.pace]}`,
     p.focusConcepts.length
       ? `- Concepts they needed help with recently: ${p.focusConcepts.join('; ')}. If any of these come up in this material, slow down and explain them from a fresh angle. Otherwise ignore this.`
@@ -78,7 +78,7 @@ export function studentNotesText(
         .map((s) => `- ${s.name}: ${s.label}. ${s.reason}`)
         .join('\n')}`
     : ''
-  return [about, memory].filter(Boolean).join('\n\n')
+  return [about, memory, 'Reading progress and unanswered or skipped checks do not establish either knowledge or a deficit. Recall an unverified prerequisite briefly when needed; teach it again in depth only for an observed obstacle or the student’s request.'].filter(Boolean).join('\n\n')
 }
 
 // ---------- the written lesson ----------

@@ -5,6 +5,7 @@ import { followEvents, readEvents, type StreamEvent } from '../app/lib/stream-ev
 import { aroundQuote, boundedHistory, buildAskContext, notationFor } from '../app/lib/server/ask-context'
 import { explanationText } from '../app/lib/server/prompts-v2'
 import { checkExplanation } from '../app/lib/lesson-checks'
+import { FIGURE_SECTIONS } from '../bench/figures/canned'
 
 // The section writer's states and limits with fake model calls, the event protocol the browser reads, the context Ask
 // Lyceo is given, and corrective feedback's answer check. No database and no provider.
@@ -48,6 +49,29 @@ describe('the section writer', () => {
     assert.equal(h.requests.length, 1)
     assert.equal(h.saved.length, 1)
     assert.ok(!h.emitted.some((e) => e.type === 'reset'))
+  })
+
+  test('a checked numerical contradiction is rewritten, not hidden by removing its figure', async () => {
+    const correct = FIGURE_SECTIONS['normal-distribution']['How much lies near the mean']
+    const wrong = correct.replace('The shaded area from $60$ to $80$ is $0.6827$', 'The shaded area from $60$ to $80$ is $0.75$')
+    const h = harness([wrong, correct])
+    const out = await h.run
+    assert.equal(out?.status, 'complete')
+    assert.equal(out?.attempts, 2)
+    assert.match(h.requests[1], /figure-text-mismatch/)
+    assert.match(out!.content, /:::figure/)
+    assert.doesNotMatch(out!.content, /is \$0\.75\$/)
+  })
+
+  test('an unresolved numerical contradiction is never saved or emitted as complete', async () => {
+    const correct = FIGURE_SECTIONS['normal-distribution']['How much lies near the mean']
+    const wrong = correct.replace('The shaded area from $60$ to $80$ is $0.6827$', 'The shaded area from $60$ to $80$ is $0.75$')
+    const h = harness([wrong], { maxAttempts: 1 })
+    const out = await h.run
+    assert.equal(out?.status, 'failed')
+    assert.ok(out?.problems.some((p) => p.code === 'figure-text-mismatch'))
+    assert.ok(!h.saved.some((s) => s.status === 'complete'))
+    assert.ok(!h.emitted.some((e) => e.type === 'complete'))
   })
 
   test('three failing drafts: the best one is kept as failed, and the student is told, with a retry', async () => {

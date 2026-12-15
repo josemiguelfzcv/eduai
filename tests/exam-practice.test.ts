@@ -16,11 +16,13 @@ import {
 import { materialRoles } from '../app/lib/material-types'
 import {
   retryExam,
+  recordExamGrade,
   revealExamSolution,
   sourceInput,
   studentView,
   type StoredPractice,
 } from '../app/lib/server/exam-practice'
+import type { Graded } from '../app/lib/server/grading'
 
 test('Exam Readiness keeps each course material type, including earlier practice exam requests', () => {
   const source = { kind: 'material', id: 1 }
@@ -131,8 +133,111 @@ test('asking for the solution records assistance and returns a new foundation qu
   revealExamSolution(s)
   assert.equal(s.history[0].correction, 'Worked steps')
   assert.equal(s.history[0].assisted, true)
+  assert.equal(s.history[0].kind, 'solution_view')
+  assert.equal(s.history[0].verdict, 'unclear')
+  assert.equal(examMetrics(s).attempts, 0)
   assert.equal(examMetrics(s).mastered, 0)
   assert.equal(nextQuestion(s)?.level, 'foundation')
+})
+
+test('optional learning actions and assisted answers preserve previously demonstrated knowledge', () => {
+  const s: StoredPractice = { ...practice(), approved: true, key: null }
+  record(s)
+  const first = s.history[0]
+  s.history.push({ ...first, phase: 'cumulative', prompt: 'A fresh application' })
+  assert.equal(skillProof(s.history, 0).mastered, true)
+  for (const verdict of ['correct', 'partial', 'incorrect'] as const) {
+    s.history.push({ ...first, prompt: 'Assisted practice ' + verdict, assisted: true, verdict })
+    assert.equal(skillProof(s.history, 0).mastered, true)
+  }
+  const before = examMetrics(s)
+  s.current = { id: 'solution', skill: 0, level: 'exam', prompt: 'Show this example', hint: null }
+  s.key = { accepted: ['a'], solution: 'Worked steps' }
+  revealExamSolution(s)
+  assert.equal(skillProof(s.history, 0).mastered, true)
+  assert.deepEqual(examMetrics(s), before)
+  // Old saved solution views and blank mock items are recognized without a migration.
+  s.history.push({ ...first, assisted: true, verdict: 'incorrect', correction: 'Worked steps' })
+  s.history.push({ ...first, mockId: 'legacy', answer: '', verdict: 'incorrect' })
+  assert.equal(skillProof(s.history, 0).mastered, true)
+  assert.deepEqual(examMetrics(s), before)
+  s.history.push({ ...first, prompt: 'A new independent test', verdict: 'incorrect' })
+  assert.equal(skillProof(s.history, 0).mastered, false)
+})
+
+test('repeating a familiar question in a mixed round cannot supply the mixed demonstration', () => {
+  const s = practice()
+  record(s)
+  const first = s.history[0]
+  s.history.push({ ...first, phase: 'cumulative' })
+  s.history.push({ ...first, prompt: 'A different topic-round question' })
+  assert.deepEqual(skillProof(s.history, 0), { count: 2, mastered: false })
+  s.history.push({ ...first, prompt: 'A new mixed application', phase: 'cumulative' })
+  assert.equal(skillProof(s.history, 0).mastered, true)
+})
+
+const correctGrade: Graded = {
+  verdict: 'correct',
+  criteria: [{ point: 'Uses the relevant method', met: true }],
+  rubricMet: 1,
+  rubricTotal: 1,
+  errorTag: null,
+  feedback: 'The method and result are correct.',
+  grader: 'model',
+  graderVersion: 'test-grader',
+  doubleGraded: true,
+  needsReview: false,
+  confidence: null,
+  ambiguity: 'none',
+}
+
+test('inconclusive grading neither lowers difficulty nor leaks feedback, and clarification stays independent', async () => {
+  const s: StoredPractice = {
+    ...practice(),
+    approved: true,
+    current: { id: 'uncertain', skill: 0, level: 'exam', prompt: 'A readable calculation', hint: null },
+    key: { accepted: ['a'], solution: 'Private worked solution' },
+  }
+  recordExamGrade(s, 'My calculation', false, { ...correctGrade, needsReview: true, doubleGraded: false })
+  assert.equal(s.history[0].verdict, 'unclear')
+  assert.equal(s.history[0].questionId, 'uncertain')
+  assert.equal(s.history[0].facet, 'conceptual', 'legacy questions do not manufacture application evidence')
+  assert.equal(s.history[0].correction, undefined)
+  assert.equal(s.history[0].criteria, undefined)
+  assert.equal(s.history[0].credit, undefined)
+  assert.equal(examMetrics(s).attempts, 0)
+  assert.deepEqual(nextQuestion(s), { skill: 1, level: 'exam' })
+  await retryExam(s, 'student')
+  assert.equal(s.current?.clarification, true)
+  const clarifiedId = s.current?.id
+  recordExamGrade(s, 'The same calculation written clearly', false, correctGrade)
+  const resolved = s.history.at(-1)!
+  assert.equal(resolved.questionId, clarifiedId)
+  assert.equal(resolved.assisted, false)
+  assert.equal(resolved.retry, true)
+  assert.equal(resolved.clarification, true)
+  assert.equal(resolved.grading?.graderVersion, 'test-grader')
+  assert.equal(examMetrics(s).independentCorrect, 1)
+  assert.equal(skillProof(s.history, 0).count, 1)
+  assert.equal(roundProgress(s).number, 1)
+})
+
+test('any unclear verdict withholds solutions, and actual help remains assisted through clarification', async () => {
+  const s: StoredPractice = {
+    ...practice(),
+    approved: true,
+    current: { id: 'helped', skill: 0, level: 'exam', prompt: 'A calculation', hint: 'Try the definition' },
+    key: { accepted: ['a'], solution: 'Private worked solution' },
+  }
+  recordExamGrade(s, 'Unclear answer', false, { ...correctGrade, verdict: 'unclear', needsReview: false })
+  assert.equal(s.history[0].correction, undefined)
+  assert.equal(s.history[0].assisted, true)
+  assert.deepEqual(nextQuestion(s), { skill: 1, level: 'exam' })
+  await retryExam(s, 'student')
+  assert.equal(s.current?.clarification, undefined)
+  recordExamGrade(s, 'Corrected answer', false, correctGrade)
+  assert.equal(s.history.at(-1)?.assisted, true)
+  assert.equal(skillProof(s.history, 0).count, 0)
 })
 
 test('retrying a previously saved answer reopens the exact question and preserves its round and evidence', async () => {

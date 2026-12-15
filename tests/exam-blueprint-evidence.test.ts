@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { afterEach, test } from 'node:test'
 import { buildExam } from '../app/lib/server/exam-practice'
+import { sampleText } from '../app/lib/exam-practice'
 import { HttpError } from '../app/lib/server/auth'
 import { fakeModels, memoryDb } from './helpers/fakes'
 
@@ -37,6 +38,8 @@ test('review retains verified skills, exact PDF typography and math, even if ano
   ])
   assert.equal(blueprint.omittedSkills, 1)
   assert.deepEqual(blueprint.sources, ['Lecture', 'Review problems'])
+  assert.ok(blueprint.sourceProcessing?.sources.every((s) => s.mode === 'full_text'))
+  assert.ok(blueprint.sourceProcessing?.sources.every((s) => s.suppliedCharacters === s.usedCharacters))
 })
 
 test('passages keep long equations whole and never cite across a sampling gap', async () => {
@@ -69,4 +72,50 @@ test('no invented skills are persisted when repair fails, and an explicitly empt
   const empty = fakeModels({ openai: [reply()] })
   await assert.rejects(build(), /verify any skills/)
   assert.equal(empty.length, 1)
+})
+
+test('skill names fit the shared course model without truncating their supporting context', async () => {
+  const supported = proposal('A'.repeat(120), id('S2.P1', formula))
+  const fullContext = 'Explain the supporting course context in detail. '.repeat(12).trim()
+  const valid = { ...supported, topic: 'T'.repeat(120), context: fullContext }
+  for (const malformed of [{ ...valid, name: 'A'.repeat(121) }, { ...valid, topic: 'T'.repeat(121) }]) {
+    const calls = fakeModels({ openai: [reply(malformed), reply(valid)] })
+    const { blueprint } = await build()
+    assert.equal(calls.length, 2)
+    assert.equal(blueprint.skills[0].name, valid.name)
+    assert.equal(blueprint.skills[0].topic, valid.topic)
+    assert.equal(blueprint.skills[0].context, fullContext)
+  }
+})
+
+test('source metadata records per-material sampling under the 18k and shared 88k text budgets', async () => {
+  const intro = 'Introduction'.repeat(15)
+  const longText = intro + '\n\n' + 'Course evidence and worked examples. '.repeat(1000)
+  for (const count of [1, 6]) {
+    const files = Array.from({ length: count }, (_, i) => file('Lecture ' + (i + 1), longText))
+    fakeModels({ openai: [reply(proposal('Explain the example', id('S1.P1', intro)))] })
+    const { blueprint } = await build(files)
+    const records = blueprint.sourceProcessing!.sources
+    assert.equal(blueprint.sourceProcessing!.policyVersion, 'text-sampling-v1')
+    assert.equal(records.length, count)
+    assert.deepEqual(records.map((s) => s.title), files.map((s) => s.title))
+    assert.ok(records.every((s) => s.mode === 'sampled' && !s.sampledBeforeBuild))
+    assert.ok(records.every((s) => s.suppliedCharacters === longText.length))
+    assert.ok(records.every((s) => s.limitCharacters === (count === 1 ? 18000 : Math.floor(88000 / 6))))
+    assert.ok(records.every((s) => s.usedCharacters <= s.limitCharacters))
+    assert.ok(records.reduce((sum, s) => sum + s.usedCharacters, 0) <= 88000)
+  }
+})
+
+test('a source sampled in the browser is not reported as complete just because it now fits the server budget', async () => {
+  const intro = 'Introduction'.repeat(15)
+  const longText = intro + '\n\n' + 'Course evidence and worked examples. '.repeat(1000)
+  const supplied = sampleText(longText, 18000)
+  fakeModels({ openai: [reply(proposal('Explain the example', id('S1.P1', intro)))] })
+  const { blueprint } = await build([file('Previously sampled lecture', supplied)])
+  const source = blueprint.sourceProcessing!.sources[0]
+  assert.equal(source.mode, 'sampled')
+  assert.equal(source.sampledBeforeBuild, true)
+  assert.equal(source.suppliedCharacters, supplied.length)
+  assert.equal(source.usedCharacters, supplied.length)
 })

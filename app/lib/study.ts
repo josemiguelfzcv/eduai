@@ -21,7 +21,7 @@ export type SessionItem = {
   round?: 1 | 2
 }
 
-/** One recorded answer in the session. `final` is false only for an unclear first answer, which can be clarified. */
+/** One recorded answer in the session. Inconclusive answers remain open for clarification without a solution. */
 export type SessionAnswer = Evidence & {
   eventId: number
   answer: string
@@ -65,7 +65,7 @@ export function roundsUsed(items: SessionItem[], skillId: number) {
 export type ItemProgress = {
   item: SessionItem
   answers: SessionAnswer[]
-  /** The answer that ended the question: anything but an unclear first answer. */
+  /** The answer that ended the question; inconclusive answers without a revealed solution stay pending. */
   final: SessionAnswer | null
 }
 

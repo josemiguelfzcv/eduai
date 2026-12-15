@@ -1,7 +1,8 @@
 import { afterEach, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { lectureView } from '../app/lib/server/lessons'
-import { unitCheckRequest } from '../app/lib/server/unit-check'
+import { sourcesForUnit, unitCheckRequest, type UnitCheckContext } from '../app/lib/server/unit-check'
+import type { SourceRow } from '../app/lib/server/learning-data'
 import { CLOCK, student } from '../bench/adaptive/cohort'
 import { COURSE_ID, TARGET } from '../bench/adaptive/course'
 import { dryRun } from '../bench/adaptive/harness'
@@ -52,7 +53,14 @@ describe('a request for a unit’s Quick Check', () => {
   test('asks about what the unit taught, and about nothing else of the course', async () => {
     const { ask, tables } = await seed()
     process.env.LYCEO_LOOP = 'on'
-    assert.deepEqual(await ask(S3), { skillIds: [1, 2] })
+    const result = await ask({ ...S3, content: 'Client-injected teaching', skillIds: [999], goal: 'A different objective' })
+    assert.ok('context' in result)
+    assert.deepEqual(result.skillIds, [1, 2])
+    assert.deepEqual(result.context.skillIds, [1, 2])
+    assert.equal(result.context.materialId, TARGET.id)
+    assert.equal(result.context.sectionId, 's3')
+    assert.equal(result.context.content, 'Section s3, already written.')
+    assert.notEqual(result.context.goal, 'A different objective')
     // Deciding writes nothing: the session is started by the route, with exactly these skills.
     assert.equal(tables.study_sessions.length, 0)
   })
@@ -81,7 +89,9 @@ describe('a request for a unit’s Quick Check', () => {
       session(s.userId, { id: 901, skills: [1, 2, 3, 4], questions: 4, startedAt: new Date(NOW - 60_000).toISOString(), status: 'completed' }),
       session(s.userId, { id: 902, skills: [1, 2], questions: 2, startedAt: '2026-11-20T15:00:00Z', status: 'completed' }),
     )
-    assert.deepEqual(await ask(S3), { skillIds: [1, 2] })
+    const result = await ask(S3)
+    assert.ok('context' in result)
+    assert.deepEqual(result.skillIds, [1, 2])
   })
 
   test('only a written unit that teaches something can be checked, and only in the student’s own lesson', async () => {
@@ -104,5 +114,23 @@ describe('a request for a unit’s Quick Check', () => {
       else delete process.env.LYCEO_LOOP
       await assert.rejects(ask(S3), refused(404, /not turned on/))
     }
+  })
+
+  test('a section with no saved teaching cannot generate an ungrounded check', async () => {
+    const { tables, ask } = await seed()
+    process.env.LYCEO_LOOP = 'on'
+    tables.lesson_sections.find((s) => s.section_id === 's3')!.content = ''
+    await assert.rejects(ask(S3), refused(409, /needs to be written/))
+    assert.equal(tables.study_sessions.length, 0)
+  })
+
+  test('a shared skill draws only on the current unit’s material and pages', () => {
+    const source = (id: number, skill: number, material: number, pages: number[]): SourceRow => ({
+      id, skill_id: skill, material_id: material, lesson_id: null, locator: { pages }, quote: null, origin: 'extracted',
+    })
+    const sources = [source(1, 1, 7, [2, 3]), source(2, 1, 8, [3]), source(3, 2, 7, [3]), source(4, 1, 7, [9])]
+    const unit: UnitCheckContext = { materialId: 7, sectionId: 's2', title: 'Conditional probability', goal: 'Explain the condition', skillIds: [1], pages: [3], content: 'Restrict the sample space to the condition.' }
+    assert.deepEqual(sourcesForUnit(sources, unit).map((s) => [s.id, s.locator.pages]), [[1, [3]]])
+    assert.deepEqual(sources[0].locator.pages, [2, 3], 'the shared course sources stay unchanged')
   })
 })

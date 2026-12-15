@@ -3,11 +3,36 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { checkedSkillIds, unitCheckStart } from '../lesson-loop'
 import type { OutlineSection } from '../written-lesson'
 import { HttpError } from './auth'
+import type { SourceRow } from './learning-data'
 import { checkSessions, loopEnabled, sectionTimes } from './lesson-loop'
 import { completeSections } from './lessons'
 
-/** A request to start a unit's Quick Check: the session the unit already has, or the skills to write questions about. */
-export type UnitCheckRequest = { sessionId: number; done: boolean } | { skillIds: number[] }
+/** What was actually taught, resolved from the student's saved lesson rather than supplied by the browser. */
+export type UnitCheckContext = {
+  materialId: number
+  sectionId: string
+  title: string
+  goal: string
+  skillIds: number[]
+  pages: number[]
+  content: string
+}
+
+/** A request to start a unit's Quick Check: an existing session, or the skills and teaching that bound a new one. */
+export type UnitCheckRequest = { sessionId: number; done: boolean } | { skillIds: number[]; context: UnitCheckContext }
+
+/** A shared skill may occur in many lectures; a unit check only uses this unit's material and pages. */
+export function sourcesForUnit(sources: SourceRow[], unit: UnitCheckContext): SourceRow[] {
+  const skills = new Set(unit.skillIds)
+  const pages = new Set(unit.pages)
+  return sources
+    .filter((s) => s.material_id === unit.materialId && skills.has(s.skill_id))
+    .map((s) => ({
+      ...s,
+      locator: { ...s.locator, pages: (s.locator.pages ?? []).filter((p) => !pages.size || pages.has(p)) },
+    }))
+    .filter((s) => !pages.size || s.locator.pages.length > 0)
+}
 
 /**
  * What a request for the Quick Check of one unit of a lesson (LYCEO_LOOP) is answered with. It asks only about what
@@ -47,5 +72,24 @@ export async function unitCheckRequest(
   const start = unitCheckStart(sessions, skillIds, writtenAt.get(sectionId) ?? null, now)
   if (start.kind === 'reuse') return { sessionId: start.sessionId, done: start.done }
   if (start.kind === 'wait') throw new HttpError(409, 'Lyceo is still writing this Quick Check. Try again in a moment.')
-  return { skillIds }
+  const { data: written, error: writtenError } = (await db
+    .from('lesson_sections')
+    .select('content')
+    .eq('lesson_id', lesson.id)
+    .eq('section_id', sectionId)
+    .maybeSingle()) as unknown as { data: { content: string } | null; error: { message: string } | null }
+  if (writtenError) throw new Error(writtenError.message)
+  if (!written?.content?.trim()) throw new HttpError(409, 'This section needs to be written before its Quick Check.')
+  return {
+    skillIds,
+    context: {
+      materialId,
+      sectionId,
+      title: section.title,
+      goal: section.goal,
+      skillIds,
+      pages: section.pages,
+      content: written.content,
+    },
+  }
 }

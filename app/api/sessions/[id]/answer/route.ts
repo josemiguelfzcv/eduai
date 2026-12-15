@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { STUDY_ANSWER_MAX_CHARS } from '../../../../lib/answer-limits'
 import { errorResponse, HttpError, requireUser } from '../../../../lib/server/auth'
 import { gradeAttempt, GRADER_VERSION, type Graded } from '../../../../lib/server/grading'
 import { loadSession, requireLearningLoop } from '../../../../lib/server/learning-data'
@@ -19,7 +20,8 @@ const CLARIFY: Record<string, string> = {
 /**
  * Grades one answer and records it. Whether it was independent is decided by the database from what happened in the
  * session (hints shown, explanations given), not from anything the browser sends. An answer the grader can't read as
- * one answer isn't counted: the student is asked to clarify it, once.
+ * one answer isn't counted: the student can clarify it without an automatic solution reveal. Assessment failures
+ * stay pending and do not consume a student's opportunity to answer.
  */
 export async function POST(req: NextRequest, context: Context) {
   try {
@@ -31,6 +33,8 @@ export async function POST(req: NextRequest, context: Context) {
     const dontKnow = body.dontKnow === true
     const answer = dontKnow ? 'I don’t know yet.' : String(body.answer ?? '').trim()
     if (!answer) throw new HttpError(400, 'Write an answer, or choose “I don’t know yet”.')
+    if (answer.length > STUDY_ANSWER_MAX_CHARS)
+      throw new HttpError(400, 'Keep your answer to 4,000 characters or fewer. Your answer has not been submitted.')
 
     const session = await loadSession(db, id)
     if (session.status !== 'active') throw new HttpError(409, 'That session has already ended.')
@@ -74,6 +78,7 @@ export async function POST(req: NextRequest, context: Context) {
           answer,
           userId: user.id,
           studySessionId: id,
+          maxAnswerChars: STUDY_ANSWER_MAX_CHARS,
           // An answer that could count toward confirming a skill is graded twice when a model grades it.
           confirming: couldCount,
         })
@@ -102,10 +107,11 @@ export async function POST(req: NextRequest, context: Context) {
       activeSeconds: seconds(body.activeSeconds, 86_400),
     })
 
-    const clarify =
-      graded.verdict === 'unclear' && k.unclearAnswers === 0
-        ? (CLARIFY[graded.ambiguity] ?? 'Lyceo couldn’t read that as one answer. Try again in your own words.')
-        : null
+    const clarify = graded.verdict === 'unclear'
+      ? graded.needsReview
+        ? graded.feedback
+        : (CLARIFY[graded.ambiguity] ?? graded.feedback)
+      : null
     return NextResponse.json({
       verdict: graded.verdict,
       feedback: graded.verdict === 'unclear' ? null : graded.feedback,

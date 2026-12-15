@@ -39,7 +39,7 @@ export const SECTION_FAILED = {
 const TIME_UP = 'time-up'
 
 /** Warnings about a figure that a rewrite, made for another reason, is told about. */
-const FIGURE_REPAIRS = new Set(['figure-invalid', 'figure-limit', 'figure-text-mismatch'])
+const FIGURE_REPAIRS = new Set(['figure-invalid', 'figure-limit'])
 
 export async function writeCheckedSection(d: {
   expect: SectionExpectation
@@ -110,10 +110,11 @@ export async function writeCheckedSection(d: {
       d.emit({ type: 'state', state: 'validating', attempt: i })
       let content = repairSection(out.text, d.expect.title, d.expect)
       let result = checkSection(content, d.expect)
-      // A figure never costs the student the explanation, nor a wait for a rewrite. If a whole draft fails only
-      // because of what a figure block did to the text around it (the same text passes with its figures set aside),
-      // it is kept that way: the page says a figure belongs there, and the checks' warnings and the log say why.
-      if (!result.ok && out.finishReason === 'stop') {
+      // A malformed visual need not cost the student the explanation or a rewrite. If a whole draft fails only
+      // because of what a malformed figure block did to the text around it, it can be kept with that block set
+      // aside. A checked numerical contradiction is an academic error: hiding its figure would hide the check,
+      // while leaving the wrong teaching in place. It must take the normal correction/failure path.
+      if (!result.ok && out.finishReason === 'stop' && !result.errors.some((p) => p.code === 'figure-text-mismatch')) {
         const aside = repairSection(setAsideFigures(out.text), d.expect.title, d.expect)
         const again = aside === content ? null : checkSection(aside, d.expect)
         if (again?.ok) {

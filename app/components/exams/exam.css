@@ -481,6 +481,50 @@
 .ex-entry button:not(.primary) {
   border-color: #628069;
 }
+.ex-entry-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.ex .ex-entry-actions .ex-delete-trigger {
+  width: 40px;
+  min-height: 40px;
+  padding: 8px;
+  flex: none;
+  border-color: transparent;
+  background: transparent;
+  color: #6d6a5f;
+}
+.ex .ex-entry-actions .ex-delete-trigger:hover:not(:disabled) {
+  background: #f5e5dc;
+  color: #9a3d27;
+  border-color: #d8b4a2;
+}
+.ex .ex-options .ex-delete-option {
+  color: #9a3d27;
+  margin-top: 10px;
+}
+.ex .ex-delete-confirm {
+  width: min(92vw, 500px);
+}
+.ex .ex-delete-confirm .ex-delete-meta {
+  color: #6d6a5f;
+  font-size: 13px;
+  margin: 10px 0 18px;
+}
+.ex .ex-delete-confirm footer > button {
+  flex: 1;
+}
+.ex .ex-delete-confirm .ex-delete-danger {
+  color: #fffaf1;
+  background: #8f3526;
+  border-color: #8f3526;
+}
+.ex .ex-delete-confirm .ex-delete-danger:hover:not(:disabled) {
+  background: #73291f;
+  border-color: #73291f;
+}
 .ex-note,
 .ex-feedback,
 .ex-time,
@@ -909,6 +953,12 @@
   }
   .ex .ex-entry button {
     width: 100%;
+  }
+  .ex-entry-actions {
+    width: 100%;
+  }
+  .ex .ex-entry-actions > button:first-child {
+    flex: 1;
   }
   .ex-tile {
     display: none;

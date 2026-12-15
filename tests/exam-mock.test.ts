@@ -28,6 +28,7 @@ function plan(): StoredPractice {
 }
 const questions = [0, 1].map((skill) => ({
   skill,
+  facet: 'application' as const,
   prompt: 'Question ' + skill,
   solution: 'private answer',
   rubric: ['private criterion'],
@@ -127,7 +128,7 @@ test('partial grading is private, survives failures and does not replace a pause
   assert.equal(score(m.items, resumed.history).percent, 100)
   await assert.rejects(gradeNext(resumed, m.id, 'u', correct), /active/)
 })
-test('unanswered items score zero and can reveal a gap after 100% mastery', async () => {
+test('unanswered items score zero without erasing prior proof; assessed errors still reveal gaps', async () => {
   const s = plan()
   for (const skill of [0, 1])
     for (const phase of ['topic', 'cumulative'] as const)
@@ -153,10 +154,38 @@ test('unanswered items score zero and can reveal a gap after 100% mastery', asyn
     throw Error('Should not grade a blank answer')
   })
   const result = s.results![0]
-  assert.equal(result.after, 0)
+  assert.equal(result.after, 50)
+  assert.equal(result.grades[1].kind, 'omission')
+  assert.equal(result.grades[1].questionId, m.items[1].id)
   assert.equal(score(m.items, result.grades).percent, 30)
   result.grades[1].verdict = 'unclear'
   assert.deepEqual(score(m.items, result.grades), { percent: 50, total: 6, earned: 3, pending: 1 })
+})
+test('repeating an original paper earns a practice score without providing fresh mastery evidence', async () => {
+  const s = plan()
+  s.papers = [{ title: 'Midterm', text: 'Question 0\n\nQuestion 1' }]
+  for (const q of questions) {
+    s.history.push({
+      skill: q.skill,
+      phase: 'topic',
+      prompt: q.prompt,
+      level: 'exam',
+      verdict: 'correct',
+      assisted: false,
+      feedback: 'Yes',
+      at: '2026-12-12',
+    })
+  }
+  installMock(s, { ...options, original: 0 }, draft, start)
+  const m = s.mock!
+  assert.ok(m.items.every((q) => q.repeated))
+  saveDraft(s, m.id, m.items.map((q) => ({ ...q, answer: 'a' })), true, start + 50)
+  await gradeNext(s, m.id, 'u', correct)
+  await gradeNext(s, m.id, 'u', correct)
+  assert.equal(score(m.items, s.results![0].grades).percent, 100)
+  assert.ok(s.results![0].grades.every((g) => g.repeated))
+  assert.ok(s.results![0].grades.every((g) => g.facet === 'application'))
+  assert.equal(examMetrics(s).readiness, 0)
 })
 test('targeted practice cannot drop topics from the next recommended round', () => {
   const s = plan()

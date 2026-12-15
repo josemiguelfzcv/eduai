@@ -33,6 +33,7 @@ export function memoryDb(
     let columns = '*'
     let patch: Row | null = null
     let added: Row | null = null
+    let range: [number, number] | null = null
     const named = (list: string, c: string) => list.split(',').some((x) => x.trim() === c)
     const uses = (c: string) => named(columns, c) || (patch !== null && c in patch) || (added !== null && c in added)
     const q: Record<string, unknown> = {}
@@ -53,6 +54,7 @@ export function memoryDb(
       return q
     }
     for (const m of ['order', 'limit', 'not', 'gte', 'lte']) q[m] = () => q
+    q.range = (from: number, to: number) => ((range = [from, to]), q)
     q.update = (p: Row) => ((mode = 'update'), (patch = p), q)
     q.insert = (r: Row) => ((mode = 'insert'), (added = r), q)
     q.delete = () => ((mode = 'delete'), q)
@@ -85,15 +87,16 @@ export function memoryDb(
         tables[table] = list.filter((r) => !gone.includes(r))
         return { data: gone, error: null }
       }
+      const selected = range ? hit.slice(range[0], range[1] + 1) : hit
       if (table === 'lesson_sections' && columns.includes('material_lessons!inner'))
         return {
-          data: hit.map((r) => ({
+          data: selected.map((r) => ({
             ...r,
             material_lessons: { material_id: tables.material_lessons?.find((l) => l.id === r.lesson_id)?.material_id },
           })),
           error: null,
         }
-      return { data: hit, error: null }
+      return { data: selected, error: null }
     }
     q.maybeSingle = async () => {
       const r = run()

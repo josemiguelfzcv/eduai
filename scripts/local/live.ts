@@ -149,8 +149,9 @@ export async function checkServerRole(databaseUrl: string, schema: Expected): Pr
     )
 
     // What this branch calls, against what staging has and what this login may run.
-    const fns = await sql<{ name: string; mine: boolean }[]>`
-      select p.proname as name, bool_or(has_function_privilege(current_user, p.oid, 'execute')) as mine
+    const fns = await sql<{ name: string; mine: boolean; revisions: string[] }[]>`
+      select p.proname as name, bool_or(has_function_privilege(current_user, p.oid, 'execute')) as mine,
+             array_agg(coalesce(obj_description(p.oid, 'pg_proc'), '')) as revisions
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' group by 1`
     const there = new Map(fns.map((f) => [f.name, f.mine]))
     const absent = schema.functions.filter((f) => !there.has(f))
@@ -167,6 +168,20 @@ export async function checkServerRole(databaseUrl: string, schema: Expected): Pr
       refused.length ? 'FAIL' : 'PASS',
       refused.length ? `refused: ${refused.join(', ')}. Run the role script's SQL again.` : 'all of them',
     )
+
+    // A migration may only replace grading behaviour. Presence and execute permission cannot distinguish that
+    // version from its predecessor. These explicit revision markers live in the catalog, not in student tables.
+    if (schema.functionRevisions?.length) {
+      const installed = new Map(fns.map((f) => [f.name, f.revisions]))
+      const outdated = schema.functionRevisions.filter((f) => !installed.get(f.name)?.includes(f.revision))
+      report(
+        'staging has the function revisions this branch requires',
+        outdated.length ? 'FAIL' : 'PASS',
+        outdated.length
+          ? `not applied on staging: ${[...new Set(outdated.map((f) => f.migration))].join(', ')} (${outdated.map((f) => f.name).join(', ')})`
+          : `${schema.functionRevisions.length} required policy revisions`,
+      )
+    }
 
     // Tables and columns, by name, from the catalog (which every role may read). No row is looked at.
     const tables = await sql<{ at: string }[]>`

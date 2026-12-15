@@ -97,7 +97,8 @@ describe('the regression case: "One Set of Keys, Two Search Costs"', () => {
     assert.ok(text.includes(figureDef('bst_search')!.guide))
     assert.match(text, /Only the kinds specified below, and never more than 2 in a section\./)
     // The rules a planned figure is written by are the rules an added one is written by.
-    assert.match(text, /Just before it, ask the student to predict one specific thing the figure will let them test\./)
+    assert.match(text, /Invite a prediction or comparison when it helps, without requiring an interaction to continue\./)
+    assert.match(text, /a clear static comparison can also earn its place/)
     assert.match(text, /The explanation must stand without the figure/)
   })
 

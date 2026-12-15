@@ -43,12 +43,12 @@ function assemble(groups: Group[], max: number): string[] {
 
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
 
-/** How a student likes to be taught, said for a written lesson (the profile's own options, lib/learning-styles.ts). */
+/** Student-chosen presentation preferences, never a diagnosis of how someone learns or what they know. */
 const WRITTEN_STYLE: Record<string, string> = {
-  analogias: 'They like to start from an everyday analogy or a concrete example, and meet the formal idea after it.',
-  formal: 'They like the precise statement first: the definition, its key property, then a short worked example.',
-  codigo: 'They think like a programmer: where it helps, describe the logic as a small function or a loop, in a few lines of pseudo-code.',
-  visual: 'They learn best from something to look at: a table, a small diagram built in the text, or an interactive figure where the lesson has one.',
+  analogias: 'They prefer an everyday analogy or a concrete example before the formal idea, when it makes this idea clearer.',
+  formal: 'They prefer precise, structured explanations: a definition, its key property, then a short worked example.',
+  codigo: 'They prefer code examples where relevant: a small function or loop can make the logic concrete.',
+  visual: 'They prefer useful visuals: a table, a small diagram or an interactive figure when it explains this idea.',
 }
 
 const DEPTH_NAME: Record<TechnicalDepth, string> = { low: 'intuitive', medium: 'balanced', high: 'technical' }
@@ -122,7 +122,9 @@ function chose(m: StudentMemory): string[] {
   const p = m.profile
   return [
     p.major ? `Major: ${cut(p.major, 60)}. Draw examples from it where they fit naturally.` : '',
-    p.styleId && WRITTEN_STYLE[p.styleId] ? WRITTEN_STYLE[p.styleId] : '',
+    p.styleId && WRITTEN_STYLE[p.styleId]
+      ? `${WRITTEN_STYLE[p.styleId]} This is a changeable preference, not evidence of ability or a fixed learning style.`
+      : '',
   ].filter(Boolean)
 }
 
@@ -303,7 +305,7 @@ export function sectionBrief(o: {
       ? ' Teach what this section needs of it again before relying on it.'
       : s.known === 'established'
         ? ' A brief reminder is enough.'
-        : " Recall it in a sentence or two before relying on it: don't assume it is known."
+        : " Recall it in a sentence or two before relying on it: don't assume it is known or missing. Offer further explanation if needed; no automatic remedial lesson."
   const asked = (o.asked ?? []).slice(-3)
   // What this lesson already taught and they have answered about: the section just before first (its Quick Check is
   // the newest evidence there is), then what this section's concepts depend on, then the rest.

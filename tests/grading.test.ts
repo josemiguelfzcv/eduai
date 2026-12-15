@@ -56,10 +56,13 @@ function fakeJudge(judgments: object[]) {
   }) as typeof fetch
   return requests
 }
-const points = (...met: boolean[]) => met.map((m, i) => ({ point: `p${i}`, met: m, evidence: 'x' }))
-const judgment = (met: boolean[], extra: object = {}) => ({
+const points = (met: boolean[], reverse = false) => {
+  const rubric = reverse ? [...key.rubric!].reverse() : key.rubric!
+  return met.map((m, i) => ({ point: rubric[i]?.point ?? `unexpected-${i}`, met: m, evidence: m ? 'p(1-p)' : 'none' }))
+}
+const judgment = (met: boolean[], extra: object = {}, reverse = false) => ({
   ambiguity: 'none',
-  points: points(...met),
+  points: points(met, reverse),
   errorTag: '',
   feedback: 'Nice.',
   confidence: 0.97,
@@ -71,10 +74,11 @@ test('clean numeric answers are graded by rules, with no model call and no cost'
   let calls = 0
   const stop = onUsage(() => calls++)
   try {
-    const right = await gradeAttempt({ item, key, answer: '21/100', userId: null })
+    const numericKey = { ...key, rubric: undefined }
+    const right = await gradeAttempt({ item, key: numericKey, answer: '21/100', userId: null })
     assert.equal(right.verdict, 'correct')
     assert.equal(right.grader, 'rule')
-    const wrong = await gradeAttempt({ item, key, answer: '0.09', userId: null })
+    const wrong = await gradeAttempt({ item, key: numericKey, answer: '0.09', userId: null })
     assert.equal(wrong.verdict, 'incorrect')
     assert.equal(requests.length, 0)
     assert.equal(calls, 0)
@@ -127,7 +131,7 @@ test('an answer that tries to instruct the grader is never correct', async () =>
 
 test('a confirming answer is graded twice and counts only if both agree', async () => {
   // Variant b lists the rubric in reverse ([optional, 0.21, p(1-p)]), so the same judgment reads reversed.
-  const requests = fakeJudge([judgment([true, true, false]), judgment([false, true, true])])
+  const requests = fakeJudge([judgment([true, true, false]), judgment([false, true, true], {}, true)])
   const agreed = await gradeAttempt({
     item,
     key,
@@ -144,7 +148,7 @@ test('a confirming answer is graded twice and counts only if both agree', async 
   )
 
   // Here the second grading says the 0.21 point is missing.
-  fakeJudge([judgment([true, true, false]), judgment([false, false, true])])
+  fakeJudge([judgment([true, true, false]), judgment([false, false, true], {}, true)])
   const disputed = await gradeAttempt({
     item,
     key,
@@ -152,13 +156,100 @@ test('a confirming answer is graded twice and counts only if both agree', async 
     userId: null,
     confirming: true,
   })
-  assert.equal(disputed.verdict, 'correct')
+  assert.equal(disputed.verdict, 'unclear', 'a disputed grade is not a student result')
   assert.equal(disputed.doubleGraded, false)
   assert.equal(disputed.needsReview, true)
 
   const once = fakeJudge([judgment([true, false, false])])
   await gradeAttempt({ item, key, answer: 'p(1-p) = 0.3 × 0.3 = 0.09 with working', userId: null, confirming: true })
-  assert.equal(once.length, 1, 'only an answer graded correct can confirm, so only those get a second grading')
+  assert.equal(once.length, 2, 'a negative judgment can also change demonstrated knowledge and gets checked')
+})
+
+test('rubric identities survive reordered output and missing, duplicate or invented points suspend judgment', async () => {
+  const reordered = points([true, false, false]).reverse()
+  fakeJudge([judgment([], { points: reordered })])
+  const graded = await gradeAttempt({ item: { ...item, format: 'short_text' }, key, answer: 'I use p(1-p).', userId: null, includeCriteria: true })
+  assert.equal(graded.verdict, 'partial')
+  assert.deepEqual(graded.criteria, key.rubric!.map(({ point }, i) => ({ point, met: i === 0 })))
+
+  const complete = points([true, true, true])
+  for (const malformed of [
+    complete.slice(0, 2),
+    [complete[0], complete[0], complete[2]],
+    [complete[0], { ...complete[1], point: 'Invented criterion' }, complete[2]],
+    complete.map((p) => ({ ...p, evidence: 'none' })),
+  ]) {
+    fakeJudge([judgment([], { points: malformed, feedback: 'You mastered it!' })])
+    const result = await gradeAttempt({ item: { ...item, format: 'short_text' }, key, answer: 'Here is my reasoning.', userId: null, includeCriteria: true, confirming: true })
+    assert.equal(result.verdict, 'unclear')
+    assert.equal(result.needsReview, true)
+    assert.equal(result.ambiguity, 'invalid_rubric')
+    assert.equal(result.rubricMet, null)
+    assert.equal(result.criteria, undefined)
+    assert.doesNotMatch(result.feedback, /mastered/)
+  }
+})
+
+test('unreadable transcription is neutral and does not spend a model call or reveal the answer', async () => {
+  const requests = fakeJudge([judgment([true, true, false])])
+  const result = await gradeAttempt({ item, key, answer: 'p = [unclear]; variance = 0.21', userId: null })
+  assert.equal(requests.length, 0)
+  assert.equal(result.verdict, 'unclear')
+  assert.equal(result.ambiguity, 'unreadable')
+  assert.equal(result.needsReview, true)
+  assert.equal(result.errorTag, null)
+  assert.doesNotMatch(result.feedback, /0\.21/)
+})
+
+test('a numeric result does not bypass required reasoning and an accepted long answer is assessed in full', async () => {
+  const calls = fakeJudge([judgment([false, true, false])])
+  const result = await gradeAttempt({ item, key, answer: '0.21', userId: null })
+  assert.equal(calls.length, 1)
+  assert.equal(result.verdict, 'partial', 'the result alone does not demonstrate the required reasoning')
+
+  const long = 'My intermediate reasoning. '.repeat(100) + ' My final conclusion is here.'
+  const requests = fakeJudge([judgment([true, true, false])])
+  await gradeAttempt({ item, key, answer: long, userId: null })
+  assert.ok(JSON.stringify(requests[0].messages).includes('My final conclusion is here.'))
+
+  const unreadable = 'An intermediate step. '.repeat(100) + ' [unclear]';
+  const unreadableRequests = fakeJudge([judgment([true, true, false])])
+  assert.equal((await gradeAttempt({ item, key, answer: unreadable, userId: null })).verdict, 'unclear')
+  assert.equal(unreadableRequests.length, 0)
+  await assert.rejects(gradeAttempt({ item, key, answer: 'x'.repeat(4001), userId: null }), /4000 characters/)
+})
+
+test('duplicate or wholly optional rubric points cannot grant vacuous full credit', async () => {
+  const requests = fakeJudge([judgment([true, true, false])])
+  for (const rubric of [
+    [{ point: 'Explain why' }, { point: ' explain   why ' }],
+    [{ point: 'Extra detail', required: false }],
+  ]) {
+    const result = await gradeAttempt({ item, key: { ...key, rubric }, answer: '0.21', userId: null })
+    assert.equal(result.verdict, 'unclear')
+    assert.equal(result.needsReview, true)
+  }
+  assert.equal(requests.length, 0)
+})
+
+test('disagreement about a negative judgment preserves knowledge and feedback never reveals a solution while pending', async () => {
+  const requests = fakeJudge([
+    judgment([false, false, false], { feedback: 'Wrong: the answer is 0.21.', errorTag: 'wrong formula' }),
+    judgment([false, true, true], {}, true),
+  ])
+  const result = await gradeAttempt({ item: { ...item, format: 'short_text' }, key, answer: 'Equivalent reasoning.', userId: null, confirming: true, includeCriteria: true })
+  assert.equal(requests.length, 2)
+  assert.equal(result.verdict, 'unclear')
+  assert.equal(result.needsReview, true)
+  assert.equal(result.doubleGraded, false)
+  assert.equal(result.errorTag, null)
+  assert.equal(result.criteria, undefined)
+  assert.doesNotMatch(result.feedback, /0\.21|Wrong/)
+
+  fakeJudge([judgment([true, true, false], { ambiguity: 'hedged', feedback: 'The solution is 0.21.' })])
+  const ambiguous = await gradeAttempt({ item: { ...item, format: 'short_text' }, key, answer: 'Maybe this, maybe that.', userId: null })
+  assert.equal(ambiguous.verdict, 'unclear')
+  assert.doesNotMatch(ambiguous.feedback, /0\.21/)
 })
 
 test('the student-facing copy of an item never carries its key', () => {

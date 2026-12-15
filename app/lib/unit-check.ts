@@ -53,7 +53,7 @@ export type CheckEvent =
   | { type: 'closed'; view?: SessionView }
   | { type: 'finish-failed'; message: string }
 
-/** The answer that ended a question: anything but an unclear first answer, which the student may still clarify. */
+/** The answer that ended a question; an inconclusive assessment remains open for clarification. */
 export function finalAnswer(step: CheckStep | undefined): AnswerView | null {
   return step?.answers.find((a) => a.final) ?? null
 }

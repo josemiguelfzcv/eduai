@@ -387,6 +387,8 @@ export function planToday(
     lessons: LessonProgress[]
     /** Candidates from the learning loop (next-step.ts), already weighted. */
     extra?: StudyAction[]
+    /** Legacy first-try misses may suggest reviews only when no shared learning loop supplies the evidence. */
+    legacyReviews?: boolean
     /** Courses that have uploaded material, so they don't need an 'add material' step. */
     coursesWithMaterial?: Set<number>
     /** Where 'add material' goes. */
@@ -443,6 +445,7 @@ export function planToday(
         priority: (isReview ? 1.05 : 0.6) * urgency * (fresh ? 1.1 : 1),
       })
     } else {
+      if (input.legacyReviews === false) continue
       const missed = pendingReview(l, lessons)
       if (missed.length === 0) continue
       const recent = daysBetween(missed[0].at, today) <= 7

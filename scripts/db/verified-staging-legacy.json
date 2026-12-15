@@ -1,0 +1,859 @@
+{
+  "manifestVersion": 1,
+  "projectRef": "rbdzoezwgkslejozeepp",
+  "migrationRole": "postgres",
+  "postgresMajor": 17,
+  "auditRun": 15,
+  "auditWorkflow": "Staging database",
+  "auditCommit": "5eeb2aced3eba04a945db83f62d3aba31646771f",
+  "fingerprint": "29d2ff1045547670dc80edd1fc3f5a2b2fef89c9728f0ade0efd612c646565ab",
+  "fingerprintFormat": "SHA-256 of UTF-8 JSON with recursively sorted object keys and preserved array order; only postgres_version and postgres_version_num are excluded. Their coherent major version must be 17.",
+  "migrations": [
+    {
+      "name": "0011_notes.sql",
+      "sha256": "b23072bda68b25b0a281eb4491d4a6f4b6f13f59bd574f9f7447e3acbeda0501"
+    },
+    {
+      "name": "0018_material_types.sql",
+      "sha256": "5b1c0c988704dca0ef61e548a7958fff131286c976fce96c011b09692364b95d"
+    },
+    {
+      "name": "0019_review_problems.sql",
+      "sha256": "cba6438f3d4a1659fd01f59c835b21cbbd29dc7ea470a21e5ef3b85139fb5e1d"
+    },
+    {
+      "name": "0020_exam_pdf_checkpoints.sql",
+      "sha256": "ad110c9bc816ecc0f910e1331f4f4e2a9aaa5730401d36062a79fdfd7829b84f"
+    }
+  ],
+  "reviewNotes": [
+    "This manifest records an explicitly reviewed existing staging state. Reconciliation inserts migration ledger entries only; it does not execute these legacy SQL files or prove when they originally ran.",
+    "The observed server version in the audit was PostgreSQL 17.12. Other coherent PostgreSQL 17 patch versions are accepted only when every other collected catalog field, including both function hashes, is exactly equal.",
+    "The service_role grants on public.notes and public.note_ink are accepted exactly as captured. They are consistent with the Supabase public-schema baseline privileges, which 0011 preserves while restricting anon and authenticated. This is not an exception for other roles, objects or privilege sets.",
+    "0019_review_problems.sql supersedes the intermediate materials role constraint from 0018_material_types.sql. Both ledger entries are adopted together against the final, validated 0019 constraint; 0018 is not replayed.",
+    "The ledger applied_at timestamp is the time of adoption, not a reconstructed historical migration execution time. A later failure in 0021 or 0022 does not invalidate these four reviewed legacy entries.",
+    "The shared ledger lock coordinates this reconciliation with the current migration runner. It cannot prevent separate administrators from changing function definitions or role/schema permissions outside that protocol.",
+    "Before adoption, additional catalog-only guards require the four touched relations to be ordinary tables without inheritance, partitions or rewrite rules and require their collatable columns to use pg_catalog.default. These guards are checked live and are not inferred from the original audit."
+  ],
+  "auditSnapshot": {
+    "migration_role": "postgres",
+    "postgres_version": "17.12",
+    "postgres_version_num": "170012",
+    "materials_exist": true,
+    "pending": [
+      "0011_notes.sql",
+      "0018_material_types.sql",
+      "0019_review_problems.sql",
+      "0020_exam_pdf_checkpoints.sql"
+    ],
+    "untracked": [
+      "0011_notes.sql",
+      "0018_material_types.sql",
+      "0019_review_problems.sql",
+      "0020_exam_pdf_checkpoints.sql"
+    ],
+    "tables": [
+      {
+        "object": "private.exam_pdf_checkpoints",
+        "kind": "r",
+        "owner": "postgres",
+        "rls": true,
+        "force_rls": false,
+        "columns": [
+          {
+            "name": "student_id",
+            "type": "uuid",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "course_id",
+            "type": "bigint",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "material_id",
+            "type": "bigint",
+            "default": null,
+            "identity": "",
+            "nullable": true,
+            "generated": ""
+          },
+          {
+            "name": "exam_id",
+            "type": "bigint",
+            "default": null,
+            "identity": "",
+            "nullable": true,
+            "generated": ""
+          },
+          {
+            "name": "source_key",
+            "type": "text",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "reader_version",
+            "type": "integer",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "first_page",
+            "type": "integer",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "result",
+            "type": "jsonb",
+            "default": null,
+            "identity": "",
+            "nullable": true,
+            "generated": ""
+          },
+          {
+            "name": "lease",
+            "type": "uuid",
+            "default": null,
+            "identity": "",
+            "nullable": true,
+            "generated": ""
+          },
+          {
+            "name": "lease_until",
+            "type": "timestamp with time zone",
+            "default": null,
+            "identity": "",
+            "nullable": true,
+            "generated": ""
+          }
+        ],
+        "constraints": [
+          {
+            "name": "exam_pdf_checkpoints_check",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "CHECK (((material_id IS NULL) <> (exam_id IS NULL)))"
+          },
+          {
+            "name": "exam_pdf_checkpoints_course_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (course_id) REFERENCES public.academy_courses(id) ON DELETE CASCADE"
+          },
+          {
+            "name": "exam_pdf_checkpoints_exam_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (exam_id) REFERENCES public.deadlines(id) ON DELETE CASCADE"
+          },
+          {
+            "name": "exam_pdf_checkpoints_first_page_check",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "CHECK ((first_page >= 1))"
+          },
+          {
+            "name": "exam_pdf_checkpoints_material_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (material_id) REFERENCES public.materials(id) ON DELETE CASCADE"
+          },
+          {
+            "name": "exam_pdf_checkpoints_pkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "PRIMARY KEY (student_id, course_id, source_key, reader_version, first_page)"
+          },
+          {
+            "name": "exam_pdf_checkpoints_student_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (student_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+          }
+        ],
+        "indexes": [
+          {
+            "ready": true,
+            "valid": true,
+            "definition": "CREATE UNIQUE INDEX exam_pdf_checkpoints_pkey ON private.exam_pdf_checkpoints USING btree (student_id, course_id, source_key, reader_version, first_page)"
+          }
+        ],
+        "policies": [],
+        "grants": [
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "DELETE"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "INSERT"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "MAINTAIN"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "REFERENCES"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "SELECT"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "TRIGGER"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "TRUNCATE"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "UPDATE"
+          }
+        ],
+        "effective_grants": [],
+        "column_grants": [],
+        "triggers": []
+      },
+      {
+        "object": "public.note_ink",
+        "kind": "r",
+        "owner": "postgres",
+        "rls": true,
+        "force_rls": false,
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "note_id",
+            "type": "uuid",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "user_id",
+            "type": "uuid",
+            "default": "auth.uid()",
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "page",
+            "type": "integer",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "written_at",
+            "type": "bigint",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "mark",
+            "type": "jsonb",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "default": "now()",
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          }
+        ],
+        "constraints": [
+          {
+            "name": "note_ink_mark_check",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "CHECK (((jsonb_typeof(mark) = 'object'::text) AND (COALESCE((mark ->> 'kind'::text), ''::text) = ANY (ARRAY['ink'::text, 'erase'::text, 'page'::text])) AND (pg_column_size(mark) <= 200000)))"
+          },
+          {
+            "name": "note_ink_note_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (note_id) REFERENCES public.notes(id) ON DELETE CASCADE"
+          },
+          {
+            "name": "note_ink_page_check",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "CHECK (((page >= 1) AND (page <= 9999)))"
+          },
+          {
+            "name": "note_ink_pkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "PRIMARY KEY (id)"
+          },
+          {
+            "name": "note_ink_user_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+          },
+          {
+            "name": "note_ink_written_at_check",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "CHECK (((written_at >= 0) AND (written_at <= '8640000000000000'::bigint)))"
+          }
+        ],
+        "indexes": [
+          {
+            "ready": true,
+            "valid": true,
+            "definition": "CREATE INDEX note_ink_note_page_idx ON public.note_ink USING btree (note_id, page, created_at, id)"
+          },
+          {
+            "ready": true,
+            "valid": true,
+            "definition": "CREATE INDEX note_ink_user_idx ON public.note_ink USING btree (user_id)"
+          },
+          {
+            "ready": true,
+            "valid": true,
+            "definition": "CREATE UNIQUE INDEX note_ink_pkey ON public.note_ink USING btree (id)"
+          }
+        ],
+        "policies": [
+          {
+            "name": "note_ink_add",
+            "roles": [
+              "authenticated"
+            ],
+            "using": null,
+            "command": "a",
+            "permissive": true,
+            "with_check": "((user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM public.notes n\n  WHERE ((n.id = note_ink.note_id) AND (n.user_id = ( SELECT auth.uid() AS uid))))))"
+          },
+          {
+            "name": "note_ink_read",
+            "roles": [
+              "authenticated"
+            ],
+            "using": "(user_id = ( SELECT auth.uid() AS uid))",
+            "command": "r",
+            "permissive": true,
+            "with_check": null
+          }
+        ],
+        "grants": [
+          {
+            "grantee": "authenticated",
+            "grantable": false,
+            "privilege": "INSERT"
+          },
+          {
+            "grantee": "authenticated",
+            "grantable": false,
+            "privilege": "SELECT"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "DELETE"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "INSERT"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "MAINTAIN"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "REFERENCES"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "SELECT"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "TRIGGER"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "TRUNCATE"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "UPDATE"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "DELETE"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "INSERT"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "MAINTAIN"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "REFERENCES"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "SELECT"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "TRIGGER"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "TRUNCATE"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "UPDATE"
+          }
+        ],
+        "effective_grants": [
+          {
+            "role": "authenticated",
+            "privilege": "INSERT"
+          },
+          {
+            "role": "authenticated",
+            "privilege": "SELECT"
+          }
+        ],
+        "column_grants": [],
+        "triggers": []
+      },
+      {
+        "object": "public.notes",
+        "kind": "r",
+        "owner": "postgres",
+        "rls": true,
+        "force_rls": false,
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "user_id",
+            "type": "uuid",
+            "default": "auth.uid()",
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "version",
+            "type": "integer",
+            "default": "1",
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "topic",
+            "type": "text",
+            "default": "''::text",
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "class_date",
+            "type": "date",
+            "default": null,
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "course_id",
+            "type": "bigint",
+            "default": null,
+            "identity": "",
+            "nullable": true,
+            "generated": ""
+          },
+          {
+            "name": "material_id",
+            "type": "bigint",
+            "default": null,
+            "identity": "",
+            "nullable": true,
+            "generated": ""
+          },
+          {
+            "name": "lesson_id",
+            "type": "bigint",
+            "default": null,
+            "identity": "",
+            "nullable": true,
+            "generated": ""
+          },
+          {
+            "name": "as_lecture",
+            "type": "boolean",
+            "default": "false",
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "default": "now()",
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp with time zone",
+            "default": "now()",
+            "identity": "",
+            "nullable": false,
+            "generated": ""
+          }
+        ],
+        "constraints": [
+          {
+            "name": "notes_course_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (course_id) REFERENCES public.academy_courses(id) ON DELETE SET NULL"
+          },
+          {
+            "name": "notes_lecture_stands_alone",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "CHECK (((NOT as_lecture) OR ((material_id IS NULL) AND (lesson_id IS NULL))))"
+          },
+          {
+            "name": "notes_lesson_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (lesson_id) REFERENCES public.courses(id) ON DELETE SET NULL"
+          },
+          {
+            "name": "notes_material_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (material_id) REFERENCES public.materials(id) ON DELETE SET NULL"
+          },
+          {
+            "name": "notes_one_lecture",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "CHECK (((material_id IS NULL) OR (lesson_id IS NULL)))"
+          },
+          {
+            "name": "notes_pkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "PRIMARY KEY (id)"
+          },
+          {
+            "name": "notes_topic_check",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "CHECK ((char_length(topic) <= 160))"
+          },
+          {
+            "name": "notes_user_id_fkey",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+          },
+          {
+            "name": "notes_version_check",
+            "deferred": false,
+            "validated": true,
+            "deferrable": false,
+            "definition": "CHECK ((version >= 1))"
+          }
+        ],
+        "indexes": [
+          {
+            "ready": true,
+            "valid": true,
+            "definition": "CREATE INDEX notes_course_idx ON public.notes USING btree (course_id) WHERE (course_id IS NOT NULL)"
+          },
+          {
+            "ready": true,
+            "valid": true,
+            "definition": "CREATE INDEX notes_lesson_idx ON public.notes USING btree (lesson_id) WHERE (lesson_id IS NOT NULL)"
+          },
+          {
+            "ready": true,
+            "valid": true,
+            "definition": "CREATE INDEX notes_material_idx ON public.notes USING btree (material_id) WHERE (material_id IS NOT NULL)"
+          },
+          {
+            "ready": true,
+            "valid": true,
+            "definition": "CREATE INDEX notes_user_date_idx ON public.notes USING btree (user_id, class_date DESC)"
+          },
+          {
+            "ready": true,
+            "valid": true,
+            "definition": "CREATE UNIQUE INDEX notes_pkey ON public.notes USING btree (id)"
+          }
+        ],
+        "policies": [
+          {
+            "name": "notes_owner",
+            "roles": [
+              "authenticated"
+            ],
+            "using": "(user_id = ( SELECT auth.uid() AS uid))",
+            "command": "*",
+            "permissive": true,
+            "with_check": "((user_id = ( SELECT auth.uid() AS uid)) AND ((course_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM public.academy_courses c\n  WHERE ((c.id = notes.course_id) AND (c.user_id = ( SELECT auth.uid() AS uid)))))) AND ((material_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM public.materials m\n  WHERE ((m.id = notes.material_id) AND (m.user_id = ( SELECT auth.uid() AS uid)) AND (m.academy_course_id = notes.course_id))))) AND ((lesson_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM public.courses l\n  WHERE ((l.id = notes.lesson_id) AND (l.user_id = ( SELECT auth.uid() AS uid)) AND (l.academy_course_id = notes.course_id))))))"
+          }
+        ],
+        "grants": [
+          {
+            "grantee": "authenticated",
+            "grantable": false,
+            "privilege": "INSERT"
+          },
+          {
+            "grantee": "authenticated",
+            "grantable": false,
+            "privilege": "SELECT"
+          },
+          {
+            "grantee": "authenticated",
+            "grantable": false,
+            "privilege": "UPDATE"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "DELETE"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "INSERT"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "MAINTAIN"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "REFERENCES"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "SELECT"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "TRIGGER"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "TRUNCATE"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "UPDATE"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "DELETE"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "INSERT"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "MAINTAIN"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "REFERENCES"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "SELECT"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "TRIGGER"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "TRUNCATE"
+          },
+          {
+            "grantee": "service_role",
+            "grantable": false,
+            "privilege": "UPDATE"
+          }
+        ],
+        "effective_grants": [
+          {
+            "role": "authenticated",
+            "privilege": "INSERT"
+          },
+          {
+            "role": "authenticated",
+            "privilege": "SELECT"
+          },
+          {
+            "role": "authenticated",
+            "privilege": "UPDATE"
+          }
+        ],
+        "column_grants": [],
+        "triggers": []
+      }
+    ],
+    "materialConstraints": [
+      {
+        "name": "materials_role_with_review_problems",
+        "definition": "CHECK ((role = ANY (ARRAY['lecture'::text, 'assignment'::text, 'reading'::text, 'other'::text, 'review_problems'::text, 'exam'::text, 'midterm'::text, 'final'::text, 'quiz'::text, 'practice'::text, 'practice_midterm'::text, 'practice_final'::text, 'practice_quiz'::text])))",
+        "validated": true,
+        "owner": "postgres"
+      }
+    ],
+    "functions": [
+      {
+        "object": "private.exam_pdf_checkpoint(op text, student uuid, course bigint, material bigint, exam bigint, file_hash text, ver integer, pg integer, allow_partial boolean, ticket uuid, payload jsonb)",
+        "returns": "TABLE(outcome text, page_number integer, batch jsonb)",
+        "owner": "postgres",
+        "security_definer": true,
+        "config": [
+          "search_path=\"\""
+        ],
+        "volatility": "v",
+        "strict": false,
+        "parallel": "u",
+        "language": "plpgsql",
+        "grants": [
+          {
+            "grantee": "lyceo_server",
+            "grantable": false,
+            "privilege": "EXECUTE"
+          },
+          {
+            "grantee": "postgres",
+            "grantable": false,
+            "privilege": "EXECUTE"
+          }
+        ],
+        "effective_execute": [
+          "lyceo_server"
+        ],
+        "definition_sha256": "d9e1ccbcbacf50df7ab08deaa4429d43483dd909ea696b8d9af81b20d7d18172",
+        "source_sha256": "372c9f9bac425aa825d1114724e2de51d1bc05fef1b0be0ea8db74537174d010"
+      }
+    ]
+  },
+  "auditRunUrl": "https://github.com/josemiguelfzcv/eduai/actions/runs/49463384924",
+  "collectorVersion": "legacy-schema-audit-v1"
+}

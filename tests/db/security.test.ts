@@ -114,7 +114,7 @@ describe('staging schema security', { skip: skipReason }, () => {
       assert.deepEqual([...memberships], [])
     })
 
-    test('every function in private is security definer with an empty search_path, and only lyceo_server runs it', async () => {
+    test('private functions have fixed security context; only server entry points are executable', async () => {
       const fns = await db.admin`
         select p.proname, p.prosecdef, p.proconfig,
                has_function_privilege('authenticated', p.oid, 'execute') as authed,
@@ -125,7 +125,11 @@ describe('staging schema security', { skip: skipReason }, () => {
       for (const f of fns) {
         assert.equal(f.prosecdef, true, `${f.proname} is not security definer`)
         assert.ok((f.proconfig ?? []).includes('search_path=""'), `${f.proname} has no fixed search_path`)
-        assert.equal(f.server, true, `${f.proname} is not executable by lyceo_server`)
+        assert.equal(f.authed, false, `${f.proname} is executable by authenticated`)
+        assert.equal(f.anon, false, `${f.proname} is executable by anon`)
+        // Projection and deletion cleanup are internal helpers, never server entry points.
+        const internal = ['project_exam_learning', 'remove_exam_learning'].includes(f.proname)
+        assert.equal(f.server, !internal, `${f.proname} has the wrong server execute grant`)
       }
     })
 
@@ -749,7 +753,7 @@ describe('staging schema security', { skip: skipReason }, () => {
       assert.ok(!rows[0].items.includes(HINTED.hints[0]))
     })
 
-    test('an unclear answer reveals nothing and can be clarified once; the clarification can be independent', async () => {
+    test('an unclear answer reveals nothing; a later clarification can be independent', async () => {
       const session = await startSession()
       await addQuestion(session, 'u1')
       const unclear = await attempt(session, 'u1', { verdict: 'unclear', answer: '0.25 or 0.5?' })
@@ -771,16 +775,85 @@ describe('staging schema security', { skip: skipReason }, () => {
       assert.equal(await errorCode(() => attempt(session, 'u1', { verdict: 'correct' })), '23505')
     })
 
-    test('a second unclear answer ends the question and shows the solution', async () => {
+    test('repeated unclear answers stay pending without exposing a solution or becoming failures', async () => {
       const session = await startSession()
       await addQuestion(session, 'u2')
-      await attempt(session, 'u2', { verdict: 'unclear', answer: 'maybe A' })
-      const second = await attempt(session, 'u2', { verdict: 'unclear', answer: 'A or B' })
-      const [row] = await db.admin`select item from public.session_events where id = ${second}`
+      for (const answer of ['maybe A', 'A or B', '[unclear]']) {
+        const event = await attempt(session, 'u2', { verdict: 'unclear', answer })
+        const [row] = await as(db, A(), (tx) => tx`select item, correct from public.session_events where id = ${event}`)
+        assert.equal(row.item.solution, undefined)
+        assert.equal(row.correct, null)
+      }
+      const [state] = await db.server`select answered, unclear_answers from private.session_item(${a}, ${session}, 'u2')`
+      assert.deepEqual({ ...state }, { answered: false, unclear_answers: 3 })
+      const [key] = await db.admin`select revealed_at from private.item_keys where study_session_id = ${session} and item_id = 'u2'`
+      assert.equal(key.revealed_at, null)
+      const clarified = await attempt(session, 'u2', { verdict: 'correct' })
+      const [row] = await db.admin`select item, attempt_mode from public.session_events where id = ${clarified}`
       assert.equal(row.item.solution, KEY.solution)
-      const [state] = await db.server`select answered from private.session_item(${a}, ${session}, 'u2')`
+      assert.equal(row.attempt_mode, 'independent')
+    })
+
+    test('assessment failures normalize to pending and keep the server-known help through a retry', async () => {
+      const session = await startSession()
+      await addHinted(session, 'u3')
+      await reveal(session, 'u3')
+      for (const verdict of ['correct', 'incorrect']) {
+        const event = await attempt(session, 'u3', {
+          verdict, needs_review: true, grader: 'model', grader_version: 'grade-v2.1/test', double_graded: false,
+          rubric_met: 1, rubric_total: 1, error_tag: 'unconfirmed diagnosis', hints_used: 0,
+        })
+        const [row] = await db.admin`select verdict, correct, needs_review, grader_version, double_graded,
+          rubric_met, rubric_total, error_tag, hints_used, attempt_mode, item from public.session_events where id = ${event}`
+        assert.equal(row.verdict, 'unclear')
+        assert.equal(row.correct, null)
+        assert.equal(row.needs_review, true)
+        assert.equal(row.grader_version, 'grade-v2.1/test')
+        assert.equal(row.double_graded, false)
+        assert.equal(row.rubric_met, null)
+        assert.equal(row.rubric_total, null)
+        assert.equal(row.error_tag, null)
+        assert.equal(row.item.solution, undefined)
+        assert.equal(row.hints_used, 1)
+        assert.equal(row.attempt_mode, 'assisted')
+      }
+      const [state] = await db.server`select answered from private.session_item(${a}, ${session}, 'u3')`
+      assert.equal(state.answered, false)
+      const clarified = await attempt(session, 'u3', { verdict: 'correct', hints_used: 0 })
+      const [row] = await db.admin`select attempt_mode, hints_used, item from public.session_events where id = ${clarified}`
+      assert.equal(row.attempt_mode, 'assisted')
+      assert.equal(row.hints_used, 1)
+      assert.equal(row.item.solution, KEY.solution)
+    })
+
+    test('the database saves all 4000 answer characters and rejects longer answers without inserting an event', async () => {
+      const session = await startSession()
+      await addQuestion(session, 'long-answer')
+      const ending = ' Final result: 0.25.'
+      const answer = 'My complete reasoning. '.padEnd(4000 - ending.length, 'x') + ending
+      assert.equal(answer.length, 4000)
+      assert.equal(await errorCode(() => attempt(session, 'long-answer', { answer: `${answer}x` })), '22023')
+      const [{ n }] = await db.admin`select count(*)::int as n from public.session_events where study_session_id = ${session}`
+      assert.equal(n, 0)
+      const event = await attempt(session, 'long-answer', { answer })
+      const [row] = await db.admin`select answer from public.session_events where id = ${event}`
+      assert.equal(row.answer, answer)
+    })
+
+    test('a legacy unclear answer with an already revealed solution stays final', async () => {
+      const session = await startSession()
+      await addQuestion(session, 'legacy-unclear')
+      const event = await attempt(session, 'legacy-unclear', { verdict: 'unclear', answer: 'A or B' })
+      // The shape of a final unclear answer recorded before 0022. Its solution has already been seen.
+      await db.admin`update public.session_events set item = item || jsonb_build_object('solution', ${KEY.solution}::text)
+        where id = ${event}`
+      const [state] = await db.server`select answered from private.session_item(${a}, ${session}, 'legacy-unclear')`
       assert.equal(state.answered, true)
-      assert.equal(await errorCode(() => attempt(session, 'u2', { verdict: 'correct' })), '23505')
+      assert.equal(await errorCode(() => attempt(session, 'legacy-unclear', { verdict: 'correct' })), '23505')
+      const [row] = await db.admin`select verdict, answer, item from public.session_events where id = ${event}`
+      assert.equal(row.verdict, 'unclear')
+      assert.equal(row.answer, 'A or B')
+      assert.equal(row.item.solution, KEY.solution)
     })
 
     test('two answers sent at the same time record one', async () => {

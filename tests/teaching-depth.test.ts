@@ -69,6 +69,9 @@ describe('technical depth', () => {
     for (const system of systems) {
       assert.match(system, /never what is examinable/)
       assert.match(system, /Work an example with concrete numbers/, 'the worked example is required at every depth')
+      assert.match(system, /Depth is a presentation preference, not evidence of prior knowledge/)
+      assert.doesNotMatch(system, /The student has some familiarity|The student is comfortable with the foundations|The student is meeting this material for the first time/)
+      assert.match(system, /someone who may have missed class/)
     }
     const prompts = DEPTHS.map((d) => request('s2', d).prompt)
     assert.equal(new Set(prompts).size, 1, 'the lecture, the plan and the concepts are the same at every depth')
@@ -92,6 +95,12 @@ describe('technical depth', () => {
     const systems = DEPTHS.map((depth) => askRequestV2({ background: 'b', history: [], question: 'q', notes: '', depth }).system)
     DEPTHS.forEach((d, i) => assert.ok(systems[i].includes(ASK_DEPTH[d])))
     assert.equal(new Set(systems).size, 3)
+    for (const system of systems) {
+      assert.match(system, /explain directly when they ask to be taught/)
+      assert.match(system, /without requiring it to continue the lecture/)
+      assert.match(system, /saying they understand does not demonstrate mastery/)
+    }
+    assert.match(systems[2], /This presentation preference does not establish prior knowledge/)
     const q = intuitiveQuestion('The kernel weights each sample by its distance.')
     assert.match(q, /^About this passage: "The kernel weights each sample by its distance\."/)
     assert.match(q, /more intuitively than the lesson does/)

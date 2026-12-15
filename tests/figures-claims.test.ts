@@ -9,7 +9,7 @@ import { figureLines } from './helpers/figure-lessons'
 
 // What a section says about its figure, held against what the figure computes, and where the figure sits in the
 // explanation. A figure's numbers come from trusted code; the text around it is a model's. Where the two can be
-// compared without guessing, they are, and a disagreement is reported: as a warning, never a reason to rewrite.
+// compared without guessing, a disagreement prevents the section from being accepted until it is corrected.
 
 const PARAMETERS = FIGURE_SECTIONS['normal-distribution']['The density and its two parameters']
 const RULE = FIGURE_SECTIONS['normal-distribution']['How much lies near the mean']
@@ -24,6 +24,7 @@ const read = (text: string) => {
 const brief = (claims: FigureClaim[]) => claims.map((c) => `${c.what} = ${c.said}: ${c.verdict}`)
 const expect: SectionExpectation = { id: 's', title: 'A section', kind: 'concept', minutes: 6, concepts: [], workedExample: false }
 const figureWarnings = (text: string) => checkSection(text, expect).warnings.filter((w) => w.code.startsWith('figure-'))
+const figureErrors = (text: string) => checkSection(text, expect).errors.filter((w) => w.code.startsWith('figure-'))
 /** The specification of a section's figure, changed. */
 const withSpec = (text: string, change: (spec: Record<string, unknown>) => void) => {
   const { lines, from, to } = figureLines(text)
@@ -69,8 +70,8 @@ describe('a text that says otherwise is caught', () => {
     const wrong = RULE.replace('The shaded area from $60$ to $80$ is $0.6827$', 'The shaded area from $60$ to $80$ is $0.75$')
     assert.deepEqual(brief(read(wrong).claims), ['P(60 <= X <= 80) = 0.75: contradicts'])
     const result = checkSection(wrong, expect)
-    assert.equal(result.ok, true, 'a warning: the section is kept')
-    assert.deepEqual(result.warnings.filter((w) => w.code.startsWith('figure-')), [
+    assert.equal(result.ok, false, 'a checked contradiction cannot be accepted as finished teaching')
+    assert.deepEqual(result.errors.filter((w) => w.code.startsWith('figure-')), [
       { code: 'figure-text-mismatch', message: 'The text says P(60 <= X <= 80) is 0.75; the figure computes 0.6827.' },
     ])
   })
@@ -78,7 +79,7 @@ describe('a text that says otherwise is caught', () => {
   test('a wrong count of comparisons', () => {
     const wrong = SEARCH.replace('and found it: $3$ comparisons', 'and found it: $4$ comparisons')
     assert.deepEqual(brief(read(wrong).claims), ['comparisons to search for 60 = 4: contradicts', 'comparisons to search for 65 = 3: agrees'])
-    assert.deepEqual(figureWarnings(wrong), [
+    assert.deepEqual(figureErrors(wrong), [
       { code: 'figure-text-mismatch', message: 'The text says comparisons to search for 60 is 4; the figure computes 3 (5 with the second insertion order).' },
     ])
     // Written as a word, and counted in the tree of the other insertion order, which the student can switch to.
@@ -88,7 +89,7 @@ describe('a text that says otherwise is caught', () => {
   test('a wrong gradient, and a wrong height', () => {
     const wrong = GRADIENT.replace('\\nabla f(1.5,\\ 1) = (3,\\ 2)', '\\nabla f(1.5,\\ 1) = (3,\\ 1)').replace('f(1.5, 1) = 3.25', 'f(1.5, 1) = 2.5')
     assert.deepEqual(brief(read(wrong).claims), ['the gradient at (1.5, 1) = (3, 1): contradicts', 'f at (1.5, 1) = 2.5: contradicts'])
-    assert.deepEqual(figureWarnings(wrong).map((w) => w.message), [
+    assert.deepEqual(figureErrors(wrong).map((w) => w.message), [
       'The text says the gradient at (1.5, 1) is (3, 1); the figure computes (3, 2).',
       'The text says f at (1.5, 1) is 2.5; the figure computes 3.25.',
     ])
@@ -169,7 +170,8 @@ describe('where a figure sits, and whether it can be worked with', () => {
     const last = [...lines.slice(0, from), ...lines.slice(to + 1), '', ...block].join('\n')
     assert.deepEqual(figureWarnings(last).map((w) => w.code), ['figure-unexplained'])
     const still = withSpec(RULE, (spec) => void (spec.controls = []))
-    assert.deepEqual(figureWarnings(still), [{ code: 'figure-still', message: 'A figure gives the student nothing to move: it illustrates, and they cannot try anything.' }])
+    assert.deepEqual(figureWarnings(still), [], 'a valid static comparison does not need a control to earn its place')
+    assert.equal(figureMoves(read(still).spec), false)
     // A search can always be stepped through, whatever else may be changed.
     const steps = withSpec(SEARCH, (spec) => void (spec.controls = []))
     assert.deepEqual(figureWarnings(steps), [])

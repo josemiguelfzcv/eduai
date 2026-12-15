@@ -4,7 +4,7 @@ import type { CourseDetail, DatedDeadline } from '../../lib/academy'
 import { ApiError, getJSON, postJSON } from '../../lib/supabase'
 import { followingRound, practiceNavigation, type PracticeView, type Round } from '../../lib/exam-practice'
 import { ExamSources } from './ExamSources'
-import { Details, Setup, type Settings, type Run } from './ExamUI'
+import { Details, Setup, SourceProcessingNotice, type Settings, type Run } from './ExamUI'
 import { Overview, Review, Preview, Checkpoint } from './Overview'
 import { Focus } from './Focus'
 import { MockSetup, MockDesk, Results } from './MockExam'
@@ -17,12 +17,14 @@ export function ExamPractice({
   back,
   initial,
   refresh,
+  onDelete,
 }: {
   exam: DatedDeadline
   detail: CourseDetail
   back: () => void
   initial?: Settings
   refresh: () => void
+  onDelete?: () => void
 }) {
   const url = '/api/exam-practice/' + exam.id
   const [view, set] = useState<ResponseView | null>(null)
@@ -36,20 +38,22 @@ export function ExamPractice({
   const [tab, section] = useState('All Topics')
   const [topic, select] = useState('')
   const lock = useRef(false)
-  const load = useCallback(async () => {
-    try {
-      const data = await getJSON<ResponseView>(url)
-      if (
-        !Number.isSafeInteger(data.version) ||
-        (data.state && !data.state.mock && !data.state.blueprint?.skills?.length)
-      )
-        throw new Error('Couldn’t read this plan.')
-      set(data)
-      fail('')
-    } catch (e) {
-      fail(e instanceof Error ? e.message : 'Could not load your plan.')
-    }
-  }, [url])
+  const load = useCallback(
+    () => getJSON<ResponseView>(url)
+      .then((data) => {
+        if (
+          !Number.isSafeInteger(data.version) ||
+          (data.state && !data.state.mock && !data.state.blueprint?.skills?.length)
+        )
+          throw new Error('Couldn’t read this plan.')
+        set(data)
+        fail('')
+      })
+      .catch((e: unknown) => {
+        fail(e instanceof Error ? e.message : 'Could not load your plan.')
+      }),
+    [url],
+  )
   useEffect(() => {
     void load()
   }, [load])
@@ -161,6 +165,7 @@ export function ExamPractice({
       <section className="ex-page">
         <h1>{exam.courseName}</h1>
         <p>Your previous preparation is ready with {state.blueprint.skills.length} verified skills.</p>
+        <SourceProcessingNotice blueprint={state.blueprint} />
         <button
           className="primary"
           disabled={!!busy}
@@ -241,6 +246,7 @@ export function ExamPractice({
       <Overview
         {...props}
         back={back}
+        onDelete={onDelete}
         edit={() => show('details')}
         review={review}
         resume={resume}

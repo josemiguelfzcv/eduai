@@ -10,10 +10,11 @@
 //                   missed, or the same mistake came back.
 //
 // One wrong answer is never a diagnosis: the mistake it was graded with is not kept here at all, so nothing built on
-// this memory can teach to it. Mastery itself is still decided by mastery.ts (policy v1), unchanged.
+// this memory can teach to it. Mastery itself is decided by mastery.ts; assessment eligibility comes from that same
+// provisional policy, so an unverified model verdict cannot establish a difficulty or a successful performance here.
 
 import type { TechnicalDepth } from '../depth'
-import { helpOf, skillState, type Evidence, type Facet, type SkillStateName } from '../mastery'
+import { gradeEligibleForEvidence, helpOf, isIndependentEvidence, receivedAssistance, skillState, type Evidence, type Facet, type SkillStateName } from '../mastery'
 
 export const STUDENT_MEMORY_VERSION = 'student-memory-v1' as const
 
@@ -43,7 +44,7 @@ export type SkillMemory = {
   known: EvidenceLevel
   /** Whether their answers show a difficulty with it. */
   difficulty: EvidenceLevel
-  /** Answers that count (graded for certain), the days they were given on, and the last of those days. */
+  /** Recorded answers, their days and the last day; assessment eligibility is checked separately for conclusions. */
   answers: number
   days: number
   lastDay: string | null
@@ -180,13 +181,14 @@ function errorPatterns(missed: Evidence[]): ErrorPattern[] {
 export function skillMemory(skill: { id: number; name: string; facets: Facet[] }, evidence: Evidence[], today: string): SkillMemory {
   const state = skillState(skill, evidence, today)
   const sorted = [...evidence].sort((x, y) => x.at.localeCompare(y.at))
-  // The same answers the mastery policy counts: an unclear answer, or one whose grade was uncertain, says nothing.
-  const answers = sorted.filter((e) => e.verdict !== 'unclear' && !e.needsReview)
-  const uncertain = sorted.some((e) => e.verdict !== 'unclear' && e.needsReview)
+  // A grade pending verification is still recorded, but cannot establish a misconception or independent success.
+  const recorded = sorted.filter((e) => e.verdict !== 'unclear' && !e.needsReview)
+  const answers = recorded.filter(gradeEligibleForEvidence)
+  const uncertain = sorted.some((e) => e.verdict !== 'unclear' && !gradeEligibleForEvidence(e))
   const missed = answers.filter((e) => e.verdict === 'incorrect')
   const right = answers.filter((e) => e.verdict === 'correct')
   const last = answers[answers.length - 1] ?? null
-  const days = [...new Set(answers.map((e) => e.day))]
+  const days = [...new Set(recorded.map((e) => e.day))]
 
   const all = errorPatterns(answers.filter((e) => e.verdict === 'incorrect' || e.verdict === 'partial'))
   const cameBack = all.some((p) => p.count >= 2)
@@ -203,9 +205,9 @@ export function skillMemory(skill: { id: number; name: string; facets: Facet[] }
   const facets = emptyFacets()
   for (const e of answers) {
     if (e.verdict === 'incorrect') facets[e.facet].wrong++
-    else if (e.verdict === 'correct' && e.mode === 'independent') facets[e.facet].right++
+    else if (e.verdict === 'correct' && isIndependentEvidence(e)) facets[e.facet].right++
   }
-  const helped = right.filter((e) => e.mode === 'assisted' || helpOf(e) !== 'none').length
+  const helped = right.filter(receivedAssistance).length
   const alone = right.length - helped
   return {
     skillId: skill.id,
@@ -213,9 +215,9 @@ export function skillMemory(skill: { id: number; name: string; facets: Facet[] }
     state: state.state,
     known,
     difficulty,
-    answers: answers.length,
+    answers: recorded.length,
     days: days.length,
-    lastDay: last?.day ?? null,
+    lastDay: recorded[recorded.length - 1]?.day ?? null,
     missed: missed.length,
     missedOfLast3: state.wrongOfLast3,
     errors: established ? all.slice(0, 3) : [],
@@ -244,7 +246,8 @@ export function studentMemory(input: {
   }
   const skills = input.skills.map((s) => skillMemory(s, bySkill.get(s.id) ?? [], input.today))
   const ids = new Set(input.skills.map((s) => s.id))
-  const counted = input.evidence.filter((e) => ids.has(e.skillId) && e.verdict !== 'unclear' && !e.needsReview)
+  const recorded = input.evidence.filter((e) => ids.has(e.skillId) && e.verdict !== 'unclear' && !e.needsReview)
+  const counted = recorded.filter(gradeEligibleForEvidence)
 
   const counts = emptyFacets()
   for (const s of skills) for (const f of FACETS) {
@@ -253,7 +256,7 @@ export function studentMemory(input: {
   }
   const gap = gapOf(counts)
   const right = counted.filter((e) => e.verdict === 'correct')
-  const helped = right.filter((e) => e.mode === 'assisted' || helpOf(e) !== 'none').length
+  const helped = right.filter(receivedAssistance).length
   const help: StudentMemory['help'] = helped >= 3 && helped / right.length >= 2 / 3 ? 'dependent' : helped ? 'some' : 'none'
 
   const withEvidence = skills.filter((s) => s.answers > 0)
@@ -271,8 +274,8 @@ export function studentMemory(input: {
     today: input.today,
     profile: input.profile,
     skills,
-    answers: counted.length,
-    days: new Set(counted.map((e) => e.day)).size,
+    answers: recorded.length,
+    days: new Set(recorded.map((e) => e.day)).size,
     gap: gap ? { ...gap, counts } : null,
     help,
     support,

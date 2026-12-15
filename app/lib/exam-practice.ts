@@ -1,6 +1,14 @@
 import type { MockPaper, MockResult } from './exam-mock'
+import type { Facet } from './mastery'
 // Readiness measures evidence against the entire confirmed blueprint.
-export type ExamSkill = { topic: string; name: string; context: string; source: string; quote: string }
+export type ExamSkill = {
+  topic: string
+  name: string
+  context: string
+  source: string
+  quote: string
+  knowledgeSkillId?: number
+}
 export type ExamBlueprint = {
   skills: ExamSkill[]
   profile: string
@@ -15,6 +23,23 @@ export type ExamBlueprint = {
   originals?: string[]
   roles?: string[]
   availableHours?: number | null
+  knowledgeSync?: {
+    linkedSkills: number
+    totalSkills: number
+    status: 'complete' | 'partial'
+    policyVersion: 'exam-learning-v1'
+  }
+  sourceProcessing?: {
+    policyVersion: 'text-sampling-v1'
+    sources: {
+      title: string
+      mode: 'full_text' | 'sampled'
+      suppliedCharacters: number
+      usedCharacters: number
+      limitCharacters: number
+      sampledBeforeBuild: boolean
+    }[]
+  }
 }
 export type Round = {
   phase: 'topic' | 'reinforcement' | 'cumulative'
@@ -24,7 +49,11 @@ export type Round = {
 }
 export type Difficulty = 'foundation' | 'exam'
 export type Evidence = {
+  // Optional so saved plans remain readable. Study actions are not assessment results.
+  kind?: 'response' | 'solution_view' | 'omission'
+  questionId?: string
   skill: number
+  facet?: Facet
   phase: Round['phase']
   level: Difficulty
   prompt: string
@@ -34,20 +63,32 @@ export type Evidence = {
   marked?: boolean
   roundStart?: number
   retry?: true
+  clarification?: true
+  repeated?: true
   assisted: boolean
   answer?: string
   verdict: 'correct' | 'partial' | 'incorrect' | 'unclear'
   feedback: string
   correction?: string
+  grading?: {
+    grader: 'rule' | 'model'
+    graderVersion: string
+    ambiguity: string
+    needsReview: boolean
+    doubleGraded: boolean | null
+  }
   at: string
 }
 export type PracticeQuestion = {
   id: string
   skill: number
+  facet?: Facet
   level: Difficulty
   prompt: string
   hint: string | null
   retry?: true
+  clarification?: true
+  repeated?: true
   marked?: boolean
   help?: string
 }
@@ -66,32 +107,66 @@ export type PracticeView = { version: number; state: PracticeState | null }
 export const phaseNames = { topic: 'Topic round', reinforcement: 'Reinforcement', cumulative: 'Cumulative round' }
 const norm = (text: string) => text.trim().toLocaleLowerCase().replace(/\s+/g, ' ')
 export const samePrompt = (a: string, b: string) => norm(a) === norm(b)
-const independent = (e: Evidence) => e.verdict === 'correct' && !e.assisted && e.level === 'exam'
+
+// These are product criteria, not a calibrated probability of passing an exam.
+// Exam-level difficulty is inferred from the selected materials; retention is separate.
+export const readinessCriteria = { distinctQuestions: 2, mixedRoundRequired: true } as const
+
+export function evidenceKind(e: Evidence): NonNullable<Evidence['kind']> {
+  if (e.kind) return e.kind
+  // Before action kinds were saved, these actions were recorded as incorrect answers.
+  if (e.mockId && e.answer !== undefined && !e.answer.trim()) return 'omission'
+  if (e.assisted && !e.answer?.trim() && e.correction) return 'solution_view'
+  return 'response'
+}
+
+export const assessedResponse = (e: Evidence) =>
+  evidenceKind(e) === 'response' && e.verdict !== 'unclear' && !e.grading?.needsReview
+export function examEvidenceLabel(e: Evidence) {
+  if (evidenceKind(e) === 'solution_view') return 'Worked example'
+  if (evidenceKind(e) === 'omission') return 'Not answered'
+  if (!assessedResponse(e)) return 'Awaiting clarification'
+  return { correct: 'Correct', partial: 'Partially correct', incorrect: 'Needs another look', unclear: 'Awaiting clarification' }[e.verdict]
+}
+const unassistedResponse = (e: Evidence) =>
+  assessedResponse(e) && !e.assisted && (!e.retry || e.clarification) && !e.repeated
+const independent = (e: Evidence) => unassistedResponse(e) && e.verdict === 'correct' && e.level === 'exam'
 
 export function skillProof(history: Evidence[], skill: number) {
   const distinct = new Set<string>()
+  const exposed = new Set<string>()
   let mixed = false
   for (const e of history) {
-    if (e.skill !== skill || e.retry || e.verdict === 'unclear') continue
-    if (e.level === 'exam' && !independent(e)) {
+    if (e.skill !== skill) continue
+    const prompt = norm(e.prompt)
+    const seen = exposed.has(prompt)
+    exposed.add(prompt)
+    // Skipping, seeing a solution, receiving help or an inconclusive grade adds no
+    // independent evidence. It must not erase something already demonstrated.
+    if (!unassistedResponse(e) || e.level !== 'exam') continue
+    if (e.verdict !== 'correct') {
       distinct.clear()
       mixed = false
-    } else if (independent(e)) {
-      distinct.add(norm(e.prompt))
+    } else if (!seen || e.clarification) {
+      // A solved question repeated in a mixed round cannot establish transfer.
+      // Clarifying an unreadable answer is the same assessment, without feedback.
+      distinct.add(prompt)
       if (e.phase === 'cumulative') mixed = true
     }
   }
-  return { count: distinct.size, mastered: distinct.size >= 2 && mixed }
+  return { count: distinct.size, mastered: distinct.size >= readinessCriteria.distinctQuestions && mixed }
 }
 
 export function examMetrics(state: PracticeState) {
   return evidenceMetrics(state.history, state.blueprint.skills.length)
 }
 export function evidenceMetrics(history: Evidence[], total: number) {
-  const attempts = history.filter((e) => e.verdict !== 'unclear')
-  const alone = attempts.filter((e) => !e.assisted)
+  const attempts = history.filter(
+    (e) => assessedResponse(e) && Number.isInteger(e.skill) && e.skill >= 0 && e.skill < total,
+  )
+  const alone = attempts.filter((e) => !e.assisted && (!e.retry || e.clarification))
   let mastered = 0
-  for (let i = 0; i < total; i++) if (skillProof(attempts, i).mastered) mastered++
+  for (let i = 0; i < total; i++) if (skillProof(history, i).mastered) mastered++
   return {
     mastered,
     total,
@@ -125,17 +200,18 @@ export function retryableAnswer(state: PracticeState) {
   return last && last.verdict !== 'correct' ? last : null
 }
 
-// A failed first attempt earns one easier follow-up within the round. Remaining gaps
-// return in reinforcement and cumulative rounds, so a student can always move forward.
+// An observed gap or a request for worked support earns an easier follow-up.
+// An inconclusive assessment never makes the student look less capable. They can
+// clarify their answer or move forward; unresolved skills return in later rounds.
 export function nextQuestion(state: PracticeState): { skill: number; level: Difficulty } | null {
-  const recent = roundAttempts(state).filter((e) => !e.retry)
+  const recent = roundAttempts(state).filter((e) => !e.retry || e.clarification)
   const last = recent.at(-1)
   if (
     last &&
     last.level === 'exam' &&
-    !independent(last) &&
+    (evidenceKind(last) === 'solution_view' || (assessedResponse(last) && !independent(last))) &&
     state.round.phase !== 'cumulative' &&
-    recent.filter((e) => e.skill === last.skill).length === 1
+    new Set(recent.filter((e) => e.skill === last.skill).map((e) => norm(e.prompt))).size === 1
   ) {
     return { skill: last.skill, level: 'foundation' }
   }
@@ -175,6 +251,12 @@ export function followingRound(state: PracticeState): Round | null {
 }
 
 // Preserve the start, middle and end of long documents within the shared model context.
+// These are text input budgets, never estimates of syllabus or exam coverage.
+export const examSourceBudget = { perSourceCharacters: 18000, totalCharacters: 88000 } as const
+export function examSourceLimit(count: number) {
+  return Math.min(examSourceBudget.perSourceCharacters, Math.floor(examSourceBudget.totalCharacters / Math.max(1, count)))
+}
+
 export function sampleText(text: string, chars: number) {
   if (text.length <= chars) return text
   const width = Math.floor((chars - 30) / 5)
@@ -191,9 +273,11 @@ export function examTree(state: PracticeState) {
     source: skill.source,
     status: skillProof(state.history, i).mastered
       ? 'Demonstrated'
-      : state.history.some((e) => e.skill === i)
+      : state.history.some((e) => e.skill === i && assessedResponse(e))
         ? 'In practice'
-        : 'Unassessed',
+        : state.history.some((e) => e.skill === i && evidenceKind(e) === 'response')
+          ? 'Awaiting clarification'
+          : 'Unassessed',
   }))
 }
 export type ExamTreeSkill = ReturnType<typeof examTree>[number]
@@ -221,7 +305,7 @@ export const ratio = (n: number, d: number) => (d ? Math.floor((n * 100) / d) : 
 
 export function topicProgress(state: PracticeState) {
   const { skills } = state.blueprint
-  const seen = new Set(state.history.filter((e) => e.verdict !== 'unclear').map((e) => e.skill))
+  const seen = new Set(state.history.filter(assessedResponse).map((e) => e.skill))
   const done = new Set(state.history.filter((e) => e.phase === 'topic').map((e) => e.skill))
   const topics = new Map<string, string>()
   for (const skill of skills) if (!topics.has(norm(skill.topic))) topics.set(norm(skill.topic), skill.topic)

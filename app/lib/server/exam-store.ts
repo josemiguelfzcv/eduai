@@ -6,6 +6,25 @@ import { HttpError, type requireUser } from './auth'
 import { pgCode, trustedDb } from './trusted-db'
 import type { StoredPractice } from './exam-practice'
 
+/** Delete just this student's exam and its projected evidence, atomically. */
+export async function deleteExam({ user }: Awaited<ReturnType<typeof requireUser>>, rawId: string) {
+  const exam = Number(rawId)
+  if (!Number.isSafeInteger(exam) || exam < 1) throw new HttpError(404, 'Exam not found.')
+  const sql = trustedDb()
+  if (!sql) throw new HttpError(503, 'Exam deletion needs the Lyceo server database connection.')
+  try {
+    // Intentionally ignore the boolean: already-deleted and inaccessible exams
+    // have the same successful response, including after a lost network response.
+    await sql`select private.delete_exam(${user.id}::uuid, ${exam}::bigint)`
+  } catch (e) {
+    if (pgCode(e) === '42883')
+      throw new HttpError(503, 'Exam deletion needs the latest Lyceo database update. Please try again after the update.')
+    if (pgCode(e) === '55P03' || pgCode(e) === '40P01')
+      throw new HttpError(409, 'This exam is being saved in another tab. Try deleting it again.')
+    throw e
+  }
+}
+
 export async function accessExam({ user, db }: Awaited<ReturnType<typeof requireUser>>, rawId: string) {
   const exam = Number(rawId)
   if (!Number.isSafeInteger(exam) || exam < 1) throw new HttpError(404, 'Exam not found.')
@@ -63,7 +82,13 @@ export async function savedExamPlans({ user, db }: Awaited<ReturnType<typeof req
         (p.document->'mock') is not null as mock,
         (select jsonb_agg(jsonb_build_object(
            'skill',x->'skill','phase',x->'phase','level',x->'level','assisted',x->'assisted',
-           'retry',x->'retry','verdict',x->'verdict','prompt',x->'prompt'
+           'retry',x->'retry','clarification',x->'clarification','repeated',x->'repeated',
+           'questionId',x->'questionId','grading',x->'grading','facet',x->'facet',
+           'kind',coalesce(x->>'kind',case
+             when x->>'mockId' is not null and x ? 'answer' and btrim(coalesce(x->>'answer',''))='' then 'omission'
+             when x->>'assisted'='true' and btrim(coalesce(x->>'answer',''))='' and coalesce(x->>'correction','')<>'' then 'solution_view'
+             else 'response' end),
+           'verdict',x->'verdict','prompt',x->'prompt'
          ) order by n) from jsonb_array_elements(p.document->'history') with ordinality as attempts(x,n)) as history
         from jsonb_to_recordset(${sql.json(exams.map((e) => ({ id: e.id, course: e.courseId })))}::jsonb) as e(id bigint, course bigint)
         cross join lateral private.exam_practice_step(${user.id}::uuid, e.id, e.course, 'read', 0, null, null) p

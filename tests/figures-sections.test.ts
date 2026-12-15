@@ -14,8 +14,8 @@ import { BROKEN_FIGURES, CLOCK, damaged, done, figureLines, keptLesson, LOOSE_FI
 import { cannedSection, NOTES, withoutFigureBlocks } from './helpers/prompt-hashes'
 
 // Visual Intelligence, the sections: a section the plan gives a figure is told how to write it, and what it writes
-// is checked. A figure is never a reason to rewrite a section or to fail it: whatever happens to a figure block, the
-// explanation is kept and shown.
+// is checked. A malformed visual can be set aside while keeping the explanation. A verified numerical conflict
+// between a drawable figure and its explanation must be corrected before the section is marked complete.
 
 process.env.ANTHROPIC_API_KEY = 'test-key'
 process.env.OPENAI_API_KEY = 'test-key'
@@ -103,10 +103,10 @@ describe('the request for a section the plan gives a figure', () => {
       const added = on.system.replace(off.system.slice(0, off.system.indexOf(NOTES)), '').replace(NOTES, '')
       assert.ok(on.system.startsWith(off.system.slice(0, off.system.indexOf(NOTES)).trimEnd()), 'everything the section was told before is still there, in the same place')
       assert.match(added, /^Interactive figure\. The plan gives this section a figure for the student to work with their own hands/)
-      assert.match(added, /A figure is an instrument for the explanation, not an illustration of it/)
+      assert.match(added, /A figure should explain a relationship or a step that the student needs to understand/)
       assert.match(added, /Place it right after the paragraph that sets up what it shows/)
-      assert.match(added, /ask the student to predict one specific thing the figure will let them test\. Just after it, say what they should have found and why/)
-      assert.match(added, /a figure in which nothing can be moved rarely earns its place/)
+      assert.match(added, /Invite a prediction or comparison when it helps/)
+      assert.match(added, /Include controls only when changing a value clarifies the concept; a clear static comparison can also earn its place/)
       assert.match(added, /State a number about the figure .* only if it is exactly what the figure computes from the values it opens with/)
       assert.match(added, /The explanation must stand without the figure/)
       assert.match(added, /no figure is better than a decorative one\. Write no figure the plan doesn't give, and never more than 2 in a section/)
@@ -306,7 +306,7 @@ describe('an invalid specification never keeps the student from the explanation'
     assert.match(kept, /:::note The height of the curve is not a probability/)
   })
 
-  test('whatever is done to a figure block, the section is kept after one call, with no rewrite', async () => {
+  test('damaged figure blocks preserve the explanation; numerical conflicts require correction', async () => {
     console.warn = () => {}
     let cases = 0
     let setAside = 0
@@ -317,20 +317,28 @@ describe('an invalid specification never keeps the student from the explanation'
       const random = seeded(20261201 + index)
       const drafts = [...Object.values(BROKEN_FIGURES).map((f) => f(text)), ...Object.values(LOOSE_FIGURES).map((f) => f(text)), ...Array.from({ length: 150 }, () => damaged(text, random))]
       for (const draft of drafts) {
+        const contradiction = checkSection(repairSection(draft, section.title), expect).errors.some((p) => p.code === 'figure-text-mismatch')
         const emitted: StreamEvent[] = []
         let saved: SectionOutcome | null = null
         const outcome = await writeCheckedSection({
           expect,
           first: { system: 's', prompt: 'p', maxOutputTokens: 8000 },
-          rewrite: () => assert.fail('a figure must never cause a rewrite'),
-          call: async (_req, _attempt, onText) => (onText(draft), { text: draft, finishReason: 'stop' }),
+          rewrite: (_draft, problems) => {
+            assert.ok(contradiction && problems.some((p) => p.code === 'figure-text-mismatch'), 'only a numerical conflict requires correction')
+            return { system: 's', prompt: 'Correct the numerical conflict.', maxOutputTokens: 8000 }
+          },
+          call: async (_req, attempt, onText) => {
+            const content = attempt === 1 ? draft : text
+            onText(content)
+            return { text: content, finishReason: 'stop' }
+          },
           classify: () => 'provider',
           emit: (e) => emitted.push(e),
           save: async (o) => void (saved = o),
         })
         cases++
         assert.equal(outcome?.status, 'complete', `kept: ${draft.slice(draft.indexOf(':::figure'), draft.indexOf(':::figure') + 400)}`)
-        assert.equal(outcome!.attempts, 1)
+        assert.equal(outcome!.attempts, contradiction ? 2 : 1)
         assert.deepEqual(outcome!.problems, [])
         assert.equal(saved, outcome)
         assert.equal(emitted.at(-1)?.type, 'complete')

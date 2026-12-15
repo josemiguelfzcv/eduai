@@ -3,7 +3,7 @@ import { readExamSource, type ReadProgress } from './ExamSources'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { DatedDeadline } from '../../lib/academy'
 import { score, type MockItem, type MockPaper, type MockResult } from '../../lib/exam-mock'
-import { ratio, topicProgress } from '../../lib/exam-practice'
+import { assessedResponse, evidenceKind, examEvidenceLabel, ratio, topicProgress } from '../../lib/exam-practice'
 import { postJSON } from '../../lib/supabase'
 import { MathText } from '../MathText'
 import { Editor, Formatted } from './Focus'
@@ -187,6 +187,22 @@ export function MockSetup({
 }
 
 type Draft = Pick<MockItem, 'id' | 'answer' | 'marked'>
+
+function scheduleMockMutation(
+  action: string,
+  paperId: string,
+  changes: Draft[],
+  run: Run,
+  pendingSince: { current: number | null },
+) {
+  const requestedAt = Date.now()
+  pendingSince.current ??= requestedAt
+  // Continuous typing still checkpoints at least once every two seconds when the network is idle.
+  const delay = action === 'mock-save' ? Math.min(300, Math.max(0, pendingSince.current + 2000 - requestedAt)) : 0
+  const timer = setTimeout(() => void run(action, { id: paperId, changes }), delay)
+  return () => clearTimeout(timer)
+}
+
 export function MockDesk({
   exam,
   paper,
@@ -246,11 +262,7 @@ export function MockDesk({
     if (busy || error || (photoBusy && !ended)) return
     const action = paper.submitted ? 'mock-grade' : ended ? 'mock-submit' : dirty ? 'mock-save' : null
     if (!action) return
-    pendingSince.current ??= Date.now()
-    // Continuous typing still checkpoints at least once every two seconds when the network is idle.
-    const delay = action === 'mock-save' ? Math.min(300, Math.max(0, pendingSince.current + 2000 - Date.now())) : 0
-    const timer = setTimeout(() => void run(action, { id: paper.id, changes }), delay)
-    return () => clearTimeout(timer)
+    return scheduleMockMutation(action, paper.id, changes, run, pendingSince)
   }, [busy, error, photoBusy, ended, paper, dirty, drafts, run, changes])
   function change(update: Partial<Draft>) {
     set((prev) => ({
@@ -438,7 +450,15 @@ export function Results({
     const indices = items.flatMap((q, i) => (t.ids.includes(q.skill) ? [i] : []))
     return indices.length ? [{ ...t, ...score(items, grades, indices) }] : []
   })
-  const gaps = [...new Set(grades.filter((e) => e.verdict !== 'correct').map((e) => e.skill))]
+  const gaps = [
+    ...new Set(grades.filter((e) => assessedResponse(e) && e.verdict !== 'correct').map((e) => e.skill)),
+  ]
+  const unassessed = [...new Set(grades.filter((e) => !assessedResponse(e)).map((e) => e.skill))].filter(
+    (skill) => !gaps.includes(skill),
+  )
+  const reviewSkills = [...gaps, ...unassessed]
+  const omitted = grades.filter((e) => evidenceKind(e) === 'omission').length
+  const repeated = grades.filter((e) => e.repeated).length
   if (index !== null) {
     const item = items[index],
       grade = grades[index],
@@ -451,7 +471,7 @@ export function Results({
           </h2>
           <b>
             {state.blueprint.skills[item.skill].topic} ·{' '}
-            {points.pending ? 'Needs review' : points.earned + ' / ' + points.total + ' points'}
+            {points.pending ? 'Awaiting clarification' : points.earned + ' / ' + points.total + ' points'}
           </b>
         </header>
         <div className="ex-card">
@@ -462,11 +482,14 @@ export function Results({
           <h3>Your answer</h3>
           <Formatted text={item.answer || 'Unanswered'} />
         </div>
-        <div className="ex-feedback" data-verdict={grade.verdict}>
+        <div className="ex-feedback" data-verdict={evidenceKind(grade) === 'omission' ? 'unclear' : grade.verdict}>
           <h2>
-            <Laurel size={39} /> Lyceo Feedback · {grade.verdict}
+            <Laurel size={39} /> Lyceo Feedback · {examEvidenceLabel(grade)}
           </h2>
           <MathText text={grade.feedback} />
+          {grade.repeated && (
+            <p>This familiar question contributes to your mock score, without adding fresh evidence of mastery.</p>
+          )}
           {grade.criteria?.length && (
             <div className="ex-grid two">
               {[true, false].map((met) => (
@@ -484,16 +507,21 @@ export function Results({
               ))}
             </div>
           )}
-          <h3>
-            <Icon name="book" />
-            Reference explanation
-          </h3>
-          <MathText text={grade.correction ?? state.blueprint.skills[item.skill].context} />
+          {!points.pending && (
+            <>
+              <h3>
+                <Icon name="book" />
+                Reference explanation
+              </h3>
+              <MathText text={grade.correction ?? state.blueprint.skills[item.skill].context} />
+            </>
+          )}
         </div>
         <div className="ex-row">
           {grades.map((g, i) => (
             <button aria-pressed={i === index} key={i} onClick={() => jump(i)}>
-              {i + 1} {g.verdict === 'correct' ? '✓' : g.verdict === 'incorrect' ? '×' : '◐'}
+              {i + 1}{' '}
+              {evidenceKind(g) === 'omission' ? '—' : g.verdict === 'correct' ? '✓' : g.verdict === 'incorrect' ? '×' : '◐'}
             </button>
           ))}
         </div>
@@ -535,6 +563,10 @@ export function Results({
             {total.earned} of {total.total} points
           </h2>
           {total.pending > 0 && <p>Provisional score · {total.pending} inconclusive answers excluded.</p>}
+          {omitted > 0 && <p>{omitted} unanswered items scored zero; they leave earlier knowledge evidence unchanged.</p>}
+          {repeated > 0 && (
+            <p>{repeated} familiar questions count toward this score, without adding fresh readiness evidence.</p>
+          )}
           <div className="ex-row">
             <small>
               <Icon name="time" size={16} />
@@ -564,25 +596,26 @@ export function Results({
         </div>
         <div className="ex-card">
           <h2>What to review next</h2>
-          {gaps.length ? (
+          {reviewSkills.length ? (
             <ul>
-              {gaps.map((i) => (
+              {reviewSkills.map((i) => (
                 <li key={i}>
                   <Icon name="book" />
-                  {state.blueprint.skills[i].name}
+                  {state.blueprint.skills[i].name} ·{' '}
+                  {gaps.includes(i) ? 'Revisit assessed errors' : 'Not assessed this time'}
                 </li>
               ))}
             </ul>
           ) : (
-            <p>You answered every question correctly.</p>
+            <p>Every assessed answer was correct. Your overview shows which exam-scope criteria are demonstrated.</p>
           )}
         </div>
       </div>
       <footer>
         <button onClick={home}>← Return to overview</button>
-        {!!gaps.length && (
-          <button onClick={() => (state.current ? resume() : practice(gaps))}>
-            {state.current ? 'Resume open question' : 'Practice weak areas'}
+        {!!reviewSkills.length && (
+          <button onClick={() => (state.current ? resume() : practice(reviewSkills))}>
+            {state.current ? 'Resume open question' : 'Practice review topics'}
           </button>
         )}
         <button className="primary" onClick={() => jump(0)}>

@@ -26,8 +26,8 @@ import { keptLesson, MATERIAL_ID, seedFor, USER } from './helpers/figure-lessons
 import { promptHashes } from './helpers/prompt-hashes'
 
 // Visual Intelligence, the plan: behind LYCEO_FIGURES a lesson's plan may give a concept one of the figures Lyceo can
-// draw, with what it is for. The plan only chooses; nothing here writes a figure. With the flag off, every request
-// Lyceo builds is byte for byte what it was before figures reached the prompts.
+// draw, with what it is for. The plan only chooses; nothing here writes a figure. With the flag off, the curriculum
+// and schema stay compatible. Teaching instructions can improve independently of the figures feature.
 
 process.env.ANTHROPIC_API_KEY = 'test-key'
 process.env.OPENAI_API_KEY = 'test-key'
@@ -68,8 +68,8 @@ describe('LYCEO_FIGURES', () => {
   })
 })
 
-describe('with the flag off, nothing changes', () => {
-  test('every plan and section request is byte for byte what it was before figures reached the prompts', () => {
+describe('with the flag off, the curriculum stays compatible', () => {
+  test('plan requests and kept curricula retain the historical contract', () => {
     const before = JSON.parse(readFileSync(join(process.cwd(), 'tests', 'fixtures', 'prompts-before-figures.json'), 'utf8')) as Record<string, string>
     const now = promptHashes<LessonPlan>({
       planRequest,
@@ -78,7 +78,23 @@ describe('with the flag off, nothing changes', () => {
       toJSONSchema: (schema) => z.toJSONSchema(schema as z.ZodType),
     })
     assert.equal(Object.keys(before).length, 66, 'six plan requests, three kept plans, and nineteen sections at three depths')
-    assert.deepEqual(now, before)
+    // Section instructions now separate presentation preference from prior knowledge. Their historical text is not
+    // a compatibility requirement; the source curriculum, schema and saved plan still are.
+    const plans = (hashes: Record<string, string>) => Object.fromEntries(Object.entries(hashes).filter(([key]) => !key.startsWith('section/')))
+    assert.deepEqual(plans(now), plans(before))
+  })
+
+  test('omitting figures and explicitly disabling them produce the same section request at every depth', () => {
+    const kept = keep(CANNED_PLANS[NORMAL.id], NORMAL, false)
+    for (const section of kept.outline) {
+      for (const depth of ['low', 'medium', 'high'] as const) {
+        const input = {
+          lectureTitle: NORMAL.title, outline: kept.outline, plan: kept.plan, sectionId: section.id,
+          skillNames: [], written: {}, pages: NORMAL.pages, notes: '', graded: false, depth,
+        }
+        assert.deepEqual(sectionRequestV2({ ...input, figures: false }), sectionRequestV2(input))
+      }
+    }
   })
 
   test('the plan is asked for with the schema it always had, and a figure in the answer is not read', () => {

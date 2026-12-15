@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type FormEvent } from 'react'
+import { STUDY_ANSWER_MAX_CHARS } from '../../lib/answer-limits'
 import { plainText } from '../../lib/text'
 import { tallyLine, type CheckScreen, type CheckState, type CheckStep } from '../../lib/unit-check'
 import { MathInline, MathText } from '../MathText'
@@ -121,7 +122,7 @@ function Question({ state, step, clarify, onDraft, onSubmit }: { state: CheckSta
           value={draft}
           onChange={(e) => onDraft(item.id, e.target.value)}
           rows={3}
-          maxLength={4000}
+          maxLength={STUDY_ANSWER_MAX_CHARS}
           aria-label="Your answer"
           placeholder="Your answer, in a sentence or two"
           className="lw-check-input"
@@ -134,7 +135,7 @@ function Question({ state, step, clarify, onDraft, onSubmit }: { state: CheckSta
           autoComplete="off"
           value={draft}
           onChange={(e) => onDraft(item.id, e.target.value)}
-          maxLength={200}
+          maxLength={STUDY_ANSWER_MAX_CHARS}
           aria-label="Your answer"
           placeholder={format === 'number' ? 'Your answer, as a number' : 'Your answer'}
           className="lw-check-input lw-check-input-short"

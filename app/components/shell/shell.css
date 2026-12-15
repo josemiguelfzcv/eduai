@@ -1,0 +1,282 @@
+/* Shared navigation adapts to the space left by the device, including iPad Split View. */
+.lyceo-shell {
+  --lyceo-header-height: calc(54px + env(safe-area-inset-top, 0px));
+  width: 100%;
+  max-width: 100%;
+  height: var(--lyceo-viewport-height, 100dvh);
+  top: var(--lyceo-viewport-offset-top, 0px);
+}
+
+.lyceo-topbar {
+  height: var(--lyceo-header-height) !important;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.lyceo-page-scroll {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  scroll-padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+}
+
+.lyceo-mobile-brand {
+  display: none;
+}
+
+.lyceo-desktop-navigation {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.lyceo-mobile-navigation {
+  position: fixed;
+  inset: var(--lyceo-viewport-offset-top, 0px) auto auto 0;
+  width: min(88vw, 360px);
+  height: var(--lyceo-viewport-height, 100dvh);
+  max-width: none;
+  max-height: var(--lyceo-viewport-height, 100dvh);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0 24px 24px 0;
+  color: #f6f1e7;
+  background: linear-gradient(180deg, #1a4428, #133a22 55%, #0f3320);
+  box-shadow: 12px 0 48px #14251440;
+}
+
+.lyceo-mobile-navigation::backdrop,
+.lyceo-search-dialog::backdrop,
+.lyceo-course-dialog::backdrop {
+  background: #152a234d;
+}
+
+.lyceo-mobile-navigation > nav {
+  height: 100%;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.lyceo-mobile-navigation :is(a, button) {
+  min-height: 44px;
+}
+
+.lyceo-mobile-navigation button {
+  min-width: 44px;
+}
+
+.lyceo-mobile-navigation [data-navigation-list] {
+  margin-bottom: 0;
+  mask-image: none;
+  overscroll-behavior: contain;
+}
+
+.lyceo-mobile-navigation [data-sidebar-foot] {
+  display: none;
+}
+
+.lyceo-search-dialog {
+  position: fixed;
+  inset: var(--lyceo-viewport-offset-top, 0px) 0 auto;
+  margin: 12dvh auto 0;
+  padding: 0;
+  width: min(576px, calc(100vw - 48px));
+  max-width: none;
+  max-height: min(76dvh, calc(var(--lyceo-viewport-height, 100dvh) - 12dvh - 24px));
+  border: 1px solid #e6dac6;
+  border-radius: 20px;
+  color: #1d1c19;
+  background: #fbf6ee;
+  box-shadow: 0 24px 64px #182c2438;
+  overflow: hidden;
+}
+
+.lyceo-search-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.lyceo-search-dialog input {
+  min-width: 0;
+}
+
+.lyceo-search-dialog #search-results {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.lyceo-course-dialog {
+  position: fixed;
+  inset: calc(var(--lyceo-viewport-offset-top, 0px) + var(--lyceo-viewport-height, 100dvh) / 2) 0 auto;
+  margin: 0 auto;
+  transform: translateY(-50%);
+  padding: 0;
+  width: min(512px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(var(--lyceo-viewport-height, 100dvh) - 32px);
+  border: 0;
+  border-radius: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 1023px) {
+  .lyceo-desktop-navigation {
+    display: none;
+  }
+
+  .lyceo-topbar {
+    left: 0 !important;
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+    gap: 8px;
+  }
+
+  .lyceo-topbar-band {
+    opacity: 1;
+  }
+
+  .lyceo-mobile-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+
+  .lyceo-mobile-wordmark {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    color: #18422a;
+    text-decoration: none;
+  }
+
+  .lyceo-mobile-wordmark > span {
+    font-family: var(--font-display);
+    font-size: 26px;
+    line-height: 1;
+  }
+
+  .lyceo-topbar-controls {
+    gap: 6px;
+    padding-right: 0;
+  }
+
+  .lyceo-topbar :is(button, [role='menuitem']) {
+    min-height: 44px;
+    min-width: 44px;
+    touch-action: manipulation;
+  }
+
+  .lyceo-topbar .lyceo-account-toggle {
+    justify-content: center;
+  }
+
+  .lyceo-account-toggle > svg {
+    display: none;
+  }
+
+  .lyceo-ask-toggle {
+    padding-inline: 10px;
+  }
+
+  .lyceo-page-scroll {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  .lyceo-ask-panel:not([aria-hidden='true']) {
+    width: min(100%, 480px) !important;
+  }
+
+  .lyceo-ask-panel .lyceo-ask-inset {
+    width: 100% !important;
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: 0;
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+
+  .lyceo-ask-inset > div {
+    border-radius: 18px 0 0 0;
+  }
+
+  .lyceo-header-popover {
+    position: fixed;
+    top: calc(var(--lyceo-header-height) + var(--lyceo-viewport-offset-top, 0px) + 6px);
+    right: max(12px, env(safe-area-inset-right, 0px));
+    left: auto;
+    width: min(400px, calc(100vw - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))));
+    max-height: calc(var(--lyceo-viewport-height, 100dvh) - var(--lyceo-header-height) - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .lyceo-search-dialog,
+  .lyceo-course-dialog {
+    inset: calc(var(--lyceo-viewport-offset-top, 0px) + max(12px, env(safe-area-inset-top, 0px))) 0 auto;
+    margin: 0 auto;
+    transform: none;
+    width: calc(100vw - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
+    max-height: calc(var(--lyceo-viewport-height, 100dvh) - max(24px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)));
+  }
+
+  .lyceo-search-dialog #search-results {
+    max-height: none;
+    flex: 1;
+  }
+
+  .lyceo-search-dialog [role='option'] {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 1px;
+    min-height: 48px;
+  }
+
+  .lyceo-search-dialog [role='option'] > span {
+    max-width: 100%;
+  }
+
+  .lyceo-course-dialog :is(input, select, textarea) {
+    font-size: 16px;
+  }
+
+  .lyceo-course-dialog button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .lyceo-topbar :is(button, [role='menuitem']),
+  .lyceo-desktop-navigation :is(a, button),
+  .lyceo-course-dialog button,
+  .lyceo-search-dialog button {
+    min-height: 44px;
+  }
+
+  .lyceo-topbar button,
+  .lyceo-desktop-navigation button,
+  .lyceo-course-dialog button,
+  .lyceo-search-dialog button {
+    min-width: 44px;
+  }
+
+  .lyceo-course-dialog :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 599px) {
+  .lyceo-mobile-wordmark > span,
+  .lyceo-ask-toggle > span {
+    display: none;
+  }
+
+  .lyceo-topbar-controls {
+    gap: 4px;
+  }
+
+  .lyceo-ask-inset > div {
+    border-radius: 0;
+  }
+}

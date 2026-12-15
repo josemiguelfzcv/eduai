@@ -1,5 +1,6 @@
 'use client'
 
+import './workspace.css'
 import Link from 'next/link'
 import { useState } from 'react'
 import { shortDay } from '../../lib/mastery'
@@ -73,27 +74,27 @@ export function MaterialRows({
           {problem}
         </p>
       )}
-      <ol className="divide-y divide-[#efe5d5]">
+      <ol className="lw-materials divide-y divide-[#efe5d5]">
         {items.map((m, i) => {
           const read = m.sections > 0 && m.completed >= m.sections
           const started = m.completed > 0 && !read
           return (
             <li key={m.id} className="py-3">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <div className="lw-material-row flex flex-wrap items-center gap-x-4 gap-y-1" data-numbered={numbered}>
                 <span
                   aria-hidden="true"
-                  className={read ? 'text-grove-soft' : started ? 'text-gold-deep' : 'text-[#c9bda7]'}
+                  className={`lw-material-status ${read ? 'text-grove-soft' : started ? 'text-gold-deep' : 'text-[#c9bda7]'}`}
                 >
                   {read ? <CheckCircleIcon size={20} /> : started ? <PlayCircleIcon size={20} /> : <Circle />}
                 </span>
-                {numbered && <span className="w-5 text-right text-[0.88rem] tabular-nums text-ink-soft">{i + 1}</span>}
+                {numbered && <span className="lw-material-number w-5 text-right text-[0.88rem] tabular-nums text-ink-soft">{i + 1}</span>}
                 <Link
                   href={materialHref(courseId, m)}
-                  className="min-w-0 flex-1 font-display text-[1.05rem] font-medium text-[#1d1c19] no-underline hover:underline hover:underline-offset-4"
+                  className="lw-material-title min-w-0 flex-1 font-display text-[1.05rem] font-medium text-[#1d1c19] no-underline hover:underline hover:underline-offset-4"
                 >
                   {m.title}
                 </Link>
-                <span className="text-[0.84rem] text-ink-soft">
+                <span className="lw-material-meta text-[0.84rem] text-ink-soft">
                   {[assessmentGroup(m.role) && materialTypes[m.role].label, m.lectureDate && shortDay(m.lectureDate), readingStatus(m)].filter(Boolean).join(', ')}
                 </span>
                 <button
@@ -103,7 +104,7 @@ export function MaterialRows({
                     setDeleting(null)
                   }}
                   aria-expanded={editing === m.id}
-                  className="rounded-full px-3 py-1 text-[0.82rem] font-medium text-grove hover:bg-grove/[0.07]"
+                  className="lw-material-edit rounded-full px-3 py-1 text-[0.82rem] font-medium text-grove hover:bg-grove/[0.07]"
                 >
                   {editing === m.id ? 'Close' : 'Edit'}
                   <span className="sr-only"> {m.title}</span>

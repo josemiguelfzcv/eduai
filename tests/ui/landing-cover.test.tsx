@@ -56,7 +56,7 @@ describe('the landing’s cover', () => {
     const html = renderToStaticMarkup(<Hero />)
     const pressed = [...html.matchAll(/<(?:a href="([^"]+)"|button type="button")[^>]*>([^<]+)</g)].map((m) => `${m[2]} → ${m[1] ?? 'sign-in'}`)
     assert.deepEqual(pressed, ['Enter the Academy → sign-in', 'Explore Lyceo → #academy'])
-    const rows = [...html.matchAll(/<div class="absolute flex items-center" style="([^"]*)">/g)].map((m) => m[1])
+    const rows = [...html.matchAll(/<div class="landing-hero-actions absolute flex items-center" style="([^"]*)">/g)].map((m) => m[1])
     assert.equal(rows.length, 1)
     assert.match(rows[0], /top:min\(36\.571cqw, 64\.825cqh, 732\.0px\)/)
     assert.ok(!/log in|professors|business/i.test(html))
@@ -76,10 +76,13 @@ describe('the landing’s cover', () => {
     // it is pressed neither it nor Product has one open.
     assert.match(
       html,
-      /<\/nav><div class="relative shrink-0 max-sm:order-first"><button type="button" aria-expanded="false" aria-haspopup="menu" class="[^"]*"[^>]*>Log in<\/button><\/div><\/div><\/header>$/,
+      /<\/nav><div class="relative shrink-0"><button type="button" aria-expanded="false" aria-haspopup="menu" class="[^"]*"[^>]*>Log in<\/button><\/div><\/div><div class="site-nav-mobile-actions">/,
     )
     assert.ok(!html.includes('role="menu"'))
     for (const place of ['Product', 'The Lyceum', 'Resources', 'About']) assert.ok(html.slice(nav, login).includes(place), place)
+    // A phone has a direct way into the app and an explicitly labelled navigation control, rather than tiny links.
+    assert.match(html, /<a class="site-nav-entry" href="\/sign-in">Log in<\/a>/)
+    assert.match(html, /<button type="button" class="site-nav-menu-button" aria-label="Open navigation" aria-controls="site-navigation-mobile" aria-expanded="false" aria-haspopup="dialog"/)
   })
 
   test('Log in opens the ways in: a student’s sign-in, then the two workspaces, each named as a preview', () => {

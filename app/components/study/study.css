@@ -1,0 +1,39 @@
+/* Quick Check uses the available column without shrinking written answers or
+   forcing a long formula to widen the whole phone page. */
+.study-session {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.study-session-heading {
+  flex-wrap: wrap;
+}
+.study-session-heading > p {
+  min-width: 0;
+  flex: 1 1 160px;
+}
+.study-session-heading > button {
+  flex: none;
+}
+.study-session .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.15em;
+  vertical-align: middle;
+}
+.study-session .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+}
+@media (any-pointer: coarse) {
+  .study-session :is(button, summary) {
+    min-height: 44px;
+  }
+  .study-session button {
+    min-width: 44px;
+  }
+  .study-session :is(input:not([type='radio'], [type='checkbox']), textarea) {
+    font-size: max(16px, 1em);
+  }
+}

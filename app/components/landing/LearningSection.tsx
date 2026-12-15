@@ -1,6 +1,8 @@
+import './landing-mobile.css'
+import Link from 'next/link'
 import { LANDING } from '../../lib/art'
 import { PencilIcon, PlayIcon, RepeatIcon } from '../learn/icons'
-import { LEARNING_SCREEN, LearningScreen } from './LearningPreview'
+import { LEARNING_SCREEN, LearningCompactPreview, LearningScreen } from './LearningPreview'
 import { quadTransform, Stage } from './Stage'
 
 // Section 3: the clean laptop scene (1915 × 821, scaled with the window), a lecture on the laptop's display, the words
@@ -38,7 +40,7 @@ export function LearningSection() {
     <section
       id="learning"
       aria-labelledby="learning-title"
-      className="relative w-full scroll-mt-[68px] overflow-hidden bg-[#f6eee4] [container-type:inline-size]"
+      className="landing-feature-section landing-learning relative w-full scroll-mt-[68px] overflow-hidden bg-[#f6eee4] [container-type:inline-size]"
       style={{ aspectRatio: `${W} / ${H}` }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -48,11 +50,11 @@ export function LearningSection() {
         width={W}
         height={H}
         loading="lazy"
-        className="absolute inset-0 h-full w-full object-cover"
+        className="landing-scene-background absolute inset-0 h-full w-full object-cover"
       />
 
       <p
-        className="absolute m-0 flex items-center whitespace-nowrap font-sans font-semibold uppercase leading-none text-[#a4701c]"
+        className="landing-kicker absolute m-0 flex items-center whitespace-nowrap font-sans font-semibold uppercase leading-none text-[#a4701c]"
         style={{ left: v(60), top: v(206), fontSize: v(18.2), letterSpacing: '0.134em', gap: v(17) }}
       >
         <span
@@ -64,7 +66,7 @@ export function LearningSection() {
       </p>
       <h2
         id="learning-title"
-        className="absolute m-0 whitespace-nowrap font-display font-semibold text-[#1d2f1a] [font-variation-settings:'opsz'_24]"
+        className="landing-title absolute m-0 whitespace-nowrap font-display font-semibold text-[#1d2f1a] [font-variation-settings:'opsz'_24]"
         style={{ left: v(58), top: v(266), fontSize: v(57.5), lineHeight: v(58), letterSpacing: '-0.035em' }}
       >
         From curiosity to
@@ -72,44 +74,48 @@ export function LearningSection() {
         understanding
       </h2>
       <p
-        className="absolute m-0 whitespace-nowrap font-display text-[#26302a] [font-variation-settings:'opsz'_36]"
+        className="landing-description absolute m-0 whitespace-nowrap font-display text-[#26302a] [font-variation-settings:'opsz'_36]"
         style={{ left: v(61), top: v(397), fontSize: `max(14px, ${v(23.3)})`, lineHeight: 1.4 }}
       >
         Every lecture holds something worth
-        <br />
+        <br />{' '}
         discovering. Lyceo helps you uncover it,
-        <br />
+        <br />{' '}
         understand it, and make it yours.
       </p>
 
-      <ul className="absolute m-0 list-none p-0" style={{ left: v(1474), top: v(218) }}>
+      <LearningCompactPreview />
+
+      <ul className="landing-feature-list absolute m-0 list-none p-0" style={{ left: v(1474), top: v(218) }}>
         {FEATURES.map(({ icon: Icon, title, text }) => (
           <li key={title} className="flex items-start" style={{ height: v(131), gap: v(27) }}>
             <span
-              className="grid shrink-0 place-items-center rounded-[22%] border border-[#e8d7bd] bg-gradient-to-b from-[#fdf6ec] to-[#f3e6d2] text-[#1d2f1a] shadow-[0_10px_22px_-16px_rgba(70,45,15,0.5)]"
+              className="landing-feature-icon grid shrink-0 place-items-center rounded-[22%] border border-[#e8d7bd] bg-gradient-to-b from-[#fdf6ec] to-[#f3e6d2] text-[#1d2f1a] shadow-[0_10px_22px_-16px_rgba(70,45,15,0.5)]"
               style={{ width: v(72), height: v(72) }}
             >
               <Icon size={0} strokeWidth={1.6} style={{ width: v(42), height: v(42) }} />
             </span>
-            <span className="block">
+            <span className="landing-feature-copy block">
               <span
-                className="block whitespace-nowrap font-display font-semibold leading-none text-[#1d2f1a] [font-variation-settings:'opsz'_36]"
+                className="landing-feature-name block whitespace-nowrap font-display font-semibold leading-none text-[#1d2f1a] [font-variation-settings:'opsz'_36]"
                 style={{ fontSize: v(29.5), letterSpacing: '-0.005em' }}
               >
                 {title}
               </span>
               <span
-                className="block whitespace-nowrap font-display text-[#2f342d] [font-variation-settings:'opsz'_16]"
+                className="landing-feature-description block whitespace-nowrap font-display text-[#2f342d] [font-variation-settings:'opsz'_16]"
                 style={{ fontSize: v(21), lineHeight: v(27), marginTop: v(3) }}
               >
                 {text[0]}
-                <br />
+                <br />{' '}
                 {text[1]}
               </span>
             </span>
           </li>
         ))}
       </ul>
+
+      <Link href="/demo" className="landing-mobile-link landing-action">Try a sample lesson</Link>
 
       {/* A lecture on the laptop's display. */}
       <Stage width={W} height={H}>

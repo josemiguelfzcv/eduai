@@ -157,7 +157,7 @@ describe("the parts of a lecture's page", () => {
         </LessonSections>
       </LessonSheet>,
     )
-    assert.match(html, /^<div class="lw relative [^"]*"><div class="lw-column"><div class="lw-sections">/)
+    assert.match(html, /^<div class="lw lw-sheet relative [^"]*"><div class="lw-column"><div class="lw-sections">/)
     assert.ok(html.includes('<div class="lw-measure " role="alert">It failed.</div>'))
     assert.ok(html.includes('<div class="lw-measure"><div class="lw-notice">Still reading.</div></div>'))
   })
@@ -177,7 +177,7 @@ describe('Ask Lyceo beside a lesson', () => {
   })
 
   test('the panel is drawn in the workspace, with one line of header and no description', () => {
-    assert.match(html, /^<section aria-labelledby="ask-title" class="lw flex h-full flex-col"><header class="flex h-\[52px\] /)
+    assert.match(html, /^<section aria-labelledby="ask-title" class="lw lw-ask-panel flex h-full min-w-0 flex-col"><header class="flex h-\[52px\] /)
     assert.equal(count(html, /<h2 id="ask-title"[^>]*>Ask Lyceo<\/h2>/g), 1)
     const header = /<header[\s\S]*?<\/header>/.exec(html)![0]
     assert.ok(!/<p\b/.test(header), 'no paragraph under the title')

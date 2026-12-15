@@ -50,6 +50,45 @@ const IDEAS = [
   { code: 'HIST 245', confirmed: 6, total: 7 },
 ]
 
+/** A readable example at phone/tablet width; the desktop tablet remains decorative. */
+export function AcademyCompactPreview() {
+  return (
+    <figure className="landing-compact-preview landing-academy-preview" aria-labelledby="academy-example-caption">
+      <figcaption id="academy-example-caption">A glimpse of My Academy · sample courses</figcaption>
+      <div className="landing-preview-paper">
+        <header className="landing-preview-heading">
+          <LyceoMark height={26} />
+          <span>My Academy</span>
+        </header>
+        <div className="landing-preview-courses">
+          {COURSES.slice(0, 2).map((course) => (
+            <div className="landing-preview-course" key={course.code}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={course.art} alt="" width={360} height={200} loading="lazy" />
+              <div>
+                <p>{course.code}</p>
+                <h3>{course.name}</h3>
+                <span className="landing-preview-progress" aria-hidden="true">
+                  <span style={{ width: `${course.read * 100}%` }} />
+                </span>
+                <small>{Math.round(course.read * 100)}% of lecture sections read</small>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="landing-preview-next">
+          <SparkleIcon size={22} aria-hidden="true" />
+          <div>
+            <p>What to study next</p>
+            <strong>Random variables</strong>
+            <span>MATH 341 · About 20 min</span>
+          </div>
+        </div>
+      </div>
+    </figure>
+  )
+}
+
 const at = (left: number, top: number, width?: number, height?: number): CSSProperties => ({
   position: 'absolute',
   left,

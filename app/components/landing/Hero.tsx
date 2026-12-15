@@ -1,3 +1,4 @@
+import './landing-mobile.css'
 import { HERO_SCENE } from '../../lib/art'
 import { SignInButton } from '../SignInButton'
 import { HeroScene } from './HeroScene'
@@ -24,26 +25,26 @@ export function Hero() {
     <section
       id="top"
       aria-labelledby="hero-title"
-      className="relative h-svh max-h-[62.5vw] min-h-[520px] w-full overflow-hidden bg-[#f3e2cf] [container-type:size]"
+      className="landing-hero relative h-svh max-h-[62.5vw] min-h-[520px] w-full overflow-hidden bg-[#f3e2cf] [container-type:size]"
     >
-      <Parallax speed={0.18} startAtTop className="absolute inset-0">
+      <Parallax speed={0.18} startAtTop className="landing-hero-scene absolute inset-0">
         <HeroScene {...HERO_SCENE} position={[0.5, 0]} />
       </Parallax>
 
       <p
-        className="absolute m-0 whitespace-nowrap font-sans font-semibold uppercase leading-none text-[#a4701c]"
+        className="landing-hero-eyebrow absolute m-0 whitespace-nowrap font-sans font-semibold uppercase leading-none text-[#a4701c]"
         style={{ left: v(204), top: v(228), fontSize: v(16.2), letterSpacing: '0.258em' }}
       >
         The Lyceum, reimagined
       </p>
       <span
         aria-hidden="true"
-        className="absolute bg-[#9e6a10]"
+        className="landing-hero-rule absolute bg-[#9e6a10]"
         style={{ left: v(204), top: v(281), width: v(86), height: v(4) }}
       />
       <h1
         id="hero-title"
-        className="absolute m-0 whitespace-nowrap font-display font-medium text-[#1d2f1a] [font-variation-settings:'opsz'_36]"
+        className="landing-hero-title absolute m-0 whitespace-nowrap font-display font-medium text-[#1d2f1a] [font-variation-settings:'opsz'_36]"
         style={{ left: v(202), top: v(322), fontSize: v(84), lineHeight: v(77), letterSpacing: '0.004em' }}
       >
         For minds
@@ -51,7 +52,7 @@ export function Hero() {
         in <em className="italic">motion.</em>
       </h1>
       <p
-        className="absolute m-0 whitespace-nowrap font-display text-[#283a26] [font-variation-settings:'opsz'_24]"
+        className="landing-hero-description absolute m-0 whitespace-nowrap font-display text-[#283a26] [font-variation-settings:'opsz'_24]"
         style={{ left: v(204), top: v(506), fontSize: v(25.5), lineHeight: v(31) }}
       >
         Inspired by the thinkers of yesterday.
@@ -59,7 +60,7 @@ export function Hero() {
         Built for the curious minds of tomorrow.
       </p>
 
-      <div className="absolute flex items-center" style={{ left: v(202), top: v(610), gap: v(20) }}>
+      <div className="landing-hero-actions absolute flex items-center" style={{ left: v(202), top: v(610), gap: v(20) }}>
         <SignInButton
           label="Enter the Academy"
           signedInLabel="Enter the Academy"

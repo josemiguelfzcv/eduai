@@ -1,5 +1,6 @@
 'use client'
 
+import './board.css'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
@@ -37,7 +38,7 @@ export function ModulePage({
   const fade =
     'linear-gradient(to right, transparent 3%, #000 48%), linear-gradient(to bottom, #000 56%, transparent 98%)'
   return (
-    <div className={`relative ${className}`}>
+    <div className={`academy-module relative ${className}`}>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute right-0 w-[45%] max-w-[800px] select-none overflow-hidden opacity-[0.8]"
@@ -58,7 +59,7 @@ export function ModulePage({
           style={{ objectPosition: BANNERS[2].position }}
         />
       </div>
-      <div className="relative mx-auto w-full max-w-[1560px] px-7 pb-10">
+      <div className="academy-module-content relative mx-auto w-full max-w-[1560px] px-7 pb-10">
         <header>
           <h1 className="font-display text-[clamp(2.1rem,2.7vw,2.55rem)] font-semibold leading-[1.1] tracking-[-0.012em] text-[#1c3a26]">
             {title}
@@ -73,7 +74,7 @@ export function ModulePage({
 
 export function StatStrip({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[0.94fr_1.02fr_1.08fr_0.96fr] divide-x divide-[#eadfcd] rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] shadow-[0_4px_18px_-10px_rgba(95,65,25,0.25)]">
+    <div className="academy-stat-strip grid grid-cols-[0.94fr_1.02fr_1.08fr_0.96fr] divide-x divide-[#eadfcd] rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] shadow-[0_4px_18px_-10px_rgba(95,65,25,0.25)]">
       {children}
     </div>
   )
@@ -92,7 +93,7 @@ export function Stat({
   title?: string
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 py-2.5 pl-5 pr-2" title={title}>
+    <div className="academy-stat flex min-w-0 items-center gap-3 py-2.5 pl-5 pr-2" title={title}>
       <span className="shrink-0 text-[#1f4a2c]" aria-hidden="true">
         {icon}
       </span>

@@ -190,7 +190,7 @@ export default function StudyPlanPage() {
   const learner = snapshot.learner
 
   return (
-    <ModulePage title="Study Plan" description={DESCRIPTION}>
+    <ModulePage title="Study Plan" description={DESCRIPTION} className="study-plan">
       <CalendarBanner calendar={calendar} />
       <StatStrip>
         <Stat icon={<ClockIcon size={34} />} value={minutesLabel(minutes)} label="In your plan" />
@@ -213,13 +213,14 @@ export default function StudyPlanPage() {
         />
       </StatStrip>
 
-      <div className="grid grid-cols-[minmax(0,1.78fr)_minmax(0,1fr)] items-stretch gap-4">
+      <div className="study-plan-row grid grid-cols-[minmax(0,1.78fr)_minmax(0,1fr)] items-stretch gap-4">
         <FeatureCard
+          className="study-plan-week"
           icon={<CalendarIcon size={30} />}
           title="Your week"
           subtitle="Classes and deadlines on your calendar."
           action={
-            <div className="flex items-center gap-2">
+            <div className="study-plan-week-controls flex flex-wrap items-center gap-2">
               <CalendarControl calendar={calendar} />
               <div className="flex items-center gap-1 rounded-[10px] border border-ivory/35 px-1 py-[3px] text-[0.9rem] text-ivory">
                 <button
@@ -245,73 +246,75 @@ export default function StudyPlanPage() {
             </div>
           }
         >
-          <div className="grid min-h-[238px] grid-cols-7 divide-x divide-[#ece2d1]">
-            {days.map((d) => (
-              <div key={d.day} className={`min-w-0 px-1.5 pb-3 pt-2.5 ${d.day === thisDay ? 'bg-[#f1eedb]/70' : ''}`}>
-                <p className="m-0 text-center leading-tight">
-                  <span className="block font-display text-[1.02rem] font-semibold text-[#1d1c19]">{d.name}</span>
-                  <span
-                    className={`block text-[0.8rem] ${d.day === thisDay ? 'font-semibold text-[#1f4a2c]' : 'text-[#4b4a43]'}`}
-                  >
-                    {d.day === thisDay ? 'Today' : shortDay(d.day)}
-                  </span>
-                </p>
-                <ul className="m-0 mt-2.5 list-none space-y-1.5 p-0">
-                  {timesOn(d.day).map((slot) =>
-                    slot.study ? (
-                      <li
-                        key={`study-${slot.start}`}
-                        title={slot.title}
-                        className="rounded-[7px] border-l-[3px] border-[#1f6d38] bg-[#e4efe0] px-1.5 py-[5px] text-[0.76rem] leading-[1.25] text-[#173d22]"
-                      >
-                        <span className="block font-semibold">Study</span>
-                        <span className="block">{slot.label}</span>
-                      </li>
-                    ) : (
-                      <li
-                        key={`busy-${slot.start}`}
-                        title={`Busy ${slot.label}`}
-                        className="rounded-[7px] bg-[#ece6db] px-1.5 py-[4px] text-[0.74rem] leading-[1.25] text-[#4b4a43]"
-                      >
-                        <span className="sr-only">Busy </span>
-                        {slot.label}
-                      </li>
-                    ),
-                  )}
-                  {(busyByDay[d.day]?.length ?? 0) > 4 && (
-                    <li className="px-1.5 text-[0.74rem] text-[#5b5a52]">+{busyByDay[d.day].length - 3} more busy</li>
-                  )}
-                  {d.classes.map(({ course: c, lecture }) => (
-                    <li key={lecture.id}>
-                      <Link
-                        href={lectureHref(c.id, lecture)}
-                        title={`${courseTitle(c)}: ${lecture.title}`}
-                        className="block rounded-[7px] border-l-[3px] px-1.5 py-[5px] text-[0.76rem] leading-[1.25] text-[#1d1c19] no-underline"
-                        style={{
-                          borderColor: hue(c.id),
-                          background: `color-mix(in srgb, ${hue(c.id)} 14%, #fdf8f0)`,
-                        }}
-                      >
-                        <span className="block truncate font-semibold">{courseTitle(c)}</span>
-                        <span className="line-clamp-2 break-words">{lecture.title}</span>
-                      </Link>
-                    </li>
-                  ))}
-                  {d.due.map((deadline) => (
-                    <li
-                      key={`due-${deadline.id}`}
-                      title={`${deadline.title}, ${codeOf(deadline.courseId, deadline.courseName)}`}
-                      className={`rounded-[7px] border border-dashed border-[#c9a44f] bg-[#fbf1d6] px-1.5 py-[5px] text-[0.76rem] leading-[1.25] text-[#4d3708] ${deadline.completedAt ? 'opacity-60' : ''}`}
+          <div className="study-plan-calendar" role="region" aria-label="Week schedule" tabIndex={0}>
+            <div className="study-plan-calendar-grid grid min-h-[238px] grid-cols-7 divide-x divide-[#ece2d1]">
+              {days.map((d) => (
+                <div key={d.day} className={`min-w-0 px-1.5 pb-3 pt-2.5 ${d.day === thisDay ? 'bg-[#f1eedb]/70' : ''}`}>
+                  <p className="m-0 text-center leading-tight">
+                    <span className="block font-display text-[1.02rem] font-semibold text-[#1d1c19]">{d.name}</span>
+                    <span
+                      className={`block text-[0.8rem] ${d.day === thisDay ? 'font-semibold text-[#1f4a2c]' : 'text-[#4b4a43]'}`}
                     >
-                      <span className="block truncate font-semibold">
-                        {deadline.completedAt ? 'Done' : 'Due'} · {kindLabel(deadline.kind)}
-                      </span>
-                      <span className="line-clamp-2 break-words">{deadline.title}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+                      {d.day === thisDay ? 'Today' : shortDay(d.day)}
+                    </span>
+                  </p>
+                  <ul className="m-0 mt-2.5 list-none space-y-1.5 p-0">
+                    {timesOn(d.day).map((slot) =>
+                      slot.study ? (
+                        <li
+                          key={`study-${slot.start}`}
+                          title={slot.title}
+                          className="rounded-[7px] border-l-[3px] border-[#1f6d38] bg-[#e4efe0] px-1.5 py-[5px] text-[0.76rem] leading-[1.25] text-[#173d22]"
+                        >
+                          <span className="block font-semibold">Study</span>
+                          <span className="block">{slot.label}</span>
+                        </li>
+                      ) : (
+                        <li
+                          key={`busy-${slot.start}`}
+                          title={`Busy ${slot.label}`}
+                          className="rounded-[7px] bg-[#ece6db] px-1.5 py-[4px] text-[0.74rem] leading-[1.25] text-[#4b4a43]"
+                        >
+                          <span className="sr-only">Busy </span>
+                          {slot.label}
+                        </li>
+                      ),
+                    )}
+                    {(busyByDay[d.day]?.length ?? 0) > 4 && (
+                      <li className="px-1.5 text-[0.74rem] text-[#5b5a52]">+{busyByDay[d.day].length - 3} more busy</li>
+                    )}
+                    {d.classes.map(({ course: c, lecture }) => (
+                      <li key={lecture.id}>
+                        <Link
+                          href={lectureHref(c.id, lecture)}
+                          title={`${courseTitle(c)}: ${lecture.title}`}
+                          className="block rounded-[7px] border-l-[3px] px-1.5 py-[5px] text-[0.76rem] leading-[1.25] text-[#1d1c19] no-underline"
+                          style={{
+                            borderColor: hue(c.id),
+                            background: `color-mix(in srgb, ${hue(c.id)} 14%, #fdf8f0)`,
+                          }}
+                        >
+                          <span className="block truncate font-semibold">{courseTitle(c)}</span>
+                          <span className="line-clamp-2 break-words">{lecture.title}</span>
+                        </Link>
+                      </li>
+                    ))}
+                    {d.due.map((deadline) => (
+                      <li
+                        key={`due-${deadline.id}`}
+                        title={`${deadline.title}, ${codeOf(deadline.courseId, deadline.courseName)}`}
+                        className={`rounded-[7px] border border-dashed border-[#c9a44f] bg-[#fbf1d6] px-1.5 py-[5px] text-[0.76rem] leading-[1.25] text-[#4d3708] ${deadline.completedAt ? 'opacity-60' : ''}`}
+                      >
+                        <span className="block truncate font-semibold">
+                          {deadline.completedAt ? 'Done' : 'Due'} · {kindLabel(deadline.kind)}
+                        </span>
+                        <span className="line-clamp-2 break-words">{deadline.title}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </div>
           <p className="m-0 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-[#ece2d1] px-4 py-2.5 text-[0.84rem] text-[#33342f]">
             {!loaded ? (
@@ -395,7 +398,7 @@ export default function StudyPlanPage() {
             <EmptyNote>Nothing is planned for today. Add a lecture or a deadline and Lyceo plans from it.</EmptyNote>
           )}
           {calendar.status?.configured && plan.length > 0 && (
-            <div className="mt-3 flex items-center gap-4 border-t border-[#ece2d1] pt-3 text-[0.88rem] leading-snug text-[#4b4a43]">
+            <div className="study-plan-calendar-link mt-3 flex flex-wrap items-center gap-4 border-t border-[#ece2d1] pt-3 text-[0.88rem] leading-snug text-[#4b4a43]">
               {!calendar.live ? (
                 <>
                   <span className="min-w-0 flex-1">
@@ -452,7 +455,7 @@ export default function StudyPlanPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-2 items-start gap-4">
+      <div className="study-plan-row grid grid-cols-2 items-start gap-4">
         <Card
           icon={<TargetIcon size={30} />}
           title="Why these steps"
@@ -499,10 +502,10 @@ export default function StudyPlanPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)] items-start gap-4">
+      <div className="study-plan-row grid grid-cols-[minmax(0,1.38fr)_minmax(0,1fr)] items-start gap-4">
         <Card icon={<ActivityIcon size={30} />} title="How you learn" subtitle="What your own answers show so far.">
           {learner.answers ? (
-            <dl className="m-0 grid grid-cols-4 gap-5">
+            <dl className="study-plan-metrics m-0 grid grid-cols-4 gap-5">
               {[
                 [
                   'Right on the first try',
@@ -542,14 +545,14 @@ export default function StudyPlanPage() {
           subtitle={`Time in your plan (${minutesLabel(minutes)}).`}
         >
           {load.length ? (
-            <ul className="m-0 list-none space-y-3 p-0">
+            <ul className="study-plan-load m-0 list-none space-y-3 p-0">
               {load.map((w) => (
                 <li key={w.course.id} className="flex items-center gap-3.5">
                   <CourseGlyph course={w.course} size={34} />
-                  <span className="w-[5.6rem] shrink-0 truncate text-[0.98rem] font-medium">
+                  <span className="study-plan-load-title w-[5.6rem] shrink-0 truncate text-[0.98rem] font-medium">
                     {courseTitle(w.course)}
                   </span>
-                  <Bar value={w.minutes / heaviest} className="flex-1" />
+                  <Bar value={w.minutes / heaviest} className="study-plan-load-bar flex-1" />
                   <span className="w-[4.2rem] shrink-0 text-right text-[0.94rem] text-[#33342f]">
                     {minutesLabel(w.minutes)}
                   </span>

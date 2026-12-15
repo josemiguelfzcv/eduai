@@ -23,6 +23,7 @@ export function Parallax({
     const el = ref.current
     const section = el?.parentElement
     if (!el || !section || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (window.matchMedia('(max-width: 1023px)').matches) return
     let frame = 0
     const update = () => {
       const rect = section.getBoundingClientRect()

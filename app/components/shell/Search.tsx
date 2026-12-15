@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { SearchIcon } from '../learn/icons'
+import { CloseIcon, SearchIcon } from '../learn/icons'
 import { materialTypes } from '../../lib/material-types'
 import { useAcademy } from './academy'
 import { GroupStudyEnabled, useCourseParts } from './course-navigation'
@@ -35,11 +35,18 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
   const listRef = useRef<HTMLUListElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const loadAll = academy?.loadAll
 
   useEffect(() => {
     loadAll?.()
   }, [loadAll])
+
+  useEffect(() => {
+    const dialog = dialogRef.current!
+    if (!dialog.open) dialog.showModal()
+    return () => { if (dialog.open) dialog.close() }
+  }, [])
 
   const entries = useMemo(() => {
     const all: Entry[] = group ? [...PLACES, { kind: 'Page', label: 'Group Study', aliases: 'Whiteboard Relay Open Table Guided Session Parallel Challenge', href: '/group-study' }] : [...PLACES]
@@ -111,18 +118,14 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   }, [active])
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/25 px-6 pt-[12vh] backdrop-blur-[1px]"
-      onMouseDown={onClose}
+    <dialog
+      ref={dialogRef}
+      aria-label="Search Lyceo"
+      className="lyceo-search-dialog"
+      onCancel={(event) => { event.preventDefault(); onClose() }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search Lyceo"
-        className="w-full max-w-xl overflow-hidden rounded-[20px] border border-[#e6dac6] bg-[#fbf6ee] shadow-2xl"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-3 border-b border-[#ebdfcd] px-5">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[#ebdfcd] px-4">
           <span className="text-ink-soft">
             <SearchIcon size={20} />
           </span>
@@ -134,6 +137,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               setSelected(0)
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
                 setSelected((i) => Math.min(i + 1, shown.length - 1))
@@ -151,7 +155,14 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
             aria-activedescendant={shown.length ? `search-${active}` : undefined}
             className="h-14 flex-1 bg-transparent text-[1rem] outline-none placeholder:text-[#7a776c]"
           />
-          <kbd className="rounded-md border border-[#e0d3bd] px-1.5 py-0.5 text-[0.72rem] text-ink-soft">Esc</kbd>
+          <button
+            type="button"
+            aria-label="Close search"
+            onClick={onClose}
+            className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-ink/5"
+          >
+            <CloseIcon size={20} />
+          </button>
         </div>
         <ul id="search-results" ref={listRef} role="listbox" className="max-h-[50vh] overflow-y-auto py-2">
           {shown.length === 0 ? (
@@ -178,7 +189,6 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
             ))
           )}
         </ul>
-      </div>
-    </div>
+    </dialog>
   )
 }

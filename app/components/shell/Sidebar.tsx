@@ -101,7 +101,7 @@ function useOpenState() {
   return { where, courses, updateCourses, sections, updateSections }
 }
 
-export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
+export function GlobalSidebar({ onCollapse, compact = false }: { onCollapse: () => void; compact?: boolean }) {
   const academy = useAcademy()
   const router = useRouter()
   const { where, courses: openCourses, updateCourses, sections, updateSections } = useOpenState()
@@ -151,19 +151,20 @@ export function GlobalSidebar({ onCollapse }: { onCollapse: () => void }) {
         <button
           type="button"
           onClick={onCollapse}
-          aria-label="Collapse the sidebar"
+          aria-label={compact ? 'Close navigation' : 'Collapse the sidebar'}
           aria-expanded
-          aria-controls="app-sidebar"
-          title="Collapse the sidebar"
+          aria-controls={compact ? 'mobile-navigation' : 'app-sidebar'}
+          title={compact ? 'Close navigation' : 'Collapse the sidebar'}
           className="grid size-9 place-items-center rounded-lg text-ivory/40 transition-colors hover:bg-ivory/[0.08] hover:text-ivory"
         >
-          <SidebarIcon size={19} />
+          {compact ? <CloseIcon size={20} /> : <SidebarIcon size={19} />}
         </button>
       </div>
       {/* With a picture at the foot the list ends above the picture's subject and scrolls there, its last few pixels
           fading so that a line is never cut short over the picture. On a window too short for the picture to be
           drawn, the list has the whole height again, and no room is kept. */}
       <div
+        data-navigation-list=""
         className={`relative min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 [scrollbar-color:rgba(246,241,231,0.25)_transparent] [scrollbar-width:thin] ${
           foot
             ? 'mb-[var(--foot-clear)] [mask-image:linear-gradient(to_bottom,#000_calc(100%_-_10px),transparent)] [@media(max-height:760px)]:mb-0 [@media(max-height:760px)]:[mask-image:none]'
@@ -540,19 +541,26 @@ export function AddCourseDialog({
   onClose: () => void
   onSaved: (course: AcademyCourse) => void
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    const escape = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
-  }, [onClose])
+    const dialog = dialogRef.current!
+    if (!dialog.open) dialog.showModal()
+    return () => { if (dialog.open) dialog.close() }
+  }, [])
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/30 p-6 backdrop-blur-[1px]" onMouseDown={onClose}>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="add-course-title"
+      className="lyceo-course-dialog bg-[#fbf6ee] text-ink shadow-2xl"
+      onCancel={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onClose()
+      }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="add-course-title"
-        className="w-full max-w-lg rounded-[20px] bg-[#fbf6ee] p-6 text-ink shadow-2xl"
-        onMouseDown={(e) => e.stopPropagation()}
+        className="p-5 sm:p-6"
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 id="add-course-title" className="font-display text-[1.5rem] font-semibold">
@@ -569,6 +577,6 @@ export function AddCourseDialog({
         </div>
         <CourseForm onSaved={onSaved} onCancel={onClose} />
       </div>
-    </div>
+    </dialog>
   )
 }

@@ -28,8 +28,8 @@ const refused = (e: unknown) => typeof e === 'object' && e !== null && (e as { s
  *
  * - Anything but a refusal (the network, the server): the pages open as they do where the learning environment is
  *   off, and the next visit asks again. As it always was.
- * - Refused, and this device holds no session: a visitor. The page they opened sends them to the landing page, as it
- *   always has.
+ * - Refused, and this device holds no session: a visitor. The page they opened sends them to the student sign-in
+ *   screen, including when the installed web app is opened on a fresh device.
  * - Refused, with a session: asked once more after a moment, because the server checks every session with the
  *   sign-in service and a check that fails for a moment reads as a refusal. Refused again: `signedOut`.
  *

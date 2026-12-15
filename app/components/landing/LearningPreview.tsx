@@ -42,6 +42,38 @@ const html = (s: string) => ({ __html: renderInline(s) })
 
 const OPTIONS = ['Breadth-First Search', 'Greedy Best-First Search', 'A* Search', 'Depth-First Search']
 
+/** A lesson example in normal document flow, so its explanation can be read on a phone. */
+export function LearningCompactPreview() {
+  return (
+    <figure className="landing-compact-preview landing-learning-preview" aria-labelledby="learning-example-caption">
+      <figcaption id="learning-example-caption">A glimpse of a lesson · sample content</figcaption>
+      <div className="landing-preview-paper">
+        <header className="landing-lesson-heading">
+          <span>CSCI 270 · Foundations of AI</span>
+          <h3>Understanding A* Search</h3>
+        </header>
+        <div className="landing-lesson-body">
+          <p>A* chooses where to explore next by combining two things:</p>
+          <div
+            className="landing-lesson-formula"
+            dangerouslySetInnerHTML={{ __html: renderDisplayMath('f(n) = g(n) + h(n)') }}
+          />
+          <dl>
+            <div><dt>g(n)</dt><dd>The cost of getting here.</dd></div>
+            <div><dt>h(n)</dt><dd>An estimate of the cost still ahead.</dd></div>
+          </dl>
+          <p>Think of choosing a route: add the distance already traveled to an estimate of what is left.</p>
+          <div className="landing-lesson-checkpoint">
+            <strong>Your turn</strong>
+            <p>Two routes have scores of 8 and 11. Which route will A* explore next, and why?</p>
+            <span>Write your reasoning, then get feedback.</span>
+          </div>
+        </div>
+      </div>
+    </figure>
+  )
+}
+
 export function LearningScreen() {
   return (
     <div

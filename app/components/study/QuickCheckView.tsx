@@ -1,5 +1,6 @@
 'use client'
 
+import './study.css'
 import Link from 'next/link'
 import { STUDY_ANSWER_MAX_CHARS } from '../../lib/answer-limits'
 import { renderBoardLine } from '../../lib/math'
@@ -109,9 +110,9 @@ export function QuickCheckView(p: QuickCheckProps) {
   }
 
   return (
-    <div className="mx-auto max-w-[44rem]">
+    <div className="study-session mx-auto max-w-[44rem]">
       <header>
-        <div className="flex items-center justify-between gap-4">
+        <div className="study-session-heading flex items-center justify-between gap-4">
           <p className="text-[0.95rem] text-ink-soft">
             {view.session.courseId ? (
               <Link
@@ -250,7 +251,7 @@ function QuestionCard(p: QuickCheckProps & { step: Step; label: string; skill: s
             value={p.answer}
             onChange={(e) => p.setAnswer(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) p.onSubmit(false)
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) p.onSubmit(false)
             }}
             disabled={disabled}
           />

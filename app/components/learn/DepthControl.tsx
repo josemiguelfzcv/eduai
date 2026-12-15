@@ -60,7 +60,7 @@ export function DepthChoice({ value, onChange, disabled }: Props) {
 export function DepthSwitch({ value, onChange, disabled }: Props) {
   const label = useId()
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="lw-depth-switch flex flex-wrap items-center gap-2.5">
       <span id={label} className="text-[14px] text-ws-soft">
         Technical depth
       </span>

@@ -2,19 +2,19 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDownIcon } from '../learn/icons'
+import { ArrowRightIcon, ChevronDownIcon, CloseIcon } from '../learn/icons'
 import { LyceoMark } from '../LyceoMark'
 import { SignInButton, useSignedIn } from '../SignInButton'
+import './site-nav.css'
 
 // The landing's navigation, laid out like the approved cover: the logo at the left, then Product, The Lyceum,
 // Resources and About with Log in after them, all of it over the sky (the pergola and its flowers take the right of
 // the picture). The lettering is the design's too: the name and the menu in the display face, Log in as an outline.
-// Sizes follow the cover's own scale (its 1668-wide picture fitted to the window, see Hero). Over the cover it sits on
-// the scene; once the page scrolls it settles on a band of ivory.
+// Desktop sizes follow the cover's scale. Phones and iPad Split View get a readable, fixed-height bar and a touch
+// menu instead of shrinking those controls with the scene. Once the desktop page scrolls it settles on ivory.
 //
-// Log in does not sign anyone in by itself: it opens the ways in, because there are three of them. A student signs
-// in with Google; a professor and a company each have their workspace's own way in. (The cover's first button still
-// takes a student straight to Google.)
+// Desktop Log in opens the three workspace choices. A phone's Log in opens the student's entry screen, while
+// professor and business previews remain in the touch menu. The cover's first button still starts Google sign-in.
 
 const v = (px: number) =>
   `min(${((px / 1668) * 100).toFixed(3)}vw, ${((px / 941) * 100).toFixed(3)}svh, ${(px * 1.2).toFixed(1)}px)`
@@ -34,6 +34,7 @@ export function SiteNav() {
   const [scrolled, setScrolled] = useState(false)
   // One menu at a time: opening one closes the other.
   const [open, setOpen] = useState<'product' | 'login' | null>(null)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const productRef = useRef<HTMLDivElement>(null)
   const loginRef = useRef<HTMLDivElement>(null)
   const signedIn = useSignedIn()
@@ -52,7 +53,7 @@ export function SiteNav() {
     if (!open) return
     const box = (open === 'product' ? productRef : loginRef).current
     // Pressing anywhere else closes it, and so does the keyboard going on to something else.
-    const outside = (e: MouseEvent | FocusEvent) => !box?.contains(e.target as Node) && setOpen(null)
+    const outside = (e: PointerEvent | FocusEvent) => !box?.contains(e.target as Node) && setOpen(null)
     const keys = (e: KeyboardEvent) => {
       const inside = !!box?.contains(document.activeElement)
       if (e.key === 'Escape') {
@@ -68,11 +69,11 @@ export function SiteNav() {
         choices[to].focus()
       }
     }
-    window.addEventListener('mousedown', outside)
+    window.addEventListener('pointerdown', outside)
     window.addEventListener('focusin', outside)
     window.addEventListener('keydown', keys)
     return () => {
-      window.removeEventListener('mousedown', outside)
+      window.removeEventListener('pointerdown', outside)
       window.removeEventListener('focusin', outside)
       window.removeEventListener('keydown', keys)
     }
@@ -89,7 +90,7 @@ export function SiteNav() {
   }
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 transition-[height,background-color,box-shadow] duration-300 ${
+      className={`site-nav fixed inset-x-0 top-0 z-50 transition-[height,background-color,box-shadow] duration-300 ${
         scrolled ? 'bg-[#f8f2e8]/92 shadow-[0_8px_30px_-22px_rgba(40,30,10,0.55)] backdrop-blur-md' : ''
       }`}
       style={{ height: scrolled ? 68 : v(262) }}
@@ -105,7 +106,7 @@ export function SiteNav() {
       <a
         href="#top"
         aria-label="Lyceo, back to the top"
-        className="absolute top-1/2 flex -translate-y-1/2 items-center rounded-lg text-[#1e321d] no-underline"
+        className="site-nav-brand absolute top-1/2 flex -translate-y-1/2 items-center rounded-lg text-[#1e321d] no-underline"
         style={{ left: v(190), gap: scrolled ? 10 : v(14) }}
       >
         <LyceoMark height={0} className="shrink-0" style={{ height: scrolled ? 32 : v(44) }} />
@@ -117,8 +118,8 @@ export function SiteNav() {
         </span>
       </a>
 
-      {/* The menu and, after it, Log in. On a phone, where the menu runs off the screen, Log in comes first. */}
-      <div className="absolute top-1/2 flex -translate-y-1/2 items-center" style={{ left: v(544), gap: v(70) }}>
+      {/* Desktop keeps the approved cover's menu and the three workspace sign-in choices. */}
+      <div className="site-nav-desktop absolute top-1/2 flex -translate-y-1/2 items-center" style={{ left: v(544), gap: v(70) }}>
         <nav
           aria-label="Lyceo"
           className="flex items-center font-display [font-variation-settings:'opsz'_24]"
@@ -149,6 +150,12 @@ export function SiteNav() {
                   onPick={() => setOpen(null)}
                 />
                 <MenuLink
+                  href="/install"
+                  title="Install Lyceo"
+                  note="Open Lyceo from your Home Screen"
+                  onPick={() => setOpen(null)}
+                />
+                <MenuLink
                   href="/professors/login"
                   title="Lyceo Professors"
                   note="Plan courses and review class learning"
@@ -174,7 +181,7 @@ export function SiteNav() {
           </a>
         </nav>
         {/* Log in: pressed, it opens the ways in. A visitor who already has a session finds My Academy here instead. */}
-        <div className="relative shrink-0 max-sm:order-first" ref={loginRef}>
+        <div className="relative shrink-0" ref={loginRef}>
           {signedIn ? (
             <Link href="/dashboard" className={`${pill} no-underline`} style={pillSize}>
               My Academy
@@ -194,7 +201,79 @@ export function SiteNav() {
           {open === 'login' && !signedIn && <LogInWays onPick={() => setOpen(null)} />}
         </div>
       </div>
+
+      <div className="site-nav-mobile-actions">
+        <Link href={signedIn ? '/dashboard' : '/sign-in'} className="site-nav-entry">{signedIn ? 'Open Lyceo' : 'Log in'}</Link>
+        <button
+          type="button"
+          className="site-nav-menu-button"
+          aria-label="Open navigation"
+          aria-controls="site-navigation-mobile"
+          aria-expanded={mobileOpen}
+          aria-haspopup="dialog"
+          onClick={() => { setOpen(null); setMobileOpen(true) }}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      </div>
+      {mobileOpen && <MobileSiteMenu onClose={() => setMobileOpen(false)} />}
     </header>
+  )
+}
+
+/** Kept open across rotation: the native dialog contains focus and returns it to the menu button when closed. */
+function MobileSiteMenu({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current!
+    if (!dialog.open) dialog.showModal()
+    return () => { if (dialog.open) dialog.close() }
+  }, [])
+
+  return (
+    <dialog
+      id="site-navigation-mobile"
+      ref={ref}
+      aria-labelledby="site-navigation-title"
+      className="site-nav-mobile-sheet"
+      onCancel={(event) => { event.preventDefault(); onClose() }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
+      <div className="site-nav-sheet-heading">
+        <h2 id="site-navigation-title">Lyceo</h2>
+        <button type="button" autoFocus aria-label="Close navigation" onClick={onClose} className="site-nav-menu-button">
+          <CloseIcon size={22} />
+        </button>
+      </div>
+      <div
+        className="site-nav-sheet-content"
+        onClickCapture={(event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          const link = (event.target as Element).closest('a[href]')
+          if (link && link.getAttribute('target') !== '_blank') onClose()
+        }}
+      >
+        <nav aria-label="Your Lyceo" className="site-nav-sheet-entry">
+          <Link href="/dashboard" className="site-nav-sheet-primary">Open My Academy <ArrowRightIcon size={19} /></Link>
+          <Link href="/install">Install Lyceo <span>Add it to your Home Screen</span></Link>
+        </nav>
+        <nav aria-label="Explore Lyceo" className="site-nav-sheet-links">
+          <a href="#academy">How Lyceo works</a>
+          <a href="#learning">The learning experience</a>
+          <a href="#lyceum">The Lyceum</a>
+          <a href="#resources">Resources</a>
+          <a href="#about">About Lyceo</a>
+        </nav>
+        <nav aria-label="Other workspaces" className="site-nav-sheet-workspaces">
+          <p>Other workspaces</p>
+          {WORKSPACE_LOGINS.map((way) => (
+            <Link key={way.href} href={way.href}>{way.title} <span>Preview</span></Link>
+          ))}
+        </nav>
+      </div>
+    </dialog>
   )
 }
 

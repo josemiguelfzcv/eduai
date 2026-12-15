@@ -5,12 +5,12 @@ import { LearningSection } from './components/landing/LearningSection'
 import { LyceumSection } from './components/landing/LyceumSection'
 import { SiteNav } from './components/landing/SiteNav'
 
-/** The landing (desktop): the hero, My Academy, the learning experience and The Lyceum, one continuous scroll. */
+/** Lyceo's public introduction, with layouts for phones, tablets and desktop screens. */
 export default function Home() {
   return (
     <>
       <SiteNav />
-      <main id="main" className="min-w-[1024px] overflow-x-clip">
+      <main id="main" className="min-w-0 overflow-x-clip">
         <Hero />
         <AcademySection />
         <LearningSection />

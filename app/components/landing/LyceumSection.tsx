@@ -1,3 +1,4 @@
+import './landing-mobile.css'
 import { LANDING } from '../../lib/art'
 import { LyceoMark } from '../LyceoMark'
 
@@ -21,7 +22,7 @@ export function LyceumSection() {
     <section
       id="lyceum"
       aria-labelledby="lyceum-title"
-      className="relative w-full scroll-mt-[68px] overflow-hidden bg-[#efe4d0] [container-type:inline-size]"
+      className="landing-feature-section landing-lyceum relative w-full scroll-mt-[68px] overflow-hidden bg-[#efe4d0] [container-type:inline-size]"
       style={{ aspectRatio: '1920 / 819' }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -31,13 +32,13 @@ export function LyceumSection() {
         width={1672}
         height={941}
         loading="lazy"
-        className="absolute inset-0 h-full w-full object-cover"
+        className="landing-scene-background absolute inset-0 h-full w-full object-cover"
         style={{ objectPosition: `50% ${SCENE_Y}%` }}
       />
       {/* The design's warm haze behind the words, so they read over the hills. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
+        className="landing-scene-haze pointer-events-none absolute inset-0"
         style={{
           background:
             'radial-gradient(36% 46% at 31% 33%, rgba(250,240,228,0.7), rgba(250,240,228,0.4) 55%, rgba(250,240,228,0) 90%)',
@@ -46,7 +47,7 @@ export function LyceumSection() {
       {/* Lyceo's mark carved into the stone: gilded, set into the marble. */}
       <LyceoMark
         height={0}
-        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-[#8c6526] mix-blend-multiply"
+        className="landing-carving pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-[#8c6526] mix-blend-multiply"
         style={{
           left: `${STONE.x * 100}%`,
           top: v(carvingTop),
@@ -56,7 +57,7 @@ export function LyceumSection() {
       />
 
       <p
-        className="absolute flex items-center font-sans font-semibold uppercase leading-none text-[#a77324]"
+        className="landing-kicker absolute flex items-center font-sans font-semibold uppercase leading-none text-[#a77324]"
         style={{ left: v(347), top: v(142), fontSize: v(18.4), letterSpacing: '0.16em', gap: v(13) }}
       >
         <span aria-hidden="true" className="inline-block bg-[#9b6608]" style={{ width: v(33), height: v(3) }} />
@@ -65,7 +66,7 @@ export function LyceumSection() {
       </p>
       <h2
         id="lyceum-title"
-        className="absolute m-0 font-display font-semibold text-[#20301f] [font-variation-settings:'opsz'_18]"
+        className="landing-title absolute m-0 font-display font-semibold text-[#20301f] [font-variation-settings:'opsz'_18]"
         style={{ left: v(346), top: v(192), fontSize: v(56.8), lineHeight: v(59) }}
       >
         An entire world of
@@ -73,13 +74,13 @@ export function LyceumSection() {
         knowledge, waiting to be explored.
       </h2>
       <p
-        className="absolute m-0 font-display text-[#252f26] [font-variation-settings:'opsz'_20]"
+        className="landing-description absolute m-0 font-display text-[#252f26] [font-variation-settings:'opsz'_20]"
         style={{ left: v(348), top: v(327), fontSize: v(27), lineHeight: v(32) }}
       >
         A living academy of ideas, disciplines, and discovery.
       </p>
       <p
-        className="absolute m-0 inline-flex items-center justify-center rounded-full border-2 border-[#e9b043] bg-[rgba(38,40,36,0.6)] font-sans font-semibold text-[#ecb24a] backdrop-blur-[1px]"
+        className="landing-coming-soon absolute m-0 inline-flex items-center justify-center rounded-full border-2 border-[#e9b043] bg-[rgba(38,40,36,0.6)] font-sans font-semibold text-[#ecb24a] backdrop-blur-[1px]"
         style={{ left: v(345), top: v(390), width: v(224), height: v(60), fontSize: v(21) }}
       >
         Coming Soon

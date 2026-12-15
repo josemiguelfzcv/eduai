@@ -269,6 +269,7 @@
 
 .academy-dashboard {
   margin-top: -22px;
+  container: academy / inline-size;
 }
 
 .academy-dashboard > div:last-child {
@@ -345,5 +346,61 @@
   }
   .academy-course-cover {
     aspect-ratio: 2.35;
+  }
+}
+
+/* The usable content width also changes in iPad Split View and beside navigation. */
+@container academy (max-width: 700px) {
+  .academy-feature-row,
+  .academy-secondary-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .academy-resume-copy {
+    width: min(88%, 32rem);
+  }
+  .academy-courses-heading {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .academy-courses-heading > div:first-child {
+    flex: 1 1 240px;
+  }
+  .academy-course-list {
+    padding-inline: 14px;
+  }
+  .academy-course-list-link {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 18px;
+    gap: 8px 12px;
+  }
+  .academy-course-list-title {
+    width: auto;
+  }
+  .academy-course-list-progress {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .academy-course-list-link > svg:last-child {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+}
+@media (any-pointer: coarse) {
+  .academy-dashboard {
+    zoom: 1;
+  }
+  .academy-dashboard :is(button, a:not(.academy-course-card)) {
+    min-height: 44px;
+  }
+  .academy-dashboard button {
+    min-width: 44px;
+  }
+  .academy-resume-action {
+    padding-block: 11px;
+  }
+  .academy-secondary-row li a {
+    padding-block: 8px;
   }
 }

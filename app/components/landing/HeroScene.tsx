@@ -316,6 +316,7 @@ export function HeroScene({
     const image = imageRef.current
     const canvas = canvasRef.current
     if (!image || !canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (window.matchMedia('(max-width: 1023px)').matches) return
     let stop: (() => void) | null = null
     let gone = false
     animate(image, canvas, { motion, clouds }, { picture: width / height, position: [alongX, alongY] }, () => gone).then(

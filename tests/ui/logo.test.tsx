@@ -102,10 +102,13 @@ describe('Lyceo’s logo', () => {
       'app/components/landing/SiteNav.tsx',
       'app/components/learn/AskPanel.tsx',
       'app/components/shell/Sidebar.tsx',
+      'app/components/shell/TopBar.tsx',
       'app/demo/page.tsx',
       'app/dev/figures/Gallery.tsx',
       'app/dev/reading/Gallery.tsx',
+      'app/install/page.tsx',
       'app/privacy/page.tsx',
+      'app/sign-in/page.tsx',
     ])
   })
 })

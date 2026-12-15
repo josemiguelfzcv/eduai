@@ -82,7 +82,7 @@ export function ArrowIcon() {
   )
 }
 
-function GoogleMark() {
+export function GoogleMark() {
   return (
     <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
       <path

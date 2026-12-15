@@ -2,10 +2,22 @@
 
 This version adapts the existing Lyceo application to smaller screens and adds Home Screen installation. It uses the existing account, course materials, learning evidence, and exam services. There is no separate mobile database or second pedagogical engine.
 
+This is a **web app**, not a native iOS/iPadOS build. Opening a URL in Safari does not install it. Adding it to the Home Screen gives it its own icon and standalone window; native distribution through TestFlight is a separate delivery path.
+
+## Correction after phone review
+
+The initial mobile changes missed the public homepage. Its main element still forced a 1024px width, section text scaled from desktop artwork, and the footer kept its desktop columns. The screenshots exposed that omission even though the initial code checks passed.
+
+The public homepage now uses normal document flow below 1024px, with legible text, full-width actions, compact HTML examples and a stacked invitation/footer. The desktop scene compositions remain at wider widths. Public navigation has a touch menu and direct links to the student entrance and installation instructions.
+
+There was also an entry error: opening `/dashboard` without a session redirected to the promotional homepage. Guests now reach `/sign-in`, a dedicated student entrance. Existing sessions go to My Academy; Google sign-in keeps the existing `/dashboard` return. A locally held session refused by the server still uses the existing reauthentication screen. Installation instructions point to `/dashboard`, not the marketing homepage. Safari Back recovery restores the sign-in button if OAuth was cancelled.
+
 ## What changes
 
 | Area | Phone | iPad and wider screens |
 | --- | --- | --- |
+| Public homepage | Readable copy and compact examples in document flow; touch navigation and stacked footer. | Compact layout below 1024 CSS pixels; the approved scene layouts remain on wider screens. |
+| Student entrance | A fresh device opens `/sign-in` instead of being sent to the promotional homepage. | The same account flow, with a bounded reading width. |
 | Navigation | Compact header; the existing course tree opens in a modal drawer. | Drawer below 1024 CSS pixels, existing sidebar when more space is available. An already-open drawer remains open during rotation, preserving an Add Course draft. |
 | My Academy | Course cards stack; course-list progress moves below each title. | Content-width breakpoints also work in Split View. |
 | Lessons | Readable text, wrapping controls, bounded selection actions, and reduced side padding. | The lesson keeps its reading width; Ask Lyceo is beside it when space permits and opens over it otherwise. |
@@ -21,7 +33,7 @@ The root viewport supports display cutouts and the Home indicator. A small clien
 
 Use a working **HTTPS deployment** of this branch. On the iPhone or iPad:
 
-1. Open that deployment in Safari.
+1. Open that deployment's `/dashboard` address in Safari. A fresh device will show the student sign-in screen.
 2. Open Share (through the page menu if necessary).
 3. Choose **Add to Home Screen**. On iPad, use **View More** if the option is hidden.
 4. Keep **Open as Web App** enabled when the switch is offered, then tap **Add**.
@@ -47,6 +59,7 @@ The mobile change itself adds no database migration. Its parent pedagogical-engi
 
 Relevant public routes/assets:
 
+- `/sign-in`: the student entrance on a fresh device.
 - `/install`: installation instructions.
 - `/manifest.webmanifest`: app identity, scope, standalone display, and shortcuts.
 - `/mobile-icon/180`, `/mobile-icon/192`, `/mobile-icon/512`, `/mobile-icon/maskable`: PNG assets generated from the existing Lyceo mark.
@@ -65,7 +78,11 @@ New service workers use normal activation rather than forcing an update over an 
 
 Automated checks cover the app manifest and actual PNG output, plus service-worker privacy boundaries and offline navigation behavior. Photo-input tests cover local conversion handoff, size bounds, unsupported-image feedback, and cleanup; they do not emulate Safari's native HEIC codec.
 
-Implementation checks passed: full typecheck and ESLint, all 257 UI regression tests, all five manifest/icon/service-worker tests, and the production build. Vercel also built the preview successfully.
+The initial implementation passed typecheck, ESLint, 257 UI regression tests, the five manifest/icon/service-worker tests and the production build. Those checks did not catch the public homepage's phone layout. The correction adds browser measurements for that specific gap; the current CI result is recorded on the pull request.
+
+`npm run test:mobile` uses Playwright Chromium and WebKit against a local production build, with fake credentials and external requests blocked. It checks phone/tablet overflow, text and touch controls, public navigation, installation instructions and the guest-to-sign-in route. Screenshots are kept in the CI artifact `mobile-layout-screenshots`. These are browser-engine emulations, not a physical iPhone/iPad test. They do not sign in to Google or use real student data.
+
+To run those checks locally, install the browser engines with `npx playwright install chromium webkit`, build using test environment variables, start the build on port 3000, and run `npm run test:mobile` from another terminal.
 
 The existing UI regression suite covers course navigation, My Academy, lessons, exam evidence, and deletion. Exact-markup assertions were updated where responsive class hooks were added; their semantic checks remain intact.
 

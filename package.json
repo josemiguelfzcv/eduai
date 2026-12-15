@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "node --conditions=react-server --import tsx --test \"tests/**/*.test.ts\" && npm run test:ui",
     "test:ui": "node --require ./tests/helpers/styles.cjs --import tsx --test \"tests/ui/**/*.test.tsx\"",
+    "test:mobile": "node scripts/check-mobile-layout.mjs",
     "check:bundle": "node scripts/check-client-bundle.mjs",
     "check:rls": "node scripts/check-rls.mjs",
     "bench": "node --conditions=react-server --import tsx bench/run.ts",
@@ -59,6 +60,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "^16.4.6",
+    "playwright": "1.62.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"

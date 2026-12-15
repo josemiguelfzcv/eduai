@@ -22,15 +22,16 @@ export function InstallHelp() {
 
   if (state?.standalone) return (
     <section className="mt-8 rounded-2xl border border-line bg-panel p-6" aria-label="Lyceo installed">
-      <h2 className="text-2xl">You’re already in the app.</h2>
-      <p className="mt-3 text-base text-ink-soft">Your Home Screen opens straight into Lyceo.</p>
+      <h2 className="text-2xl">Lyceo is open as a web app.</h2>
+      <p className="mt-3 text-base text-ink-soft">Open it from the Lyceo icon on your Home Screen to return to your academy.</p>
       <Link href="/dashboard" className="btn btn-primary mt-5 min-h-12">Go to My Academy</Link>
     </section>
   )
 
   return (
     <section className="mt-8" aria-labelledby="install-steps">
-      <h2 id="install-steps" className="text-2xl">On iPhone or iPad</h2>
+      <h2 id="install-steps" className="text-2xl">Add Lyceo on iPhone or iPad</h2>
+      <p className="mt-3 text-base leading-relaxed text-ink-soft">You’re viewing the website. Opening a link does not install it; complete these steps once on this device.</p>
       {state && (state.local || !state.secure) ? (
         <p className="mt-4 rounded-xl border border-stone bg-panel p-4 text-base text-ink-soft">
           {state.local ? 'This is a local preview on this device.' : 'This preview is not using a secure web address.'}{' '}
@@ -38,12 +39,12 @@ export function InstallHelp() {
         </p>
       ) : state ? (
         <p className="mt-4 text-base text-ink-soft">
-          Open <span className="break-all font-semibold text-forest">{state.origin}</span> in Safari on the device you want to use.
+          Open <a className="break-all font-semibold text-forest underline underline-offset-4" href="/dashboard">{state.origin}/dashboard</a> in Safari on the device you want to use.
         </p>
       ) : null}
       <ol className="mt-5 space-y-3">
         {[
-          ['Open Lyceo in Safari', 'Use the same web address as your laptop and sign in with your Lyceo account.'],
+          ['Open your academy in Safari', 'Use the Open Lyceo button above. If you see the sign-in screen, you can add Lyceo before signing in.'],
           ['Tap Share', 'Depending on your Safari layout, you may need to open the page menu first.'],
           ['Choose Add to Home Screen', 'On iPad, tap View More if you don’t see the option.'],
           ['Keep Open as Web App on, then tap Add', 'If this switch is not shown, simply tap Add. The Lyceo icon appears on this device.'],
@@ -57,7 +58,7 @@ export function InstallHelp() {
           </li>
         ))}
       </ol>
-      <p className="mt-4 text-sm text-ink-soft">Add Lyceo separately on each device. Saved progress follows your account after you sign in.</p>
+      <p className="mt-4 text-sm leading-relaxed text-ink-soft">After adding it, leave Safari and tap the Lyceo icon on your Home Screen. Sign in there if asked; your saved progress follows your account. Add Lyceo separately on each device.</p>
     </section>
   )
 }

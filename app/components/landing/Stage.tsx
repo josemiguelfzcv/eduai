@@ -11,7 +11,7 @@ export function Stage({ width, height, children }: { width: number; height: numb
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute left-0 top-0 origin-top-left select-none"
+      className="landing-stage pointer-events-none absolute left-0 top-0 origin-top-left select-none"
       // tan(atan2(a, b)) is a / b as a plain number: the section's width over the design's.
       style={{ width, height, transform: `scale(tan(atan2(100cqw, ${width}px)))` }}
     >

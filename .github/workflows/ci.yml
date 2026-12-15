@@ -46,6 +46,28 @@ jobs:
       - run: npm run build
       - name: No secrets in the client bundle
         run: npm run check:bundle
+      - name: Install browser test engines
+        run: npx playwright install --with-deps chromium webkit
+      - name: Check phone and tablet layouts
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/lyceo-mobile-server.log 2>&1 &
+          lyceo_test_pid=$!
+          trap 'kill "$lyceo_test_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/sign-in > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          npm run test:mobile
+      - name: Keep responsive layout screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-layout-screenshots
+          path: test-results/mobile/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The staging schema's security properties, on a throwaway Postgres shaped like Supabase (tests/db).
   database:

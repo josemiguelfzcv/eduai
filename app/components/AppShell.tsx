@@ -13,7 +13,7 @@ import { Breadcrumbs } from './shell/Breadcrumbs'
 import { useLocation } from './shell/location'
 import { useShell } from './shell/Shell'
 
-/** Returns the signed-in user, sending visitors without a session back to the landing page. */
+/** Returns the signed-in user. A new device goes to the student entrance, including Home Screen launches. */
 export function useRequiredUser() {
   const [user, setUser] = useState<User | null>(null)
 
@@ -24,7 +24,9 @@ export function useRequiredUser() {
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return
       if (data.session) keep(data.session.user)
-      else window.location.replace('/')
+      else window.location.replace('/sign-in')
+    }).catch(() => {
+      if (active) window.location.replace('/sign-in')
     })
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) keep(session.user)

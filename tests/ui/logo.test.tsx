@@ -108,6 +108,7 @@ describe('Lyceo’s logo', () => {
       'app/dev/reading/Gallery.tsx',
       'app/install/page.tsx',
       'app/privacy/page.tsx',
+      'app/sign-in/page.tsx',
     ])
   })
 })

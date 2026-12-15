@@ -1,0 +1,514 @@
+/* The wide landing keeps its approved scene composition. Compact screens use
+   normal document flow and readable examples, without scaling the desktop UI. */
+.landing-compact-preview,
+.landing-mobile-link {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .landing-hero,
+  .landing-feature-section,
+  .landing-footer {
+    --landing-gutter: clamp(24px, 5vw, 56px);
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+
+  .landing-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    padding: calc(var(--landing-nav-height, 72px) + 32px) var(--landing-gutter) 0;
+    container-type: inline-size;
+    background: #f5ecdf;
+  }
+  .landing-hero > :not(.landing-hero-scene),
+  .landing-feature-section > :not(.landing-scene-background, .landing-scene-haze, .landing-carving, .landing-stage) {
+    position: relative;
+    inset: auto !important;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .landing-hero-eyebrow {
+    font-size: 11px !important;
+    line-height: 1.5;
+    letter-spacing: 0.19em !important;
+  }
+  .landing-hero-rule {
+    width: 44px !important;
+    height: 2px !important;
+    margin-top: 20px;
+  }
+  .landing-hero-title {
+    margin-top: 22px;
+    font-size: clamp(52px, 9.8vw, 84px) !important;
+    line-height: 0.98 !important;
+    letter-spacing: -0.025em !important;
+  }
+  .landing-hero-description {
+    margin-top: 24px;
+    font-size: 19px !important;
+    line-height: 1.5 !important;
+  }
+  .landing-hero-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px !important;
+    width: 100%;
+    margin-top: 28px;
+  }
+  .landing-hero-actions :is(a, button) {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 50px;
+    padding: 12px 20px;
+    font-size: 18px !important;
+    line-height: 1.3;
+    text-align: center;
+  }
+  .landing-hero-scene {
+    position: relative;
+    inset: auto;
+    order: 10;
+    align-self: stretch;
+    width: calc(100% + 2 * var(--landing-gutter));
+    height: clamp(250px, 62vw, 430px);
+    margin: 32px calc(-1 * var(--landing-gutter)) 0;
+    overflow: hidden;
+    transform: none !important;
+    will-change: auto;
+  }
+  .landing-hero-scene img {
+    object-position: 50% 50% !important;
+  }
+  .landing-hero-scene canvas,
+  .landing-feature-section > .landing-scene-background,
+  .landing-stage,
+  .landing-scene-haze,
+  .landing-carving {
+    display: none;
+  }
+
+  .landing-feature-section {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    aspect-ratio: auto !important;
+    padding: 52px var(--landing-gutter) 56px;
+    scroll-margin-top: calc(var(--landing-nav-height, 72px) + 16px);
+  }
+  .landing-learning {
+    background: #fffaf2;
+    border-block: 1px solid #e8decd;
+  }
+  .landing-kicker {
+    margin: 0;
+    gap: 12px !important;
+    font-size: 11px !important;
+    line-height: 1.5 !important;
+    letter-spacing: 0.16em !important;
+  }
+  .landing-kicker > span[aria-hidden] {
+    width: 28px !important;
+    height: 2px !important;
+  }
+  .landing-title {
+    margin-top: 18px;
+    font-size: clamp(35px, 5.7vw, 50px) !important;
+    line-height: 1.08 !important;
+    letter-spacing: -0.025em !important;
+  }
+  .landing-description {
+    margin-top: 18px;
+    font-size: 19px !important;
+    line-height: 1.5 !important;
+  }
+  .landing-description br,
+  .landing-feature-description br {
+    display: none;
+  }
+  .landing-feature-list {
+    display: grid;
+    gap: 24px;
+    width: 100%;
+    margin-top: 30px;
+  }
+  .landing-feature-list > li {
+    height: auto !important;
+    gap: 14px !important;
+    min-width: 0;
+  }
+  .landing-feature-icon {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  .landing-feature-icon svg {
+    width: 25px !important;
+    height: 25px !important;
+  }
+  .landing-feature-copy {
+    min-width: 0;
+    padding-top: 0 !important;
+  }
+  .landing-feature-name {
+    font-size: 21px !important;
+    line-height: 1.2 !important;
+    white-space: normal;
+  }
+  .landing-feature-description {
+    margin-top: 6px !important;
+    font-family: var(--font-sans);
+    font-size: 16px !important;
+    line-height: 1.5 !important;
+    white-space: normal;
+  }
+  .landing-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 50px;
+    margin-top: 32px;
+    padding: 12px 22px;
+    border-radius: 999px;
+    background: #1d2f1a;
+    color: #f6f0e4;
+    font-family: var(--font-display);
+    font-size: 18px !important;
+    line-height: 1.3;
+    text-align: center;
+    text-decoration: none;
+  }
+
+  .landing-compact-preview {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 30px 0 0;
+  }
+  .landing-compact-preview figcaption {
+    margin-bottom: 12px;
+    color: #5d6257;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .landing-preview-paper {
+    overflow: hidden;
+    border: 1px solid #dfd5c4;
+    border-radius: 22px;
+    background: #fffcf6;
+    box-shadow: 0 18px 46px -30px #4d38286b;
+    font-family: var(--font-sans);
+  }
+  .landing-preview-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 20px;
+    border-bottom: 1px solid #e8dfd2;
+    color: #1d3925;
+    font-family: var(--font-display);
+    font-size: 26px;
+    line-height: 1.2;
+  }
+  .landing-preview-courses {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px;
+  }
+  .landing-preview-course {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #e7dece;
+    border-radius: 12px;
+    background: #faf3e7;
+  }
+  .landing-preview-course > img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1.8;
+    object-fit: cover;
+  }
+  .landing-preview-course > div {
+    padding: 12px;
+  }
+  .landing-preview-course p {
+    margin: 0;
+    color: #59604e;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .landing-preview-course h3 {
+    margin-top: 6px;
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+  .landing-preview-progress {
+    display: block;
+    height: 5px;
+    margin-top: 16px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e1d6c5;
+  }
+  .landing-preview-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #426645;
+  }
+  .landing-preview-course small {
+    display: block;
+    margin-top: 8px;
+    color: #59604e;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .landing-preview-next {
+    display: flex;
+    gap: 12px;
+    margin: 0 16px 16px;
+    padding: 16px;
+    border-radius: 14px;
+    background: #eaf0e4;
+    color: #25422a;
+  }
+  .landing-preview-next > svg {
+    flex: none;
+    margin-top: 2px;
+  }
+  .landing-preview-next p {
+    margin: 0 0 6px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .landing-preview-next strong,
+  .landing-preview-next span {
+    display: block;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .landing-preview-next span {
+    margin-top: 4px;
+    font-size: 13px;
+  }
+
+  .landing-lesson-heading {
+    padding: 22px;
+    border-bottom: 1px solid #e5ddcf;
+    background: #edf0e7;
+  }
+  .landing-lesson-heading > span {
+    color: #59604e;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .landing-lesson-heading > h3 {
+    margin-top: 8px;
+    color: #1d3925;
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .landing-lesson-body {
+    padding: 22px;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  .landing-lesson-body p {
+    margin: 0;
+  }
+  .landing-lesson-formula {
+    max-width: 100%;
+    margin-block: 18px;
+    overflow-x: auto;
+    color: #25422a;
+    font-size: 18px;
+  }
+  .landing-lesson-body dl {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 18px;
+  }
+  .landing-lesson-body dl > div {
+    display: flex;
+    gap: 12px;
+  }
+  .landing-lesson-body dt {
+    flex: 0 0 40px;
+    font-weight: 650;
+    color: #25422a;
+  }
+  .landing-lesson-body dd {
+    min-width: 0;
+    margin: 0;
+  }
+  .landing-lesson-checkpoint {
+    margin-top: 22px;
+    padding: 18px;
+    border-left: 3px solid #b79342;
+    border-radius: 0 12px 12px 0;
+    background: #f6eedb;
+  }
+  .landing-lesson-checkpoint > p {
+    margin-top: 8px;
+  }
+  .landing-lesson-checkpoint > span {
+    display: block;
+    margin-top: 12px;
+    color: #676048;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .landing-lyceum {
+    padding-bottom: 0;
+    background: #efe6d5;
+  }
+  .landing-coming-soon {
+    width: auto !important;
+    height: auto !important;
+    min-height: 40px;
+    margin-top: 22px;
+    padding: 8px 18px;
+    border-width: 1px;
+    border-color: #c4a157;
+    background: #f9efd4;
+    color: #6c521c;
+    font-size: 14px !important;
+    line-height: 1.4;
+  }
+  .landing-lyceum > .landing-scene-background {
+    display: block;
+    position: relative;
+    inset: auto;
+    order: 10;
+    width: calc(100% + 2 * var(--landing-gutter));
+    max-width: none;
+    height: clamp(260px, 58vw, 440px);
+    margin: 32px calc(-1 * var(--landing-gutter)) 0;
+    object-position: 58% 50% !important;
+  }
+
+  .landing-closing {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 28px;
+    padding: 52px var(--landing-gutter);
+  }
+  .landing-closing > div {
+    width: 100%;
+    min-width: 0;
+  }
+  .landing-closing > div > p:first-child {
+    font-size: clamp(35px, 5.7vw, 48px);
+    line-height: 1.1;
+  }
+  .landing-closing > div > p + p {
+    margin-top: 18px;
+    font-size: 19px;
+    line-height: 1.5;
+  }
+  .landing-closing > :is(a, button) {
+    justify-content: center;
+    min-height: 50px;
+    max-width: 100%;
+    width: 100%;
+    padding: 12px 22px;
+    font-size: 18px;
+    line-height: 1.4;
+    text-align: center;
+  }
+  .landing-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px 24px;
+    padding: 40px var(--landing-gutter) max(32px, env(safe-area-inset-bottom));
+    font-size: 16px;
+  }
+  .landing-footer-grid > * {
+    min-width: 0;
+  }
+  .landing-footer-grid > #about,
+  .landing-footer-grid > p {
+    grid-column: 1 / -1;
+  }
+  .landing-footer-grid > #about > p {
+    max-width: 40rem;
+    font-size: 16px;
+    line-height: 1.65;
+  }
+  .landing-footer-grid nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 6px;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .landing-footer-grid nav li + li {
+    margin-top: 4px;
+  }
+  .landing-footer-grid > p {
+    padding-top: 24px;
+    border-top: 1px solid #ded1bc;
+    text-align: left;
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1023px) {
+  .landing-hero-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 540px !important;
+  }
+  .landing-feature-section {
+    padding-top: 64px;
+    padding-bottom: 64px;
+  }
+  .landing-feature-section > :not(.landing-stage, .landing-scene-background, .landing-scene-haze, .landing-carving) {
+    width: 100%;
+    max-width: 720px;
+  }
+  .landing-action,
+  .landing-closing > :is(a, button) {
+    width: auto !important;
+    min-width: 240px;
+  }
+  .landing-preview-courses {
+    padding: 22px;
+    gap: 18px;
+  }
+  .landing-preview-course > div {
+    padding: 18px;
+  }
+  .landing-preview-course h3 {
+    font-size: 24px;
+  }
+  .landing-preview-course p,
+  .landing-preview-course small {
+    font-size: 14px;
+  }
+  .landing-preview-next {
+    margin: 0 22px 22px;
+    padding: 20px;
+  }
+  .landing-lesson-body {
+    padding: 28px;
+  }
+  .landing-lyceum {
+    padding-bottom: 0;
+  }
+  .landing-coming-soon {
+    width: auto !important;
+  }
+}

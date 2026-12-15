@@ -112,6 +112,8 @@ async function runCase(page, label, pageErrors, name, action, capture = true) {
     report.status = 'PASS'
   } catch (error) {
     report.error = String(error?.message ?? error).slice(0, 1400)
+    report.pageErrors = pageErrors.slice(firstError)
+    if (report.pageErrors.length) console.error(`[mobile] JavaScript errors ${label}: ${JSON.stringify(report.pageErrors)}`)
     fail(label, error)
   } finally {
     if (capture || report.status === 'FAIL') {
@@ -172,7 +174,7 @@ for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
         page.setDefaultTimeout(8000)
         page.setDefaultNavigationTimeout(15_000)
         const pageErrors = []
-        page.on('pageerror', (error) => pageErrors.push(error.message))
+        page.on('pageerror', (error) => pageErrors.push({ message: error.message, stack: error.stack, url: page.url() }))
 
         await runCase(page, `${prefix} landing`, pageErrors, `${prefix}-landing`, async (report) => {
           await page.goto(`${origin}/`, { waitUntil: 'load' })

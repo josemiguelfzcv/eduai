@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import postgres from 'postgres'
+import { auditUntrackedMigrations } from './migration-audit.mjs'
 
 const args = new Set(process.argv.slice(2))
 const dryRun = args.has('--dry-run')
@@ -76,6 +77,15 @@ try {
     } else plan.push([name, file])
   }
   if (!plan.length) console.log(`Staging (${ref}) is up to date.`)
+  const audit = await auditUntrackedMigrations(sql, plan.map(([name]) => name))
+  if (audit) {
+    console.log(`Schema audit (catalog only): ${JSON.stringify(audit)}`)
+    if (audit.untracked.length) {
+      console.log(`Already-existing objects without ledger entries: ${audit.untracked.join(', ')}.`)
+      if (!dryRun)
+        fail('Review the schema audit and reconcile the verified migration history before applying. No migration files were executed.', 5)
+    }
+  }
   for (const [name, file] of plan) {
     if (dryRun) {
       console.log(`  would apply ${name}`)

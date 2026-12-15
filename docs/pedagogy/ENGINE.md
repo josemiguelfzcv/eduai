@@ -309,6 +309,14 @@ staging connection for it too. `check:staging` writes probe data and requires th
 variables documented in its [script](../../scripts/check-staging.ts). These are instructions for an authorized
 staging rollout, not a claim that it has happened. Runtime flags do not themselves authorize a production rollout.
 
+When 0011, 0018, 0019 or 0020 is absent from the ledger, the runner also emits a catalog-only audit of its existing
+objects. The audit includes definitions, validation flags, policies, ownership and permissions, and hashes the PDF
+checkpoint function rather than printing its body. It never reads student rows. If those objects already exist,
+`migrate` stops before executing any migration file; `plan` remains available to inspect the mismatch. Compare the
+audit with a canonical database built from the repository before reconciling the verified history. The runner does
+not automatically mark a migration as applied. In particular, replaying 0018 after 0019 would temporarily exclude
+`review_problems` and can fail on valid existing materials. Presence checks alone do not establish schema equivalence.
+
 | Configuration | Role |
 | --- | --- |
 | Private material storage and `LYCEO_SERVER_DATABASE_URL` | Enable the existing trusted learning-loop path; the connection uses the restricted server role |

@@ -82,6 +82,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const [snapshot, setSnapshot] = useState<AcademySnapshot | null>(null)
   const [snapshotProblem, setSnapshotProblem] = useState<Academy['snapshotProblem']>(null)
   const snapshotRequest = useRef<Promise<void> | null>(null)
+  const snapshotRevision = useRef(0)
   const registered = useRef(false)
   const userRef = useRef(user)
   useEffect(() => {
@@ -89,6 +90,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   }, [user])
   const loadSnapshot = useCallback((fresh = false) => {
     if (snapshotRequest.current && !fresh) return snapshotRequest.current
+    const revision = ++snapshotRevision.current
     const request = (async () => {
       try {
         const me = userRef.current
@@ -97,9 +99,12 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
           registered.current = true
           await supabase.from('users').upsert({ id: me.id, email: me.email, name: me.user_metadata?.full_name })
         }
-        setSnapshot(await getJSON<AcademySnapshot>(`/api/academy?${clockQuery()}`))
+        const next = await getJSON<AcademySnapshot>(`/api/academy?${clockQuery()}`)
+        if (revision !== snapshotRevision.current) return
+        setSnapshot(next)
         setSnapshotProblem(null)
       } catch (e) {
+        if (revision !== snapshotRevision.current) return
         snapshotRequest.current = null
         setSnapshotProblem({
           setup: e instanceof ApiError && e.status === 503,

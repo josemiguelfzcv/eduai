@@ -17,12 +17,14 @@ export function ExamPractice({
   back,
   initial,
   refresh,
+  onDelete,
 }: {
   exam: DatedDeadline
   detail: CourseDetail
   back: () => void
   initial?: Settings
   refresh: () => void
+  onDelete?: () => void
 }) {
   const url = '/api/exam-practice/' + exam.id
   const [view, set] = useState<ResponseView | null>(null)
@@ -244,6 +246,7 @@ export function ExamPractice({
       <Overview
         {...props}
         back={back}
+        onDelete={onDelete}
         edit={() => show('details')}
         review={review}
         resume={resume}

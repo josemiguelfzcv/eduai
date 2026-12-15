@@ -291,6 +291,26 @@ The focused database command also needs `TEST_DATABASE_URL`. The two listed benc
 checks; a paid generation run has separate budget/approval requirements in its own README. Command availability
 does not mean a paid benchmark or human labeling run was performed. Record the exact gate results with the change.
 
+### Removing a test exam
+
+Exam Readiness offers a delete action on each exam in My Exams, including past and unfinished exams, and in the
+overview's Exam options. The confirmation identifies the selected exam and explains that its preparation,
+answers, mock results and exam-derived learning evidence are permanently removed. Course lectures, materials,
+reusable skills and unrelated study history remain available.
+
+`DELETE /api/exam-practice/[id]` calls the ownership-scoped `private.delete_exam` entry point from migration 0023.
+The deadline deletion trigger removes only the study sessions explicitly mapped to that exam before ordinary
+foreign-key cascades remove its practice state, observations and exam-specific PDF cache. This also covers deletion
+through the existing Academy deadline route. Without that trigger, deleting the projection maps alone would leave
+their parent study sessions influencing mastery. A concurrent database save makes deletion retryable rather than
+partially removing the exam; a later model result cannot recreate a deleted deadline. Missing or already-deleted
+exams are safe no-ops, including a retry after a lost response.
+
+The UI only sends the delete request after confirmation, prevents repeated submits while it is pending, and keeps
+failures visible for retry. It removes the item after success, refreshes Academy and course evidence, and prevents
+older list responses from restoring the deleted item. The new deletion endpoint requires migration 0023 even if
+older exam-practice migrations are already installed. It makes no model call.
+
 ### Staging procedure
 
 The rollout target for these migrations is **staging**. Follow [supabase/README.md](../../supabase/README.md) and
@@ -350,12 +370,13 @@ must still coordinate their work; the runner's locks do not make arbitrary outsi
 | `LYCEO_FIGURES=on` | Allows new v2 lessons to plan the registered figures; existing rendered figures are not erased when it is off |
 | Migration 0021 | Activates the exam publication bridge for successful saves; there is no separate bridge feature flag |
 | Migration 0022 | Activates pending-assessment clarification and full accepted study-answer storage |
+| Migration 0023 | Enables exam deletion with cleanup of that exam's projected learning evidence |
 
 Apply the schema changes on staging before validating the corresponding application behavior. Do not edit an
 already applied migration to revise it; the runner rejects a changed hash. Add a subsequent migration instead.
 
 The existing `npm run local:env -- check --live` command also reads explicit function-revision markers from the
-database catalog. Migrations 0021 and 0022 mark their installed policies. This detects a database that has an older,
+database catalog. Migrations 0021, 0022 and 0023 mark their installed policies. This detects a database that has an older,
 callable `record_attempt` but still uses its former solution-reveal behavior, even though no table or column is
 missing. The revision check reads catalog metadata and adds no permission to student or private evidence tables.
 

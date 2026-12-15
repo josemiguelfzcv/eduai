@@ -61,6 +61,7 @@ export function clock(seconds: number) {
 }
 
 const paths = {
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
   more: 'M5 12a.7.7 0 1 0-1.4 0 .7.7 0 1 0 1.4 0m7.7 0a.7.7 0 1 0-1.4 0 .7.7 0 1 0 1.4 0m7.7 0a.7.7 0 1 0-1.4 0 .7.7 0 1 0 1.4 0',
   info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M11 11h1v6m-1 0h2M12 7h.01',
   tick: 'M5 12l4 4L19 6',

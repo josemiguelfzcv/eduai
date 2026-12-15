@@ -53,6 +53,7 @@ export function Overview({
   mock,
   results,
   checkpoint,
+  onDelete,
 }: ExamProps & {
   back: () => void
   edit: () => void
@@ -61,6 +62,7 @@ export function Overview({
   mock: () => void
   results: () => void
   checkpoint: () => void
+  onDelete?: () => void
 }) {
   const topics = topicProgress(state)
   const m = examMetrics(state)
@@ -331,6 +333,19 @@ export function Overview({
                 <Link href={'/courses/' + exam.courseId + '/knowledge-tree?exam=' + exam.id + '#exam-skills'}>
                   View Knowledge Tree →
                 </Link>
+                {onDelete && (
+                  <button
+                    type="button"
+                    className="link ex-delete-option"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      open('')
+                      onDelete()
+                    }}
+                  >
+                    <Icon name="trash" size={17} /> Delete exam
+                  </button>
+                )}
               </div>
               <details>
                 <summary>

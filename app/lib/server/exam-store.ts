@@ -6,6 +6,25 @@ import { HttpError, type requireUser } from './auth'
 import { pgCode, trustedDb } from './trusted-db'
 import type { StoredPractice } from './exam-practice'
 
+/** Delete just this student's exam and its projected evidence, atomically. */
+export async function deleteExam({ user }: Awaited<ReturnType<typeof requireUser>>, rawId: string) {
+  const exam = Number(rawId)
+  if (!Number.isSafeInteger(exam) || exam < 1) throw new HttpError(404, 'Exam not found.')
+  const sql = trustedDb()
+  if (!sql) throw new HttpError(503, 'Exam deletion needs the Lyceo server database connection.')
+  try {
+    // Intentionally ignore the boolean: already-deleted and inaccessible exams
+    // have the same successful response, including after a lost network response.
+    await sql`select private.delete_exam(${user.id}::uuid, ${exam}::bigint)`
+  } catch (e) {
+    if (pgCode(e) === '42883')
+      throw new HttpError(503, 'Exam deletion needs the latest Lyceo database update. Please try again after the update.')
+    if (pgCode(e) === '55P03' || pgCode(e) === '40P01')
+      throw new HttpError(409, 'This exam is being saved in another tab. Try deleting it again.')
+    throw e
+  }
+}
+
 export async function accessExam({ user, db }: Awaited<ReturnType<typeof requireUser>>, rawId: string) {
   const exam = Number(rawId)
   if (!Number.isSafeInteger(exam) || exam < 1) throw new HttpError(404, 'Exam not found.')

@@ -816,6 +816,7 @@ describe('what staging must have, read from the migrations', () => {
       'reveal_hint',
       'calendar_get',
       'account_deletions_pending',
+      'delete_exam',
     ])
       assert.ok(expected.functions.includes(f), f)
   })
@@ -842,6 +843,9 @@ describe('what staging must have, read from the migrations', () => {
       migration: '0022_assessment_clarifications.sql', name: 'record_attempt', revision: 'lyceo:assessment-clarification-v1',
     })
     assert.equal(expected.functionRevisions?.find((f) => f.name === 'exam_practice_step')?.migration, '0021_exam_learning_evidence.sql')
+    assert.deepEqual(expected.functionRevisions?.find((f) => f.name === 'delete_exam'), {
+      migration: '0023_exam_deletion.sql', name: 'delete_exam', revision: 'lyceo:exam-deletion-v1',
+    })
   })
 
   test('statements are read, not text: comments and function bodies are not, and a later drop takes back', () => {

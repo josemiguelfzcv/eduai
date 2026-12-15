@@ -127,8 +127,9 @@ describe('staging schema security', { skip: skipReason }, () => {
         assert.ok((f.proconfig ?? []).includes('search_path=""'), `${f.proname} has no fixed search_path`)
         assert.equal(f.authed, false, `${f.proname} is executable by authenticated`)
         assert.equal(f.anon, false, `${f.proname} is executable by anon`)
-        // The exam projection is an internal helper called by the leased write function, never a server entry point.
-        assert.equal(f.server, f.proname !== 'project_exam_learning', `${f.proname} has the wrong server execute grant`)
+        // Projection and deletion cleanup are internal helpers, never server entry points.
+        const internal = ['project_exam_learning', 'remove_exam_learning'].includes(f.proname)
+        assert.equal(f.server, !internal, `${f.proname} has the wrong server execute grant`)
       }
     })
 

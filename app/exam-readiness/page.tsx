@@ -5,6 +5,7 @@ import { Suspense, useState, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useAcademy } from '../components/shell/academy'
 import { ExamPractice } from '../components/exams/ExamPractice'
+import { DeleteExamDialog } from '../components/exams/DeleteExamDialog'
 import { Icon, Ring, Laurel, courseIcon, Details, day, type Settings } from '../components/exams/ExamUI'
 import { datedDeadlines, type Deadline, type DatedDeadline } from '../lib/academy'
 import { getJSON } from '../lib/supabase'
@@ -29,6 +30,8 @@ function Workspace() {
     null,
   )
   const [created, create] = useState<{ id: number; settings: Settings }>()
+  const [deleting, confirmDelete] = useState<{ owner: string; exam: DatedDeadline } | null>(null)
+  const [deleted, rememberDeleted] = useState<{ owner: string; ids: number[]; title: string } | null>(null)
   const [filter, select] = useState('All Exams')
   const [query, search] = useState('')
   const { user, snapshot, loadSnapshot, loadCourse, snapshotProblem } = academy ?? {}
@@ -52,15 +55,18 @@ function Workspace() {
     }
   }, [owner, refresh])
   const saved = lookup?.owner === owner ? lookup : null
-  const plans = new Map(saved?.plans.map((p) => [p.id, p]))
+  // Older in-flight lookups must not bring a successfully deleted exam back into this workspace.
+  const deletedIds = new Set(deleted && deleted.owner === owner ? deleted.ids : [])
+  const plans = new Map(saved?.plans.filter((p) => !deletedIds.has(p.id)).map((p) => [p.id, p]))
   const all = new Map<number, DatedDeadline>()
   for (const d of datedDeadlines(
     saved?.deadlines ?? saved?.plans ?? [],
     snapshot?.courses ?? [],
     snapshot?.today ?? '',
   ))
-    all.set(d.id, d)
-  for (const d of snapshot?.deadlines ?? []) if (['exam', 'quiz'].includes(d.kind)) all.set(d.id, d)
+    if (!deletedIds.has(d.id)) all.set(d.id, d)
+  for (const d of snapshot?.deadlines ?? [])
+    if (['exam', 'quiz'].includes(d.kind) && !deletedIds.has(d.id)) all.set(d.id, d)
   const exam = all.get(Number(linked))
   const course = exam?.courseId
   useEffect(() => {
@@ -77,6 +83,33 @@ function Workspace() {
       create(undefined)
     }
   }
+  const selectedForDeletion = deleting && deleting.owner === owner ? deleting.exam : null
+  const deletionDialog = selectedForDeletion && owner ? (
+    <DeleteExamDialog
+      key={owner + '-' + selectedForDeletion.id}
+      exam={selectedForDeletion}
+      onCancel={() => confirmDelete(null)}
+      onDeleted={() => {
+        const removed = selectedForDeletion
+        rememberDeleted((previous) => ({
+          owner,
+          ids: [...(previous?.owner === owner ? previous.ids : []), removed.id],
+          title: removed.title,
+        }))
+        confirmDelete(null)
+        set((previous) => previous?.owner === owner ? {
+          ...previous,
+          plans: previous.plans.filter((p) => p.id !== removed.id),
+          deadlines: previous.deadlines?.filter((d) => d.id !== removed.id),
+        } : previous)
+        open()
+        // Refresh both the exam list and course evidence after its exam-derived sessions are removed.
+        void loadSnapshot?.(true)
+        void loadCourse?.(removed.courseId, true)
+        requestAnimationFrame(() => document.getElementById('exam-readiness-heading')?.focus())
+      }}
+    />
+  ) : null
   if (!academy) return <Link href="/dashboard">Open My Academy</Link>
   if (snapshotProblem)
     return (
@@ -123,17 +156,21 @@ function Workspace() {
         </div>
       )
     return (
-      <ExamPractice
-        key={owner + '-' + exam.id}
-        exam={exam}
-        detail={detail}
-        back={() => open()}
-        initial={created?.id === exam.id ? created.settings : undefined}
-        refresh={() => {
-          reload((n) => n + 1)
-          void loadSnapshot?.(true)
-        }}
-      />
+      <>
+        <ExamPractice
+          key={owner + '-' + exam.id}
+          exam={exam}
+          detail={detail}
+          back={() => open()}
+          onDelete={owner ? () => confirmDelete({ owner, exam }) : undefined}
+          initial={created?.id === exam.id ? created.settings : undefined}
+          refresh={() => {
+            reload((n) => n + 1)
+            void loadSnapshot?.(true)
+          }}
+        />
+        {deletionDialog}
+      </>
     )
   }
   const groups = ['In Preparation', 'Upcoming', 'Past']
@@ -168,7 +205,7 @@ function Workspace() {
       <section>
         <header>
           <div>
-            <h1>{insights ? filter : 'My Exams'}</h1>
+            <h1 id="exam-readiness-heading" tabIndex={-1}>{insights ? filter : 'My Exams'}</h1>
             <p>
               {insights
                 ? 'Independent mastery and attempts across your exams.'
@@ -183,6 +220,7 @@ function Workspace() {
             <Link href="/dashboard">Add a course</Link>
           )}
         </header>
+        {deleted && deleted.owner === owner && <p role="status">“{deleted.title}” was deleted.</p>}
         {saved.error && (
           <p role="alert">
             {saved.error} <button onClick={() => reload((n) => n + 1)}>Retry lookup</button>
@@ -245,18 +283,31 @@ function Workspace() {
                         {d.completedAt ? 'Completed' : t === 'Past' ? 'Past exam' : 'Not started'}
                       </small>
                     )}
-                    <button className={p && t !== 'Past' ? 'primary' : ''} onClick={() => open(d.id)}>
-                      {p?.mock
-                        ? 'Resume mock'
-                        : !p
-                          ? t === 'Past'
-                            ? 'Review materials'
-                            : 'Prepare for exam'
-                          : t === 'Past'
-                            ? 'Review results'
-                            : 'Continue preparation'}{' '}
-                      →
-                    </button>
+                    <div className="ex-entry-actions">
+                      <button className={p && t !== 'Past' ? 'primary' : ''} onClick={() => open(d.id)}>
+                        {p?.mock
+                          ? 'Resume mock'
+                          : !p
+                            ? t === 'Past'
+                              ? 'Review materials'
+                              : 'Prepare for exam'
+                            : t === 'Past'
+                              ? 'Review results'
+                              : 'Continue preparation'}{' '}
+                        →
+                      </button>
+                      <button
+                        type="button"
+                        className="ex-delete-trigger"
+                        title="Delete exam"
+                        aria-label={`Delete ${d.title}`}
+                        aria-haspopup="dialog"
+                        disabled={!owner}
+                        onClick={() => owner && confirmDelete({ owner, exam: d })}
+                      >
+                        <Icon name="trash" size={18} />
+                      </button>
+                    </div>
                   </article>
                 )
               })}
@@ -264,6 +315,7 @@ function Workspace() {
           )
         })}
       </section>
+      {deletionDialog}
     </div>
   )
 }

@@ -312,10 +312,33 @@ staging rollout, not a claim that it has happened. Runtime flags do not themselv
 When 0011, 0018, 0019 or 0020 is absent from the ledger, the runner also emits a catalog-only audit of its existing
 objects. The audit includes definitions, validation flags, policies, ownership and permissions, and hashes the PDF
 checkpoint function rather than printing its body. It never reads student rows. If those objects already exist,
-`migrate` stops before executing any migration file; `plan` remains available to inspect the mismatch. Compare the
-audit with a canonical database built from the repository before reconciling the verified history. The runner does
-not automatically mark a migration as applied. In particular, replaying 0018 after 0019 would temporarily exclude
-`review_problems` and can fail on valid existing materials. Presence checks alone do not establish schema equivalence.
+the runner requires a reviewed reconciliation rather than replaying the files. In particular, replaying 0018 after
+0019 would temporarily exclude `review_problems` and can fail on valid existing materials. Presence checks alone
+do not establish compatibility with the installed schema.
+
+One reviewed reconciliation is recorded in the versioned
+[manifest](../../scripts/db/verified-staging-legacy.json): the four legacy migrations on staging project
+`rbdzoezwgkslejozeepp`, as observed by [audit run 15](https://github.com/josemiguelfzcv/eduai/actions/runs/49463384924).
+Its catalog matches a canonical PostgreSQL 17.12 database built through 0020, with the known migration-owner
+identity (`postgres` in staging, `migrator` in the test harness). Runtime verification does not normalize owners or
+permissions. The `service_role` grants on the two public notes tables are also present in that canonical baseline;
+they do not extend to the private PDF checkpoint table or its function.
+
+`plan` previews the recognition of the four entries and the genuinely pending SQL files. `migrate` checks the
+project, migration role, PostgreSQL major version, source-file hashes and reviewed catalog again under locks before
+recording all four entries in one transaction. A changed catalog, conflicting hash or partial history stops the
+operation. Repeating an already-recorded reconciliation preserves its hashes and timestamps. The normal migration
+path uses the same ledger lock and rereads each entry before executing its SQL, so a stale plan cannot replay a
+concurrently recorded migration. The legacy SQL is never replayed by this reconciliation. The only application
+migrations that remain in the reviewed plan are 0021 and 0022.
+
+This recognizes the verified installed state; it does not reconstruct its original installation dates or claim
+that 0018 was historically executed. Its intermediate CHECK was superseded by 0019. Ledger timestamps therefore
+record the reconciliation time, and the manifest and workflow logs preserve its provenance. If a later migration
+fails, the committed legacy entries remain valid and the runner resumes from the still-pending file. The guard
+requires PostgreSQL major 17 and exact object definitions/hashes; the observed patch-version metadata is retained
+as evidence but excluded from the catalog fingerprint. Administrators changing schema outside the migration runner
+must still coordinate their work; the runner's locks do not make arbitrary outside DDL part of its protocol.
 
 | Configuration | Role |
 | --- | --- |

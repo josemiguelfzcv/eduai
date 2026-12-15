@@ -15,6 +15,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import postgres from 'postgres'
 import { auditUntrackedMigrations } from './migration-audit.mjs'
+import { previewLegacyReconciliation, reconcileLegacyHistory } from './reconcile-staging-legacy.mjs'
 
 const args = new Set(process.argv.slice(2))
 const dryRun = args.has('--dry-run')
@@ -77,26 +78,55 @@ try {
     } else plan.push([name, file])
   }
   if (!plan.length) console.log(`Staging (${ref}) is up to date.`)
+  const reconciled = new Set()
   const audit = await auditUntrackedMigrations(sql, plan.map(([name]) => name))
   if (audit) {
     console.log(`Schema audit (catalog only): ${JSON.stringify(audit)}`)
     if (audit.untracked.length) {
       console.log(`Already-existing objects without ledger entries: ${audit.untracked.join(', ')}.`)
-      if (!dryRun)
-        fail('Review the schema audit and reconcile the verified migration history before applying. No migration files were executed.', 5)
+      const options = { projectRef: ref, migrationDir: join(root, 'supabase', 'migrations') }
+      const verified = dryRun
+        ? await previewLegacyReconciliation(sql, options)
+        : await reconcileLegacyHistory(sql, options)
+      const names = dryRun ? verified.names : verified.adopted
+      // An already-recorded result can occur when another runner reconciled the
+      // same reviewed state after this process built its plan.
+      for (const name of verified.alreadyRecorded ? audit.untracked : names) reconciled.add(name)
+      for (const name of names)
+        console.log(`  ${dryRun ? 'would reconcile' : 'reconciled'} ${name} (verified installed state; no SQL replay)`)
+      console.log(`Reconciliation evidence: ${verified.auditRun}; fingerprint ${verified.fingerprint}.`)
+      if (!dryRun && names.length)
+        console.log('Reconciliation timestamps record this verification, not the original installation dates.')
     }
   }
   for (const [name, file] of plan) {
+    if (reconciled.has(name)) continue
     if (dryRun) {
       console.log(`  would apply ${name}`)
       continue
     }
     const text = readFileSync(file, 'utf8')
-    await sql.begin(async (tx) => {
+    const executed = await sql.begin(async (tx) => {
+      // Reconciliation and ordinary migrations use the same ledger lock. Recheck
+      // after acquiring it so a stale plan cannot replay a newly recorded file.
+      await tx`lock table private.schema_migrations in share row exclusive mode`
+      const [recorded] = await tx`select sha256 from private.schema_migrations where name = ${name}`
+      if (recorded) {
+        if (recorded.sha256 !== sha(text)) throw new Error(`${name} has a different recorded hash. Nothing was overwritten.`)
+        return false
+      }
+      if (name === '0021_exam_learning_evidence.sql') {
+        const [entry] = await tx`select pg_catalog.pg_get_userbyid(p.proowner) as owner,
+          current_user as migration_role from pg_catalog.pg_proc p
+          where p.oid = pg_catalog.to_regprocedure('private.exam_practice_step(uuid,bigint,bigint,text,integer,uuid,jsonb)')`
+        if (!entry || entry.owner !== entry.migration_role)
+          throw new Error('0021 requires the migration role to own exam_practice_step so its private helper remains callable. Review ownership before applying.')
+      }
       await tx.unsafe(text)
       await tx`insert into private.schema_migrations (name, sha256) values (${name}, ${sha(text)})`
+      return true
     })
-    console.log(`  applied ${name}`)
+    console.log(`  ${executed ? 'applied' : 'skip'} ${name}${executed ? '' : ' (recorded by another runner)'}`)
   }
   if (dryRun && plan.length) console.log(`Dry run: nothing was applied to staging (${ref}).`)
 } catch (err) {

@@ -830,14 +830,18 @@ describe('what staging must have, read from the migrations', () => {
     assert.equal(by.get('public.lesson_sections.status'), '0009_lesson_reliability.sql')
     assert.equal(by.get('public.users.technical_depth'), '0010_technical_depth.sql')
     assert.ok(
-      new Set(by.values()).has(
+      new Set([...by.values(), ...(expected.functionRevisions ?? []).map((f) => f.migration)]).has(
         migrations
           .map((m) => m.name)
           .sort()
           .at(-1)!,
       ),
-      'the newest migration is covered',
+      'the newest migration is covered, including replacements that add no relation',
     )
+    assert.deepEqual(expected.functionRevisions?.find((f) => f.name === 'record_attempt'), {
+      migration: '0022_assessment_clarifications.sql', name: 'record_attempt', revision: 'lyceo:assessment-clarification-v1',
+    })
+    assert.equal(expected.functionRevisions?.find((f) => f.name === 'exam_practice_step')?.migration, '0021_exam_learning_evidence.sql')
   })
 
   test('statements are read, not text: comments and function bodies are not, and a later drop takes back', () => {
@@ -850,6 +854,8 @@ describe('what staging must have, read from the migrations', () => {
           alter table public.kept add column if not exists a int, add column b text;
           create function private.f(x int) returns void language plpgsql as $$ begin create table public.in_a_body (id int); end $$;
           create function private.g() returns int language sql as $fn$ select 1 $fn$;
+          comment on function private.f(int) is 'lyceo:old';
+          comment on function private.g() is 'lyceo:temporary';
           grant execute on function private.f(int),
                                     private.g() to lyceo_server;
           grant execute on function private.not_for_the_server() to authenticated;`,
@@ -858,10 +864,13 @@ describe('what staging must have, read from the migrations', () => {
         name: '0002_b.sql',
         text: `drop table public.gone; alter table public.kept drop column b;
           revoke execute on function private.g() from lyceo_server;
+          comment on function private.f(int) is 'lyceo:updated';
+          comment on function private.g() is null;
           alter table public.renamed rename to other;`,
       },
     ])
     assert.deepEqual(made.functions, ['f'])
+    assert.deepEqual(made.functionRevisions, [{ migration: '0002_b.sql', name: 'f', revision: 'lyceo:updated' }])
     assert.deepEqual(
       made.relations.map((r) => [r.table, r.column ?? null, r.migration]),
       [

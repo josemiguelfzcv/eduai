@@ -163,6 +163,7 @@ function loopInputs(data: AcademyData, deadlines: DatedDeadline[], loop?: Loop) 
   const names = new Map(data.courses.map((c) => [c.id, c.name]))
   return {
     extra: learningActions(loop.learning, names, deadlines, loop.now),
+    legacyReviews: false,
     coursesWithMaterial: new Set(
       loop.learning.materials
         .filter((m) => m.academy_course_id !== null && m.status !== 'failed')
@@ -178,7 +179,7 @@ function lastSession(data: AcademyData, loop: Loop): LastSession | null {
   const names = new Map(data.courses.map((c) => [c.id, c.name]))
   const week = loop.now.getTime() - 7 * 86_400_000
   const recent = l.sessions.find(
-    (s) => new Date(s.last_active_at).getTime() >= week && sessionAnswers(l, s.id).some((a) => a.final),
+    (s) => s.mode !== 'exam_practice' && new Date(s.last_active_at).getTime() >= week && sessionAnswers(l, s.id).some((a) => a.final),
   )
   if (!recent) return null
   return {

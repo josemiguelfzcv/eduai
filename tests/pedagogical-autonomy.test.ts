@@ -266,9 +266,27 @@ describe('the lecture decides what is taught; Lyceo decides how', () => {
       firstExplanation: 'An attribution is a share of the prediction.',
       graded: false,
     })
-    assert.match(system, /work one short example of your own with concrete numbers, different from the question \(never present it as the lecture's\)/)
+    assert.match(system, /work a small example of your own when it clarifies the repair \(never present it as the lecture's\)/)
     assert.match(system, /if the mistake shows a missing prerequisite, teach that first/)
     assert.match(system, /Cite the page you draw on and copy a short quote from it exactly/)
+    assert.match(system, /Preserve correct reasoning/)
+    assert.match(system, /For an arithmetic slip, correct that step/)
+    assert.match(system, /without assuming a misconception the answer does not demonstrate/)
+  })
+
+  test('asking for help without giving an answer does not invent a diagnosis', () => {
+    const input = {
+      skill: { id: 1, name: 'Conditional probability', objective: 'Condition on an event', excerpts: [] },
+      question: { prompt: 'Compute P(A given B).' }, answer: '', verdict: 'incorrect' as const, mistake: null,
+      solution: 'Restrict the denominator to B.', correctAnswer: '0.5', round: 1 as const,
+      firstExplanation: null, graded: false,
+    }
+    const { system } = explanationRequestV2(input)
+    assert.match(system, /there is no reasoning to diagnose/)
+    assert.match(system, /without inventing a misconception/)
+    const partial = explanationRequestV2({ ...input, answer: 'P(A and B)', verdict: 'partial' })
+    assert.match(partial.system, /say what was right in a few words/)
+    assert.doesNotMatch(partial.system, /there is no reasoning to diagnose/)
   })
 })
 

@@ -4,6 +4,9 @@ import { MathText, MathInline } from '../MathText'
 import { postJSON } from '../../lib/supabase'
 import {
   examMetrics,
+  assessedResponse,
+  evidenceKind,
+  examEvidenceLabel,
   topicProgress,
   roundProgress,
   phaseNames,
@@ -224,6 +227,8 @@ export function Focus({
   const outside = q && q.id === draft?.id ? draft.help : false
   const m = examMetrics(state)
   const skill = q?.skill ?? last?.skill ?? round.skills[0]
+  const lastKind = last ? evidenceKind(last) : undefined
+  const awaitingClarification = !!last && lastKind === 'response' && !assessedResponse(last)
   return (
     <section className="ex-page ex-focus">
       <header>
@@ -271,16 +276,23 @@ export function Focus({
           <h2>Exam Readiness</h2>
           <Ring value={m.readiness} />
           <p>
-            {m.mastered} of {m.total} skills mastered · {m.assisted} assisted answers.
+            {m.mastered} of {m.total} skills demonstrated · {m.assisted} assisted answers.
           </p>
-          <p>Rounds adapt as you go. A missed question can add a foundation exercise.</p>
+          <p>Rounds adapt as you go. A graded error or a request for support can add a foundation exercise.</p>
+          <p>An inconclusive answer leaves your earlier evidence unchanged.</p>
         </Modal>
       )}
       {q ? (
         <fieldset disabled={!!busy}>
           <div className="ex-prompt">
             <div className="ex-kicker">
-              {q.retry ? 'Assisted retry' : q.level === 'foundation' ? 'Foundation question' : 'Question'}
+              {q.clarification
+                ? 'Clarify your answer'
+                : q.retry
+                  ? 'Assisted retry'
+                  : q.level === 'foundation'
+                    ? 'Foundation question'
+                    : 'Question'}
             </div>
             <MathText text={q.prompt} />
             <Ornament />
@@ -322,12 +334,15 @@ export function Focus({
             </button>
           </footer>
           <div className="ex-row ex-controls">
-            <button disabled={!!q.hint || !!q.retry} onClick={() => run('hint', { question: q.id })}>
+            <button
+              disabled={!!q.hint || (!!q.retry && !q.clarification)}
+              onClick={() => run('hint', { question: q.id })}
+            >
               <Icon name="bulb" />
               Request a hint
             </button>
             <button onClick={() => run('skip', { question: q.id })}>
-              <Icon name="question" />I don’t know
+              <Icon name="question" />View worked solution
             </button>
             <button onClick={() => ask(!guide)}>
               <Icon name="chat" />
@@ -368,49 +383,48 @@ export function Focus({
             <summary>Your answer · {skills[skill].name}</summary>
             <MathText text={last.prompt} />
             <h3>Your response</h3>
-            <MathText text={last.answer || 'I don’t know'} />
+            <MathText
+              text={last.answer || (lastKind === 'solution_view' ? 'Worked solution requested' : 'No answer submitted')}
+            />
           </details>
-          <div className="ex-feedback" data-verdict={last.verdict}>
+          <div className="ex-feedback" data-verdict={lastKind === 'solution_view' ? 'unclear' : last.verdict}>
             <h2>
               <Laurel seal size={38} />
-              {
-                {
-                  correct: 'Correct',
-                  partial: 'Partially correct',
-                  incorrect: 'Needs another look',
-                  unclear: 'Couldn’t confirm this answer',
-                }[last.verdict]
-              }
-              {last.assisted ? ' · Assisted' : ''}
+              {examEvidenceLabel(last)}
+              {last.assisted && lastKind === 'response' ? ' · Assisted' : ''}
             </h2>
             <MathText text={last.feedback} />
-            <div className="ex-grid two">
-              <div className="ex-card">
-                <h3>
-                  <Icon name="book" />
-                  Explanation
-                </h3>
-                <MathText text={last.correction || skills[skill].context} />
+            {!awaitingClarification && (
+              <div className="ex-grid two">
+                <div className="ex-card">
+                  <h3>
+                    <Icon name="book" />
+                    Explanation
+                  </h3>
+                  <MathText text={last.correction || skills[skill].context} />
+                </div>
+                <div className="ex-card">
+                  <h3>
+                    <Icon name="bulb" />
+                    Key takeaways
+                  </h3>
+                  <MathText text={skills[skill].name} />
+                  <MathText text={skills[skill].quote} />
+                  <small>{skills[skill].source}</small>
+                </div>
               </div>
-              <div className="ex-card">
-                <h3>
-                  <Icon name="bulb" />
-                  Key takeaways
-                </h3>
-                <MathText text={skills[skill].name} />
-                <MathText text={skills[skill].quote} />
-                <small>{skills[skill].source}</small>
-              </div>
-            </div>
+            )}
           </div>
           <footer>
-            <button onClick={() => review('Key Concepts', skills[skill].topic)}>
-              <Icon name="book" />
-              Review concept
-            </button>
+            {!awaitingClarification && (
+              <button onClick={() => review('Key Concepts', skills[skill].topic)}>
+                <Icon name="book" />
+                Review concept
+              </button>
+            )}
             {retryableAnswer(state) && (
               <button disabled={!!busy} onClick={() => run('retry')}>
-                Retry question
+                {awaitingClarification ? 'Clarify answer' : 'Retry for practice'}
               </button>
             )}
             <button className="primary" disabled={!!busy} onClick={() => (target ? run('next') : checkpoint())}>

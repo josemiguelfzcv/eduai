@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildCourseDetail, buildSnapshot, loadAcademyData, SETUP_MESSAGE } from '../app/lib/server/academy'
+import { loadLearning } from '../app/lib/server/learning-data'
+import { memoryDb } from './helpers/fakes'
 
 const seg = (concept: string, q = true) => ({
   concept,
@@ -188,4 +190,79 @@ test('empty and unfiled academies still get a sensible plan', async () => {
   assert.equal(legacy.unsorted.length, 4)
   assert.ok(legacy.plan.length > 0)
   assert.ok(legacy.plan.every((a) => a.courseName === null))
+})
+
+test('Exam Readiness evidence does not replace the recent Quick Check card', async () => {
+  const data = await loadAcademyData(fakeDb(), 'u1')
+  const item = { id: 'q1', type: 'question', skill_id: 1, difficulty: 2, facet: 'conceptual', prompt: 'Explain sampling.' }
+  const seed = {
+    skills: [{ id: 1, user_id: 'u1', academy_course_id: 1, name: 'Sampling', objective: null, facets: ['conceptual'], status: 'active', merged_into: null, confirmed_at: null, created_at: '2026-11-01T12:00:00Z' }],
+    materials: [], skill_sources: [],
+    study_sessions: [
+      { id: 2, user_id: 'u1', academy_course_id: 1, mode: 'exam_practice', status: 'completed', items: [item], active_seconds: 0, started_at: '2026-11-17T12:00:00Z', last_active_at: '2026-11-17T12:00:00Z', ended_at: '2026-11-17T12:00:00Z', summary: null },
+      { id: 1, user_id: 'u1', academy_course_id: 1, mode: 'quick_check', status: 'completed', items: [item], active_seconds: 60, started_at: '2026-11-16T12:00:00Z', last_active_at: '2026-11-16T12:00:00Z', ended_at: '2026-11-16T12:00:00Z', summary: null },
+    ],
+    session_events: [1, 2].map((id) => ({
+      id, user_id: 'u1', skill_id: 1, study_session_id: id, item_id: 'q1', created_at: `2026-11-${15 + id}T12:00:00Z`,
+      verdict: 'correct', attempt_mode: 'independent', difficulty: 2, facet: 'conceptual', grader: 'rule',
+      double_graded: null, needs_review: false, hints_used: 0, explained_before: false, teaching_round: 0,
+      error_tag: null, answer: 'A sample from the population.', solution: null,
+    })),
+  }
+  const { db, tables: rows } = memoryDb(seed)
+  const now = new Date('2026-11-17T18:00:00Z')
+  const learning = await loadLearning(db, { userId: 'u1', tz: 'UTC', today, now })
+  const snapshot = buildSnapshot(data, today, { learning, now })
+  assert.equal(snapshot.sinceLastTime?.sessionId, 1)
+  assert.equal(learning.states.get(1)?.proofs, 2, 'both study contexts still contribute evidence')
+  rows.study_sessions = rows.study_sessions.filter((s) => s.mode === 'exam_practice')
+  const examOnly = await loadLearning(db, { userId: 'u1', tz: 'UTC', today, now })
+  assert.equal(buildSnapshot(data, today, { learning: examOnly, now }).sinceLastTime, null)
+})
+
+test('with the learning loop, old first-try misses cannot displace shared-evidence actions in either Academy plan', async () => {
+  const base = await loadAcademyData(fakeDb(), 'u1')
+  const lessonRows = [40, 41, 42].map((id) => ({
+    id, title: `Legacy lecture ${id}`, created_at: '2026-11-10T12:00:00Z', academy_course_id: 1,
+    script: script(`Legacy lecture ${id}`, ['Standard error', 'Why n matters'], 4),
+  }))
+  const data = {
+    ...base, courses: base.courses.filter((c) => c.id === 1), deadlines: [], lessonRows,
+    lessonRecords: lessonRows.map((l) => ({ id: l.id, title: l.title, createdAt: l.created_at, courseId: 1, script: l.script })),
+    events: lessonRows.flatMap((l) => [0, 1].map((segment_index) => ({
+      course_id: l.id, segment_index, correct: false, time_to_answer_seconds: 20, created_at: `2026-11-16T12:0${segment_index}:00Z`,
+    }))),
+  }
+  const { db } = memoryDb({
+    skills: [{ id: 1, user_id: 'u1', academy_course_id: 1, name: 'Standard error', objective: null, facets: ['conceptual'], status: 'active', merged_into: null, confirmed_at: null, created_at: '2026-11-01T10:00:00Z' }],
+    materials: [], skill_sources: [],
+    study_sessions: [1, 2].map((id) => ({
+      id, user_id: 'u1', academy_course_id: 1, mode: 'quick_check', status: 'completed', active_seconds: 60,
+      started_at: `2026-11-0${id}T12:00:00Z`, last_active_at: `2026-11-0${id}T12:00:00Z`, ended_at: `2026-11-0${id}T12:00:00Z`, summary: null,
+      items: [{ id: `q${id}`, type: 'question', skill_id: 1, difficulty: 2, facet: 'conceptual', prompt: `Explain standard error in case ${id}.` }],
+    })),
+    session_events: [1, 2].map((id) => ({
+      id, user_id: 'u1', skill_id: 1, study_session_id: id, item_id: `q${id}`, created_at: `2026-11-0${id}T12:00:00Z`,
+      verdict: 'correct', attempt_mode: 'independent', difficulty: 2, facet: 'conceptual', grader: 'rule',
+      double_graded: null, needs_review: false, hints_used: 0, explained_before: false, teaching_round: 0,
+      error_tag: null, answer: 'The spread of the sampling distribution.', solution: null,
+    })),
+  })
+  const now = new Date(`${today}T18:00:00Z`)
+  const learning = await loadLearning(db, { userId: 'u1', tz: 'UTC', today, now })
+  assert.equal(learning.states.get(1)?.state, 'review')
+
+  // The compatibility path still generates all three first-try reviews; previously these occupied all plan slots.
+  const legacy = buildSnapshot(data, today)
+  assert.equal(legacy.plan.length, 3)
+  assert.ok(legacy.plan.every((a) => a.kind === 'review'))
+  assert.ok(buildCourseDetail(data, 1, today).plan.every((a) => a.kind === 'review'))
+
+  const snapshot = buildSnapshot(data, today, { learning, now })
+  const detail = buildCourseDetail(data, 1, today, { learning, now })
+  for (const plan of [snapshot.plan, detail.plan]) {
+    assert.deepEqual(plan.map((a) => a.key), ['review-skills-1'])
+    assert.deepEqual(plan[0].session, { courseId: 1, skillIds: [1] })
+  }
+  assert.deepEqual(detail.lessons.map((l) => l.id), [40, 41, 42], 'old lessons remain available to open')
 })

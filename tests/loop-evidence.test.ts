@@ -46,7 +46,7 @@ describe('what a section is told about what its lesson already taught', () => {
     // And it is the very text the section is told without the loop.
     assert.equal(none, sectionBrief({ student: memory([]), skillIds: [7], buildsOn: [], taughtIn: new Map() }))
     // Answers about other skills change nothing about the skills of the unit that was skipped.
-    assert.deepEqual(lines(told([right(3)], [earlier(1, { nearest: true }), earlier(3)])), ['- Skill 3 (this lesson, "The unit before"): one right answer so far, not yet confirmed. Recall it in a sentence or two before relying on it: don\'t assume it is known.'])
+    assert.deepEqual(lines(told([right(3)], [earlier(1, { nearest: true }), earlier(3)])), ['- Skill 3 (this lesson, "The unit before"): one right answer so far, not yet confirmed. Recall it in a sentence or two before relying on it: don\'t assume it is known or missing. Offer further explanation if needed; no automatic remedial lesson.'])
   })
 
   test('each answered skill at the weight its evidence has, with what the section should do about it', () => {
@@ -55,13 +55,13 @@ describe('what a section is told about what its lesson already taught', () => {
       [earlier(1, { nearest: true }), earlier(2, { nearest: true }), earlier(3, { nearest: true }), earlier(4, { nearest: true })],
     )
     assert.deepEqual(lines(text), [
-      '- Skill 1 (this lesson, "The unit before"): one right answer so far, not yet confirmed. Recall it in a sentence or two before relying on it: don\'t assume it is known.',
+      '- Skill 1 (this lesson, "The unit before"): one right answer so far, not yet confirmed. Recall it in a sentence or two before relying on it: don\'t assume it is known or missing. Offer further explanation if needed; no automatic remedial lesson.',
       // One wrong answer is never a diagnosis: it is said as too little, and its mistake is not named.
-      '- Skill 2 (this lesson, "The unit before"): one answer so far, not all right: too little to conclude. Recall it in a sentence or two before relying on it: don\'t assume it is known.',
+      '- Skill 2 (this lesson, "The unit before"): one answer so far, not all right: too little to conclude. Recall it in a sentence or two before relying on it: don\'t assume it is known or missing. Offer further explanation if needed; no automatic remedial lesson.',
       // Missed, explained, missed again: established within one Quick Check, with the mistake that came back.
       '- Skill 3 (this lesson, "The unit before"): confirmed difficulty (missed 2 of their last 2 answers, also after an explanation). Mistakes: "drops the base case" (twice, once after an explanation). Teach what this section needs of it again before relying on it.',
       // A miss that was then put right is never told as a clean right answer.
-      '- Skill 4 (this lesson, "The unit before"): missed once, then answered right with a hint or after an explanation: not yet confirmed. Recall it in a sentence or two before relying on it: don\'t assume it is known.',
+      '- Skill 4 (this lesson, "The unit before"): missed once, then answered right with a hint or after an explanation: not yet confirmed. Recall it in a sentence or two before relying on it: don\'t assume it is known or missing. Offer further explanation if needed; no automatic remedial lesson.',
     ])
     assert.equal(text.includes('reads the tree upside down'), false)
   })

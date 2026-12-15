@@ -80,6 +80,30 @@ describe('one question at a time', () => {
     const screen = checkScreen(elsewhere)
     assert.ok(screen?.kind === 'question' && screen.step.item.id === 'q2')
   })
+
+  test('repeated inconclusive assessments preserve the draft and keep the question open without a solution', () => {
+    let s = run([{ type: 'draft', itemId: 'q1', text: 'My reasoning is still here.' }], opened())
+    const given: Given[] = []
+    for (let attempt = 0; attempt < 3; attempt++) {
+      given.push({ id: 'q1', answer: 'My reasoning is still here.', verdict: 'unclear', final: false, solution: null })
+      s = run([{ type: 'answering' }, answered(given, {
+        uncertain: true,
+        clarify: 'I could not confirm this assessment reliably. Your progress is unchanged; try again.',
+      })], s)
+      const screen = checkScreen(s)
+      assert.ok(screen?.kind === 'question')
+      assert.equal(screen.step.item.id, 'q1')
+      assert.ok(screen.step.answers.every((answer) => answer.solution === null && !answer.final))
+      assert.equal(s.drafts.q1, 'My reasoning is still here.')
+      assert.equal(s.result, null)
+      assert.equal(onceAnswered(s.view!, 'q1'), null)
+      assert.equal(closesOnLeaving(s), false)
+      assert.equal(canExplain(s.view!, 'q1'), false)
+    }
+    s = run([answered([...given, { id: 'q1', answer: 'B', verdict: 'correct' }])], s)
+    assert.equal(checkScreen(s)?.kind, 'feedback')
+    assert.equal(s.view?.current, 'q2')
+  })
 })
 
 describe('after a miss, nothing is written unless the student asks', () => {

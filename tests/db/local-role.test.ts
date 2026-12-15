@@ -269,6 +269,7 @@ describe('lyceo_local, a developer machine’s login on staging', { skip: skipRe
             'it has the server’s time limit',
             'staging has the server functions this branch calls',
             'this login may call them',
+            'staging has the function revisions this branch requires',
             'staging has the tables and columns this branch reads',
             'it cannot read a table',
             'a server function runs end to end',
@@ -350,7 +351,10 @@ describe('lyceo_local, a developer machine’s login on staging', { skip: skipRe
       // say): teach it, or the check would tell developers that staging is behind when it isn't.
       assert.deepEqual(absent, [])
       assert.ok(expected.relations.length >= 50)
-      assert.ok(new Set(expected.relations.map((r) => r.migration)).has(basename(MIGRATIONS.at(-1)!)))
+      assert.ok(new Set([
+        ...expected.relations.map((r) => r.migration),
+        ...(expected.functionRevisions ?? []).map((f) => f.migration),
+      ]).has(basename(MIGRATIONS.at(-1)!)))
     })
 
     test('a staging database one migration behind is named as such, by the server role itself', async () => {
@@ -361,10 +365,25 @@ describe('lyceo_local, a developer machine’s login on staging', { skip: skipRe
         const failed = results.filter((r) => r.result === 'FAIL')
         const previous = expectedOnStaging(migrationFiles.slice(0, -1))
         const missingFunctions = expected.functions.filter((name) => !previous.functions.includes(name))
+        const previousObjects = new Set(previous.relations.map(schemaObjectName))
+        const missingObjects = expected.relations.filter((r) => !previousObjects.has(schemaObjectName(r)))
+        const previousRevisions = new Map(previous.functionRevisions?.map((f) => [f.name, f.revision]))
+        const missingRevisions = expected.functionRevisions?.filter((f) => previousRevisions.get(f.name) !== f.revision) ?? []
         const schemaCheck = 'staging has the tables and columns this branch reads'
         const functionCheck = 'staging has the server functions this branch calls'
-        assert.deepEqual(failed.map((r) => r.check), missingFunctions.length ? [functionCheck, schemaCheck] : [schemaCheck])
-        assert.ok(failed.find((r) => r.check === schemaCheck)?.detail.includes(`not applied on staging: ${last}`))
+        const revisionCheck = 'staging has the function revisions this branch requires'
+        assert.deepEqual(failed.map((r) => r.check), [
+          ...(missingFunctions.length ? [functionCheck] : []),
+          ...(missingRevisions.length ? [revisionCheck] : []),
+          ...(missingObjects.length ? [schemaCheck] : []),
+        ])
+        assert.ok(failed.some((r) => r.detail.includes(`not applied on staging: ${last}`)))
+        // In particular, an older record_attempt exists and is callable but still reveals solutions too early.
+        // A policy-only migration must be detected even when no table or column is missing.
+        if (last === '0022_assessment_clarifications.sql') {
+          assert.equal(missingObjects.length, 0)
+          assert.ok(failed.find((r) => r.check === revisionCheck)?.detail.includes('record_attempt'))
+        }
         for (const name of missingFunctions)
           assert.ok(failed.find((r) => r.check === functionCheck)?.detail.includes(name))
       } finally {

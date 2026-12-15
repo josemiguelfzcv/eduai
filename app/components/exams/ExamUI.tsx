@@ -8,6 +8,45 @@ import { postJSON, patchJSON } from '../../lib/supabase'
 export type Run = (action: string, data?: Record<string, unknown>) => Promise<PracticeView | null>
 export type ExamProps = { exam: DatedDeadline; state: PracticeState; run: Run; busy: string }
 export type Settings = Required<Pick<ExamBlueprint, 'examType' | 'duration'>>
+
+export function SourceProcessingNotice({
+  blueprint,
+  preparing = false,
+}: {
+  blueprint?: ExamBlueprint
+  preparing?: boolean
+}) {
+  const records = blueprint?.sourceProcessing?.sources
+  const known = !!records?.length && records.length === blueprint?.sources.length
+  const sampled = records?.filter((s) => s.mode === 'sampled') ?? []
+  if (known && !sampled.length && !preparing) return null
+  return (
+    <div className="ex-note">
+      <p>
+        {!blueprint
+          ? 'Long materials may be sampled when Lyceo builds your plan.'
+          : !known
+            ? 'This saved plan does not record whether its materials were sampled.'
+            : sampled.length
+              ? `This plan uses text excerpts from ${sampled.length} of ${records!.length} materials.`
+              : 'This saved plan used all available extracted text. New or longer materials may be sampled.'}{' '}
+        Check the topic list against your syllabus. Readiness measures the criteria in your confirmed scope, not
+        whether every topic was extracted from the materials.
+      </p>
+      {known && (
+        <details>
+          <summary>Text used for this plan</summary>
+          <ul>
+            {records!.map((s, i) => (
+              <li key={i}>{s.title} · {s.mode === 'sampled' ? 'Sampled text' : 'Full available text'}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  )
+}
+
 export function day(date: string) {
   return new Date(date.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', {
     month: 'short',

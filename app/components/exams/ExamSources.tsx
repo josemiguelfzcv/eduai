@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { MaterialTypeSelect } from '../learn/MaterialTypeSelect'
 import { assessmentGroup, isMaterialRole, materialTypes, type MaterialRole } from '../../lib/material-types'
-import { sampleText, type ExamBlueprint } from '../../lib/exam-practice'
+import { examSourceLimit, sampleText, type ExamBlueprint } from '../../lib/exam-practice'
 import type { CourseDetail } from '../../lib/academy'
 import { apiFetch, supabase } from '../../lib/supabase'
+import { SourceProcessingNotice } from './ExamUI'
 
 export type ExamSource =
   | { kind: 'material' | 'lesson'; id: number; role: MaterialRole }
@@ -167,7 +168,7 @@ export function ExamSources({
     setError('')
     try {
       const prepared: ExamSource[] = []
-      const limit = Math.min(18000, Math.floor(88000 / sources.length))
+      const limit = examSourceLimit(sources.length)
       for (const source of sources) {
         if (source.kind === 'lesson') {
           prepared.push({ kind: 'lesson', id: source.id, role: source.role })
@@ -417,6 +418,7 @@ export function ExamSources({
           </div>
         </div>
       )}
+      <SourceProcessingNotice blueprint={previous} preparing />
       <footer>
         <button onClick={back}>← Back</button>
         <button

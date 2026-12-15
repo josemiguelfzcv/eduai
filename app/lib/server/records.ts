@@ -1,4 +1,5 @@
 import 'server-only'
+import { STUDY_ANSWER_MAX_CHARS } from '../answer-limits'
 import { HttpError } from './auth'
 import { pgCode, trustedDb, trustedDbConfigured } from './trusted-db'
 
@@ -176,7 +177,7 @@ export async function itemForGrading(userId: string, sessionId: number, itemId: 
       facet: row.facet as PublicItem['facet'],
       public: row.public as Record<string, unknown>,
       key: row.key as ItemKey,
-      /** A final answer exists (anything but a first unclear one). */
+      /** A final answer exists; inconclusive attempts remain open unless a legacy solution was already shown. */
       answered: row.answered as boolean,
       unclearAnswers: Number(row.unclear_answers),
       hintsRevealed: Number(row.hints_revealed),
@@ -226,8 +227,10 @@ export type AttemptFacts = {
 
 /** Stores one graded answer. Whether it counts as independent is derived by the database from these facts. */
 export async function recordAttempt(userId: string, sessionId: number, itemId: string, f: AttemptFacts) {
+  if (f.answer.length > STUDY_ANSWER_MAX_CHARS)
+    throw new HttpError(400, 'Keep your answer to 4,000 characters or fewer. Your answer has not been submitted.')
   const facts = {
-    answer: f.answer.slice(0, 2000),
+    answer: f.answer,
     verdict: f.verdict,
     source: f.source ?? 'quick_check',
     hints_used: f.hintsUsed ?? 0,

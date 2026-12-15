@@ -195,6 +195,13 @@ test('academy planning: dates, progress, ranking, reviews, budgets and summaries
   assert.equal(plan2[0].kind, 'open-review')
   assert.equal(plan2[0].href, '/class/20')
   assert.ok(!plan2.some((a) => a.kind === 'review' && a.lessonId === 10))
+  const navigation = planToday(
+    { today, courses, deadlines, lessons: withReview, legacyReviews: false },
+    { maxActions: 20, minuteBudget: 200 },
+  )
+  assert.ok(navigation.some((a) => a.kind === 'continue' && a.href === '/class/11?part=3'))
+  assert.ok(navigation.some((a) => a.kind === 'start' && a.href === '/class/12'))
+  assert.ok(navigation.some((a) => a.kind === 'open-review' && a.href === '/class/20'))
   assert.equal(
     pendingReview(
       withReview.find((l) => l.id === 10)!,

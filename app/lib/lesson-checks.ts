@@ -47,7 +47,8 @@ export type SectionExpectation = Pick<OutlineSection, 'id' | 'title' | 'kind' | 
   /**
    * The figures the plan gives this section, when the lesson was planned with figures and they are on (none: an
    * empty list). Absent for every other lesson: what it draws is then not compared with any plan. Whatever is here,
-   * a figure is never a reason to rewrite a section: everything said about one is a warning.
+   * a missing or undrawable figure is a warning. A checked numerical contradiction with the teaching text is an
+   * academic error and must be corrected before the section can be kept as finished.
    */
   figures?: PlannedFigure[]
   /**
@@ -388,8 +389,8 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
       message: `The section has ${drawn.length} figures; a section draws its first ${FIGURES_PER_SECTION}, so ${drawn.length - FIGURES_PER_SECTION} of them ${drawn.length - FIGURES_PER_SECTION === 1 ? "isn't" : "aren't"} shown.`,
     })
 
-  // A figure as an instrument: set up before, explained after, with something to move, and saying what the text
-  // says. All of it is worth knowing; none of it is a reason to rewrite.
+  // A visual needs context and an explanation. Movement is useful only when the learning task needs it; a static
+  // comparison is not a defect. A numerical contradiction, unlike these presentation heuristics, must be corrected.
   const said = drawn.length ? saidIn(blocks) : null
   for (const { spec, block } of drawnFigures(blocks)) {
     const place = figurePlace(blocks, block.id)
@@ -397,10 +398,9 @@ export function checkSection(text: string, expect: SectionExpectation): CheckRes
       warnings.push({ code: 'figure-unprepared', message: `A figure comes after only ${place.before} words: the student doesn't yet know what it shows.` })
     if (place.after < FIGURE_FOLLOW_WORDS)
       warnings.push({ code: 'figure-unexplained', message: 'Nothing after a figure says what the student should have found in it.' })
-    if (!figureMoves(spec)) warnings.push({ code: 'figure-still', message: 'A figure gives the student nothing to move: it illustrates, and they cannot try anything.' })
     for (const claim of figureClaims(spec, said!))
       if (claim.verdict === 'contradicts')
-        warnings.push({ code: 'figure-text-mismatch', message: `The text says ${claim.what} is ${claim.said}; the figure computes ${claim.computed}.` })
+        errors.push({ code: 'figure-text-mismatch', message: `The text says ${claim.what} is ${claim.said}; the figure computes ${claim.computed}.` })
   }
 
   // What the plan gave the section against what it draws. The plan chooses and the section may still decide that a

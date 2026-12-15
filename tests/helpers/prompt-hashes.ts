@@ -8,7 +8,8 @@ import type { OutlineSection } from '../../app/lib/written-lesson'
 // The requests Lyceo builds for fixed inputs (the lectures of the figures evaluation, planned and then written
 // section by section at each depth), as hashes. tests/fixtures/prompts-before-figures.json holds them as they were
 // at commit 62a18e7, before figures reached the prompts: the same function, run on that commit's prompt builders.
-// "With LYCEO_FIGURES off nothing changes" is held to those hashes, byte for byte.
+// Plan requests and saved curricula are held to those hashes. Historical section hashes remain a reference:
+// pedagogical instructions may intentionally improve without changing the curriculum or enabling figures.
 //
 // To compute them again from that commit: check it out beside this tree (git worktree add <dir> 62a18e7), import its
 // app/lib/server/prompts-v2.ts and its copy of zod, and call promptHashes with a `keep` made of its own readPlan,

@@ -28,7 +28,7 @@ test('an approved exam opens and grades a round with its blueprint provider afte
     const state = { ...initialPractice('', plan), approved: true, key: null }
     await db.admin`insert into private.exam_practice(user_id,course_id,deadline_id,revision,state)
       values (${student},${course.id},${exam.id},2,${db.admin.json(state)}::jsonb)`
-    const question = { prompt: 'If P(A)=0.5 and P(B|A)=0.4, what is P(A,B)? Explain.', rubric: ['Use the product rule.'],
+    const question = { prompt: 'If P(A)=0.5 and P(B|A)=0.4, what is P(A,B)? Explain.', facet: 'procedural', rubric: ['Use the product rule.'],
       solution: 'Multiply 0.5 by 0.4 to obtain 0.2.', hint: 'Think about conditional probability.' }
     const judgment = { ambiguity: 'none', points: [{ point: question.rubric[0], met: true, evidence: 'multiply' }],
       errorTag: '', feedback: 'Your product gives the joint probability.', confidence: 0.9 }
@@ -39,7 +39,8 @@ test('an approved exam opens and grades a round with its blueprint provider afte
     const seen = fakeModels({ openai: [
       { status: 403, error: 'fixture provider detail' }, { text: JSON.stringify({ ...question, rubric: [] }) },
       { text: JSON.stringify(question) }, { text: JSON.stringify(judgment) }, { text: JSON.stringify(judgment) },
-      { text: JSON.stringify(secondQuestion) }, { text: JSON.stringify(missed) }, { text: JSON.stringify(judgment) },
+      { text: JSON.stringify(secondQuestion) }, { text: JSON.stringify(missed) }, { text: JSON.stringify(missed) },
+      { text: JSON.stringify(judgment) },
     ] })
     const modelFetch = globalThis.fetch
     globalThis.fetch = async (input, init) => {
@@ -73,6 +74,7 @@ test('an approved exam opens and grades a round with its blueprint provider afte
     const after = await graded.json()
     assert.equal(graded.status, 200, after.error)
     assert.equal(after.state.history[0].verdict, 'correct')
+    assert.equal(after.state.history[0].facet, 'procedural')
     assert.equal(after.state.current, null)
     assert.equal(after.version, 4)
     assert.equal(seen.length, 5) // one denied, one incomplete, one question, two independent gradings

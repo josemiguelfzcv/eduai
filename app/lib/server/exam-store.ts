@@ -63,7 +63,13 @@ export async function savedExamPlans({ user, db }: Awaited<ReturnType<typeof req
         (p.document->'mock') is not null as mock,
         (select jsonb_agg(jsonb_build_object(
            'skill',x->'skill','phase',x->'phase','level',x->'level','assisted',x->'assisted',
-           'retry',x->'retry','verdict',x->'verdict','prompt',x->'prompt'
+           'retry',x->'retry','clarification',x->'clarification','repeated',x->'repeated',
+           'questionId',x->'questionId','grading',x->'grading','facet',x->'facet',
+           'kind',coalesce(x->>'kind',case
+             when x->>'mockId' is not null and x ? 'answer' and btrim(coalesce(x->>'answer',''))='' then 'omission'
+             when x->>'assisted'='true' and btrim(coalesce(x->>'answer',''))='' and coalesce(x->>'correction','')<>'' then 'solution_view'
+             else 'response' end),
+           'verdict',x->'verdict','prompt',x->'prompt'
          ) order by n) from jsonb_array_elements(p.document->'history') with ordinality as attempts(x,n)) as history
         from jsonb_to_recordset(${sql.json(exams.map((e) => ({ id: e.id, course: e.courseId })))}::jsonb) as e(id bigint, course bigint)
         cross join lateral private.exam_practice_step(${user.id}::uuid, e.id, e.course, 'read', 0, null, null) p

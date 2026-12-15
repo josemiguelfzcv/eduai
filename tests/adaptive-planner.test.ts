@@ -81,16 +81,19 @@ describe('what the planner is asked, for one student', () => {
     assert.match(system, /Plan every idea the lecture teaches, in its notation, so nothing examinable is left out or changed\. They are not a script/)
     for (const field of ['buildsOn', 'attention', 'attentionWhy', 'confront']) assert.match(system, new RegExp(`  - ${field}: `), field)
     assert.match(system, /Only mistakes quoted below, never one you suppose\./)
-    assert.match(system, /what was only read, or answered once, establishes nothing/)
+    assert.match(system, /"standard" otherwise, including an unanswered or skipped checkpoint/)
+    assert.match(system, /A reading or presentation preference is not evidence of ability/)
     assert.match(system, /Brief shortens the path, never the content/)
     assert.match(system, /Reading an earlier lecture is not knowing it/)
     assert.doesNotMatch(system, /- figures: /)
   })
 
-  test('the foundations are for what this student is not established to have', async () => {
+  test('foundations support a complete lecture without treating missing evidence as a deficit', async () => {
     const { system } = (await dryRun(student('S2'))).plan
-    assert.match(system, /the foundations \(kind "foundations"\): the background this lecture relies on that this student is not established to have/)
-    assert.match(system, /what their answers confirm is recalled in a sentence where it is used, with no section of its own/)
+    assert.match(system, /background essential to understanding this lecture from scratch, or repair an observed prerequisite difficulty/)
+    assert.match(system, /Background already taught but not checked gets a brief reminder/)
+    assert.match(system, /missing evidence does not justify repeating a whole earlier lesson/)
+    assert.match(system, /What their answers confirm is recalled in a sentence where it is used, with no section of its own/)
     assert.match(system, /its reading time by the attention its concepts get/)
   })
 

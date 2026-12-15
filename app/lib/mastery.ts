@@ -1,11 +1,13 @@
-// Mastery policy v1: what a student's answers say about each skill. Pure, so the server, the closure and the tests
+// Provisional mastery policy: what a student's answers say about each skill. Pure, so the server, the closure and the tests
 // all read the same rules. Decisions are recomputed from the evidence every time; changing the policy changes no data.
+// The counts and review intervals are operational defaults to evaluate, not validated measures of knowledge or
+// universal retention schedules. A model agreement records agreement, not independent verification of correctness.
 //
 //   Confirmed        2+ answers on the student's own, on 2+ different days, at least one of medium difficulty, and
 //                    one application answer if the skill involves application. Only answers graded by a rule, or by
 //                    two model gradings that agreed, count.
 //   Needs practice   the last answer was wrong, or 2 of the last 3 were.
-//   Review           confirmed, and 7, 14, then 28 days have passed since the last answer.
+//   Review           confirmed, and 7, 14, then 28 days have passed since the last eligible independent success.
 //   Learning         some evidence, not yet confirmed. Answers with help count as practice, never as proof.
 //   New              no evidence yet.
 //
@@ -13,8 +15,14 @@
 
 import { daysBetween } from './academy'
 
-export const POLICY_VERSION = 'v1' as const
-const REVIEW_INTERVALS = [7, 14, 28]
+export const MASTERY_POLICY = {
+  version: 'v1.1',
+  status: 'provisional',
+  independentAnswers: 2,
+  independentDays: 2,
+  reviewIntervals: [7, 14, 28],
+} as const
+export const POLICY_VERSION = MASTERY_POLICY.version
 
 export type Facet = 'conceptual' | 'procedural' | 'application'
 export type Verdict = 'correct' | 'partial' | 'incorrect' | 'unclear'
@@ -30,6 +38,9 @@ export type Evidence = {
   day: string
   verdict: Verdict
   mode: 'independent' | 'assisted'
+  /** Explicit help facts when a source also distinguishes familiar questions from assisted work. */
+  assisted?: boolean
+  repeated?: boolean
   difficulty: number
   facet: Facet
   grader: string | null
@@ -60,11 +71,13 @@ export type SkillState = {
   reason: string
   /** What would move the skill forward, said as the next step. Null when nothing is missing. */
   next: string | null
-  /** Independent, reliably graded correct answers. */
+  /** Independent correct answers eligible under the current grading policy, not a certainty estimate. */
   proofs: number
   proofDays: string[]
   answers: number
   lastAnswerDay: string | null
+  /** The last eligible independent success; assisted practice never moves the review clock. */
+  lastIndependentDay: string | null
   lastVerdict: Verdict | null
   lastHelp: Help | null
   wrongOfLast3: number
@@ -72,9 +85,12 @@ export type SkillState = {
   reviewDueOn: string | null
   /** Answers left out because their grading was uncertain. */
   uncertain: number
+  /** Assessment provenance, kept separate from the student's knowledge state. Agreement is not a guarantee. */
+  assessment: { ruleChecked: number; modelAgreement: number; pending: number; unclear: number }
   /** What confirming still needs: an answer without help, one on another day, a medium or an application one. */
   missing: 'independent' | 'another_day' | 'medium' | 'application' | null
   policyVersion: typeof POLICY_VERSION
+  policyStatus: typeof MASTERY_POLICY.status
 }
 
 /** 'Nov 21' from '2026-11-21'. */
@@ -109,14 +125,37 @@ export function helpOf(e: Pick<Evidence, 'hintsUsed' | 'explainedBefore' | 'teac
   return 'none'
 }
 
-/** Graded by a rule, or by two model gradings that agreed. */
-export function reliablyGraded(e: Pick<Evidence, 'grader' | 'doubleGraded' | 'needsReview'>) {
-  if (e.needsReview) return false
-  return e.grader === 'rule' || (e.grader === 'model' && e.doubleGraded === true)
+export type AssessmentBasis = 'rule_checked' | 'model_agreement' | 'pending'
+
+/** How the verdict was obtained. Two model calls agreeing do not establish its accuracy. */
+export function assessmentBasis(e: Pick<Evidence, 'grader' | 'doubleGraded' | 'needsReview'>): AssessmentBasis {
+  if (e.needsReview) return 'pending'
+  if (e.grader === 'rule') return 'rule_checked'
+  if (e.grader === 'model' && e.doubleGraded === true) return 'model_agreement'
+  return 'pending'
+}
+
+/** Eligibility under this provisional policy, not confidence in the grader or the student. */
+export function gradeEligibleForEvidence(e: Pick<Evidence, 'grader' | 'doubleGraded' | 'needsReview'>) {
+  return assessmentBasis(e) !== 'pending'
+}
+
+/** @deprecated Use gradeEligibleForEvidence: this is a policy gate, not a reliability guarantee. */
+export const reliablyGraded = gradeEligibleForEvidence
+
+export function isIndependentEvidence(e: Pick<Evidence, 'mode' | 'hintsUsed' | 'explainedBefore' | 'teachingRound' | 'assisted' | 'repeated'>) {
+  return e.mode === 'independent' && helpOf(e) === 'none' && e.assisted !== true && e.repeated !== true
+}
+
+/** Familiarity excludes fresh proof but does not, by itself, show a need for hints or explanations. */
+export function receivedAssistance(e: Pick<Evidence, 'mode' | 'hintsUsed' | 'explainedBefore' | 'teachingRound' | 'assisted' | 'repeated'>) {
+  if (helpOf(e) !== 'none') return true
+  if (e.assisted !== undefined) return e.assisted
+  return e.mode === 'assisted' && e.repeated !== true
 }
 
 export function isProof(e: Evidence) {
-  return e.mode === 'independent' && e.verdict === 'correct' && reliablyGraded(e)
+  return isIndependentEvidence(e) && e.verdict === 'correct' && gradeEligibleForEvidence(e)
 }
 
 /** The day the conditions were first all met, walking the proofs in order; null if they never were. */
@@ -127,8 +166,8 @@ function confirmedOnDay(proofs: Evidence[], facets: Facet[]) {
     seen.push(p)
     const days = new Set(seen.map((s) => s.day))
     if (
-      seen.length >= 2 &&
-      days.size >= 2 &&
+      seen.length >= MASTERY_POLICY.independentAnswers &&
+      days.size >= MASTERY_POLICY.independentDays &&
       seen.some((s) => s.difficulty >= 2) &&
       (!needsApplication || seen.some((s) => s.facet === 'application'))
     )
@@ -145,12 +184,25 @@ export function skillState(skill: { id: number; facets: Facet[] }, evidence: Evi
   const sorted = [...evidence].sort((x, y) => x.at.localeCompare(y.at))
   const uncertain = sorted.filter((e) => e.verdict !== 'unclear' && e.needsReview).length
   const answers = sorted.filter((e) => e.verdict !== 'unclear' && !e.needsReview)
+  const assessed = answers.filter(gradeEligibleForEvidence)
   const proofs = answers.filter(isProof)
   const proofDays = [...new Set(proofs.map((p) => p.day))]
   const last = answers[answers.length - 1] ?? null
-  const last3 = answers.slice(-3)
+  const lastAssessed = assessed[assessed.length - 1] ?? null
+  const lastIndependent = proofs[proofs.length - 1] ?? null
+  const last3 = assessed.slice(-3)
   const wrong = last3.filter((e) => e.verdict === 'incorrect').length
   const confirmedOn = confirmedOnDay(proofs, skill.facets)
+  const assessment = { ruleChecked: 0, modelAgreement: 0, pending: 0, unclear: 0 }
+  for (const e of sorted) {
+    if (e.verdict === 'unclear') assessment.unclear++
+    else {
+      const basis = assessmentBasis(e)
+      if (basis === 'rule_checked') assessment.ruleChecked++
+      else if (basis === 'model_agreement') assessment.modelAgreement++
+      else assessment.pending++
+    }
+  }
 
   const base = {
     skillId: skill.id,
@@ -158,14 +210,17 @@ export function skillState(skill: { id: number; facets: Facet[] }, evidence: Evi
     proofDays,
     answers: answers.length,
     lastAnswerDay: last?.day ?? null,
+    lastIndependentDay: lastIndependent?.day ?? null,
     lastVerdict: last?.verdict ?? null,
     lastHelp: last ? helpOf(last) : null,
     wrongOfLast3: wrong,
     confirmedOn,
     reviewDueOn: null as string | null,
     uncertain,
+    assessment,
     missing: null as SkillState['missing'],
     policyVersion: POLICY_VERSION,
+    policyStatus: MASTERY_POLICY.status,
   }
 
   if (!last) {
@@ -177,7 +232,7 @@ export function skillState(skill: { id: number; facets: Facet[] }, evidence: Evi
     }
   }
 
-  if (last.verdict === 'incorrect' || wrong >= 2) {
+  if (lastAssessed?.verdict === 'incorrect' || wrong >= 2) {
     const reason =
       wrong >= 2
         ? wrong === last3.length
@@ -192,16 +247,20 @@ export function skillState(skill: { id: number; facets: Facet[] }, evidence: Evi
     const medium = establishing.filter((p) => p.difficulty >= 2).length
     const days = [...new Set(establishing.map((p) => p.day))].slice(-3)
     const reviews = proofDays.filter((d) => d > confirmedOn).length
-    const interval = REVIEW_INTERVALS[Math.min(reviews, REVIEW_INTERVALS.length - 1)]
-    const dueOn = addDays(last.day, interval)
-    const ago = daysBetween(last.day, today)
+    const intervals = MASTERY_POLICY.reviewIntervals
+    const interval = intervals[Math.min(reviews, intervals.length - 1)]
+    // Looking at a solution, using a hint, an uncertain grade or a partial answer is useful practice, but none
+    // demonstrates successful independent recall. Preserve earlier evidence and its original review deadline.
+    const recalledOn = lastIndependent!.day
+    const dueOn = addDays(recalledOn, interval)
+    const ago = daysBetween(recalledOn, today)
     if (today >= dueOn) {
       return {
         ...base,
         reviewDueOn: dueOn,
         state: 'review',
         reason: reviews ? `Your last review was ${ago} days ago.` : `You confirmed it ${ago} days ago.`,
-        next: 'A quick question keeps it.',
+        next: 'Try a new question without help.',
       }
     }
     const mediumClause =
@@ -221,14 +280,18 @@ export function skillState(skill: { id: number; facets: Facet[] }, evidence: Evi
 
   // Learning: some evidence, not confirmed yet. Say what's there, then the next step.
   if (proofs.length === 0) {
-    const helped = answers.filter((e) => e.verdict === 'correct' && e.mode === 'assisted')
-    const unconfirmedGrade = answers.some((e) => e.verdict === 'correct' && e.mode === 'independent')
+    const helped = answers.filter((e) => e.verdict === 'correct' && !isIndependentEvidence(e))
+    const unconfirmedGrade = answers.some((e) => e.verdict === 'correct' && isIndependentEvidence(e))
     let reason: string
-    if (unconfirmedGrade) reason = 'You got it on your own, but that grade needs a second check to count.'
+    if (unconfirmedGrade) reason = 'Your independent answer was marked correct; its grade still needs verification.'
     else if (helped.length) {
-      const how = helpOf(helped[helped.length - 1])
-      reason = how === 'hint' ? 'Solved with a hint so far.' : 'Solved after an explanation so far.'
-    } else if (answers.some((e) => e.verdict === 'partial')) reason = 'Partly right so far.'
+      const last = helped[helped.length - 1]
+      const how = helpOf(last)
+      reason = how === 'hint' ? 'Solved with a hint so far.'
+        : how === 'explanation' ? 'Solved after an explanation so far.'
+          : receivedAssistance(last) ? 'Solved with help so far.' : 'Solved a familiar question so far.'
+    } else if (!assessed.length) reason = 'Your answer is recorded; its grade still needs verification.'
+    else if (assessed.some((e) => e.verdict === 'partial')) reason = 'Partly right so far.'
     else reason = 'Practiced so far.'
     return {
       ...base,
@@ -243,7 +306,7 @@ export function skillState(skill: { id: number; facets: Facet[] }, evidence: Evi
     proofs.length === 1
       ? `One answer on your own so far (${shortDay(proofs[0].day)}).`
       : `${capital(count(proofs.length))} answers on your own so far (${listDays(proofDays.slice(-3))}).`
-  if (proofDays.length < 2 || proofs.length < 2)
+  if (proofDays.length < MASTERY_POLICY.independentDays || proofs.length < MASTERY_POLICY.independentAnswers)
     return { ...base, state: 'learning', reason, next: 'One more on another day confirms it.', missing: 'another_day' }
   if (!proofs.some((p) => p.difficulty >= 2))
     return { ...base, state: 'learning', reason, next: 'One medium question confirms it.', missing: 'medium' }

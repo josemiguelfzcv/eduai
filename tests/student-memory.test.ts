@@ -86,6 +86,26 @@ describe('absence of evidence, weak evidence and what is established are kept ap
     // With help it is practice, never proof.
     assert.equal(of([helped('2026-11-26', 'hint'), helped('2026-11-30', 'explanation')]).known, 'weak')
   })
+
+  test('unverified verdicts cannot establish a misconception or an independent success', () => {
+    const pending = { grader: 'model', doubleGraded: null } as const
+    const missed = of([wrong('2026-11-20', 'wrong subtree', pending), wrong('2026-11-21', 'wrong subtree', pending)])
+    assert.equal(missed.answers, 2, 'the attempts are still recorded')
+    assert.equal(missed.difficulty, 'weak')
+    assert.deepEqual(missed.errors, [])
+    assert.equal(missed.missedOfLast3, 0)
+    const m = of([right('2026-11-26'), right('2026-11-30'), wrong('2026-12-01', 'wrong subtree', pending)])
+    assert.equal(m.state, 'confirmed')
+    assert.equal(m.known, 'established')
+    assert.deepEqual(m.errors, [])
+  })
+
+  test('assistance facts prevent contradictory mode flags from becoming independent facet evidence', () => {
+    const m = of([right('2026-11-26', { hintsUsed: 1 }), right('2026-11-30', { explainedBefore: true })])
+    assert.equal(m.known, 'weak')
+    assert.equal(m.facets.procedural.right, 0)
+    assert.equal(m.help, 'dependent')
+  })
 })
 
 describe('mistakes', () => {
@@ -121,6 +141,19 @@ describe('mistakes', () => {
 })
 
 describe('help, and the kind of question', () => {
+  test('familiar questions without help do not imply dependence on hints or increased support', () => {
+    const repeated = ['2026-11-20', '2026-11-24', '2026-11-26'].map((day) =>
+      right(day, { mode: 'assisted', assisted: false, repeated: true }),
+    )
+    const memory = studentMemory({ today: TODAY, profile: NOBODY, skills: [SKILL], evidence: repeated })
+    assert.equal(memory.help, 'none')
+    assert.equal(memory.skills[0].help, 'none')
+    assert.equal(memory.support, 'standard')
+    assert.equal(memory.skills[0].facets.procedural.right, 0, 'familiarity is still not fresh independent evidence')
+    const withHelp = repeated.map((e) => ({ ...e, assisted: true }))
+    assert.equal(studentMemory({ today: TODAY, profile: NOBODY, skills: [SKILL], evidence: withHelp }).help, 'dependent')
+  })
+
   test('right only with a hint or after an explanation, at least twice, is dependence on help', () => {
     assert.equal(of([helped('2026-11-20', 'hint')]).help, 'some')
     assert.equal(of([helped('2026-11-20', 'hint'), helped('2026-11-24', 'explanation')]).help, 'dependent')

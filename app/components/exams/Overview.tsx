@@ -4,6 +4,9 @@ import { useState, type ReactNode } from 'react'
 import { MathText } from '../MathText'
 import {
   examMetrics,
+  assessedResponse,
+  examEvidenceLabel,
+  readinessCriteria,
   topicProgress,
   skillProof,
   roundAttempts,
@@ -17,7 +20,7 @@ import {
   type PracticeState,
 } from '../../lib/exam-practice'
 import { score } from '../../lib/exam-mock'
-import { day, Ring, Icon, Bar, Modal, Laurel, type ExamProps } from './ExamUI'
+import { day, Ring, Icon, Bar, Modal, Laurel, SourceProcessingNotice, type ExamProps } from './ExamUI'
 
 type Browse = (tab?: string, name?: string) => void
 type Practice = (ids: number[], mode?: Round['phase']) => void
@@ -78,7 +81,7 @@ export function Overview({
     ? phase === 'cumulative'
       ? 'Cumulative practice'
       : roundTitle(state, next)
-    : 'All topics mastered'
+    : 'All scope criteria demonstrated'
   const stages = [
     {
       key: 'topic',
@@ -110,7 +113,11 @@ export function Overview({
   let kicker = 'Exam practice'
   let description = 'Test yourself under exam conditions.'
   if (continuing) {
-    kicker = state.current?.retry ? 'Retry your question' : 'Continue your round'
+    kicker = state.current?.clarification
+      ? 'Clarify your answer'
+      : state.current?.retry
+        ? 'Retry your question'
+        : 'Continue your round'
     description = 'Question ' + number + ' of ' + total
     if (!state.current) description += ' · Feedback'
     if (scope !== title) description += ' · ' + scope
@@ -126,7 +133,7 @@ export function Overview({
       'Independent accuracy',
       pct(m.independentCorrect, m.independentAttempts),
       'target',
-      'Correct answers divided by all graded answers without hints, retries or outside help.',
+      'Correct answers divided by assessed responses without hints, worked solutions, guidance or outside help. Clarifying an inconclusive answer without help remains independent. This measures answer performance, not coverage of the exam.',
     ],
     [
       'Topic coverage',
@@ -138,13 +145,13 @@ export function Overview({
       'Assistance rate',
       pct(m.assisted, m.attempts),
       'bulb',
-      'Share of graded answers using a hint, solution, retry, guidance or outside help.',
+      'Share of assessed responses using a hint, a retry after feedback, guidance or outside help. Viewing a solution alone is a learning action, not a graded answer.',
     ],
     [
       'Exam-level practice',
       pct(m.examLevel, m.attempts),
       'chart',
-      'Share of graded answers at exam difficulty. Foundation questions help you learn and cannot confirm mastery.',
+      'Share of assessed responses at the exam difficulty inferred from your selected materials. Foundation questions support learning and cannot confirm exam-level demonstration.',
     ],
   ] as const
   return (
@@ -180,7 +187,7 @@ export function Overview({
                 How is this measured?
               </>
             ) : (
-              m.mastered + ' of ' + count(m.total, 'skill') + ' mastered'
+              m.mastered + ' of ' + count(m.total, 'skill') + ' demonstrated'
             )}
           </button>
         </div>
@@ -199,6 +206,7 @@ export function Overview({
           </button>
         </div>
       </div>
+      <SourceProcessingNotice blueprint={state.blueprint} />
       {graded && (
         <div className="ex-metrics">
           {stats.map(([label, value, icon]) => (
@@ -214,7 +222,7 @@ export function Overview({
       )}
       <div className="ex-roadmap">
         <section>
-          <h2>{graded ? 'Topic mastery' : 'Exam topics'}</h2>
+          <h2>{graded ? 'Evidence by topic' : 'Exam topics'}</h2>
           {!graded && (
             <small>
               {count(topics.length, 'topic')} · {count(m.total, 'skill')}
@@ -229,7 +237,6 @@ export function Overview({
                   key={t.name}
                   className="link ex-subject"
                   data-current={upFirst}
-                  data-weak={graded && t.attempted && t.percent < 50}
                   onClick={() => review('All Topics', t.name)}
                 >
                   <span className="ex-marker" data-done={mastered} aria-hidden="true">
@@ -343,12 +350,19 @@ export function Overview({
           ) : info === 'Exam Readiness' ? (
             <>
               <p>
-                {m.mastered} of {count(m.total, 'skill')} mastered across the entire exam.
+                {m.mastered} of {count(m.total, 'skill')} demonstrated across the confirmed exam scope.
               </p>
               <p>
-                Each skill needs two different correct, independent exam-level answers, including one in cumulative
-                practice or a mock exam. A missed or assisted exam-level attempt restarts that skill’s streak. Retries
-                and inconclusive grades do not change mastery.
+                Each skill needs {readinessCriteria.distinctQuestions} different correct, independent exam-level answers,
+                including a fresh question in cumulative practice or a mock exam. A graded independent error can identify
+                a skill to revisit. Help, worked solutions, omissions and inconclusive grades preserve earlier evidence.
+                Repeating a solved question does not add a new demonstration.
+              </p>
+              <p>
+                A 100% result means the criteria for the confirmed scope are fulfilled; it does not establish that
+                every topic was extracted from your materials. This percentage is not a predicted exam score. Difficulty is inferred
+                from your course materials. Demonstrating a skill in one session does not establish lasting retention;
+                that needs a later independent check.
               </p>
             </>
           ) : (
@@ -360,6 +374,12 @@ export function Overview({
         <p className="ex-note">
           {state.blueprint.omittedSkills} proposed skills lacked supporting evidence. Review the full plan against your
           syllabus.
+        </p>
+      )}
+      {state.blueprint.knowledgeSync?.status === 'partial' && (
+        <p className="ex-note">
+          Some exam skills are not yet linked to your course Knowledge Tree. Exam Readiness still includes every skill
+          in this exam.
         </p>
       )}
       {state.blueprint.readingNotes?.map((n, i) => (
@@ -480,8 +500,9 @@ export function Review({
       return (
         <details key={i}>
           <summary>
-            {skills[e.skill].name} · {e.verdict}
-            {e.retry ? ' · retry' : e.assisted ? ' · assisted' : ''}
+            {skills[e.skill].name} · {examEvidenceLabel(e)}
+            {e.clarification ? ' · clarified answer' : e.retry ? ' · practice retry' : e.assisted ? ' · assisted' : ''}
+            {e.repeated ? ' · familiar question' : ''}
             {e.marked ? ' · saved' : ''}
           </summary>
           <MathText text={e.prompt} />
@@ -577,7 +598,7 @@ export function Review({
                 return (
                   <details key={ids[0]}>
                     <summary>
-                      {e.mockId ? 'Mock exam' : phaseNames[e.phase]} · {day(e.at)} · {ids.length} answers
+                      {e.mockId ? 'Mock exam' : phaseNames[e.phase]} · {day(e.at)} · {ids.length} activities
                     </summary>
                     {result >= 0 && <button onClick={() => results(result)}>Review results</button>}
                     {attempts(ids)}
@@ -643,7 +664,7 @@ export function Review({
                         </span>
                         <Bar n={t.percent} />
                         <small>
-                          {t.percent}% mastered{' '}
+                          {t.percent}% demonstrated{' '}
                           {tab === 'Full Plan'
                             ? t.complete
                               ? '· Round complete'
@@ -667,7 +688,7 @@ export function Review({
                           <h3>{skills[i].name}</h3>
                           <small>
                             {skillProof(history, i).mastered
-                              ? 'Mastered'
+                              ? 'Demonstrated'
                               : skillProof(history, i).count
                                 ? 'Needs cumulative confirmation'
                                 : 'Needs independent evidence'}
@@ -708,7 +729,7 @@ export function Checkpoint({
     round,
     blueprint: { skills },
   } = state
-  const rows = roundAttempts(state).filter((e) => e.verdict !== 'unclear' && !e.retry)
+  const rows = roundAttempts(state).filter((e) => assessedResponse(e) && (!e.retry || e.clarification))
   const right = rows.filter((e) => e.verdict === 'correct').length
   const gaps = round.skills.filter((i) => !skillProof(state.history, i).count)
   const [choice, choose] = useState(gaps.length ? 'targeted' : 'next')
@@ -735,16 +756,16 @@ export function Checkpoint({
                 {right} of {rows.length} correct
               </h2>
               <p>
-                {round.skills.filter((i) => skillProof(state.history, i).mastered).length} mastered ·{' '}
+                {round.skills.filter((i) => skillProof(state.history, i).mastered).length} demonstrated ·{' '}
                 {
                   round.skills.filter((i) => {
                     const p = skillProof(state.history, i)
                     return p.count && !p.mastered
                   }).length
                 }{' '}
-                to confirm · {gaps.length} gaps
+                to confirm · {gaps.length} pending evidence
               </p>
-              <small>Graded attempts, excluding retries</small>
+              <small>Assessed responses, excluding retries after feedback</small>
             </div>
           </div>
           <h3 className="ex-breakdown">Skill breakdown</h3>
@@ -754,7 +775,7 @@ export function Checkpoint({
               <div className="ex-line" key={i}>
                 <b>{skills[i].name}</b>
                 <span>
-                  {proof.mastered ? '✓ Mastered' : proof.count ? 'Confirm in mixed practice' : 'Needs review'}
+                  {proof.mastered ? '✓ Demonstrated' : proof.count ? 'Confirm in mixed practice' : 'Pending independent evidence'}
                 </span>
               </div>
             )

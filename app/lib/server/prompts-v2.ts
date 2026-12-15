@@ -231,12 +231,12 @@ function adaptivePlanSystem(opts: { graded: boolean; figures?: boolean }) {
 Plan a written lesson that teaches this lecture to this student, so they understand it, not only read it. The course's materials set what the lesson covers: its scope, its requirements, its conventions and its objectives. Plan every idea the lecture teaches, in its notation, so nothing examinable is left out or changed. They are not a script: how the lesson teaches (its order, its examples and analogies, the background it gives, where it slows down) is yours to decide, from your own knowledge of the field, from what the course has already taught and from what is established about this student, both given below. Study the lecture, the course so far and the student first, then plan:
 - concepts: the ideas the student must understand, in teaching order: what builds on what, which need not be the lecture's order. For each: its name as a syllabus would name it, what it depends on (earlier concepts by their exact names, or prior knowledge the lecture assumes), the definition or result at its core in the lecture's notation, the mistakes students most often make with it, how you will make it click for this student (the simplest example, analogy or route in: your own when it beats the lecture's, from their field where that fits, or one an earlier lecture already worked), and the example the lecture itself uses for it, if any, with whether the course relies on that example. Then, from the evidence about this student:
   - buildsOn: the ids of the earlier lectures' skills (given below in square brackets) this concept builds on. Only ids given below.
-  - attention: "extra" when the student has an established difficulty with it or with something it builds on; "brief" when their answers confirm they can already do it; "standard" otherwise, and always when nothing is established about it (what was only read, or answered once, establishes nothing). Brief shortens the path, never the content: the concept is still stated with its result, and taught.
+  - attention: "extra" when the student has an established difficulty with it or with something it builds on; "brief" when their answers confirm they can already do it; "standard" otherwise, including an unanswered or skipped checkpoint. A reading or presentation preference is not evidence of ability. Brief shortens the path, never the content: the concept is still stated with its result, and taught.
   - attentionWhy: the evidence for that choice, in a few words; empty for "standard".
   - confront: the mistakes of this student, among those quoted below, that teaching this concept must take on, copied word for word. Only mistakes quoted below, never one you suppose.${opts.figures ? `\n${figuresBulletAdaptive()}` : ''}
 - notation: every symbol the lecture uses and what it means there, exactly as the lecture writes it. Where an earlier lecture wrote the same thing differently, keep this lecture's symbol and say so in its meaning.
 - orientation: what a professor would establish before teaching anything: the problem the lecture solves, in plain words; why it matters; what the student needs to know already, naming what earlier lectures of this course taught of it; how the main concepts connect (by their exact names, in teaching order); what the student will be able to explain or do by the end; the clearest concrete example, motivating problem, analogy or application to open with (the lecture's own if it is clear, or a simpler one of yours: say which); and the pages all this draws on. What you say about the lecture must be in it.
-- sections: between 4 and 9, in teaching order. The first is the introduction (kind "introduction"): it orients the student using the orientation, teaches no concept formally (no concepts of its own), and takes 3 to 5 minutes. After it, each section is responsible for one or two concepts (their exact names) and comes after every concept they depend on. Give the lecture pages it draws on, whether it must work an example with concrete numbers, and its reading time by the attention its concepts get: about 3 minutes for a light idea or one taught briefly, up to 12 for a hard derivation or one that needs extra attention. After the introduction come the foundations (kind "foundations"): the background this lecture relies on that this student is not established to have, taught from standard knowledge of the field and from what earlier lectures taught. What they have an established difficulty with, and what was taught but never checked, is taught there properly; what their answers confirm is recalled in a sentence where it is used, with no section of its own. Plan a foundations section only when something needs one. End with a short section that ties the ideas together.
+- sections: between 4 and 9, in teaching order. The first is the introduction (kind "introduction"): it orients the student using the orientation, teaches no concept formally (no concepts of its own), and takes 3 to 5 minutes. After it, each section is responsible for one or two concepts (their exact names) and comes after every concept they depend on. Give the lecture pages it draws on, whether it must work an example with concrete numbers, and its reading time by the attention its concepts get: about 3 minutes for a light idea or one taught briefly, up to 12 for a hard derivation or one that needs extra attention. After the introduction, a foundations section may teach background essential to understanding this lecture from scratch, or repair an observed prerequisite difficulty. Background already taught but not checked gets a brief reminder where it is needed, with further explanation available on request; missing evidence does not justify repeating a whole earlier lesson. What their answers confirm is recalled in a sentence where it is used, with no section of its own. End with a short section that ties the ideas together.
 Every concept is taught by exactly one section, and every skill below by at least one. Reading an earlier lecture is not knowing it: rely only on what the student's answers establish, and when nothing is established, plan for a capable newcomer.${opts.graded ? '\nThis material is a graded assignment: plan lessons on the ideas it practices; never on solving its problems.' : ''}`
 }
 
@@ -685,20 +685,20 @@ const KIND_RULE: Partial<Record<SectionKind, string>> = {
  * depth, and so are the checks.
  */
 export const DEPTH_RULES: Record<TechnicalDepth, string> = {
-  low: `Technical depth: Low (intuitive). The student is meeting this material for the first time.
+  low: `Technical depth: Low (intuitive). Favor an intuitive presentation.
 - Start from motivation and intuition: what the idea is for, through a simple, familiar example of your own or an everyday analogy, before any definition.
 - Explain each unfamiliar term in plain words before relying on it, say what every symbol stands for the first time it appears, and teach the background a step needs when the student may not have it.
 - Bring the mathematics in progressively: the idea in words, then a small case with easy numbers, then the general formula. Show every intermediate step of a derivation, with a short reason for each.
 - Tie each abstract definition back to the example.`,
-  medium: `Technical depth: Medium (balanced). The student has some familiarity with the area.
+  medium: `Technical depth: Medium (balanced). Balance intuitive and formal presentation.
 - Balance intuition, formal statements, mathematics and applications: motivate each definition in a sentence or two, then state it precisely.
 - Include the worked examples and the essential derivations, with the steps a university student needs. Use an example of your own whenever it makes the idea clearer than the lecture's.
 - Keep university-level rigor: precise statements, and the assumptions where they matter.`,
-  high: `Technical depth: High (technical). The student is comfortable with the foundations.
+  high: `Technical depth: High (technical). Favor a concise, formal presentation.
 - Lead with precise, formal definitions and statements in the lecture's notation; keep the motivation to a sentence or two.
 - Include the relevant derivations in full, stating the assumptions each step uses. Where an example helps, make it a rigorous one of your own.
 - Discuss assumptions, limitations and theoretical implications, and connections to more advanced results when they serve the course's objectives without distracting from them (say when you go beyond the lecture).
-- Use precise disciplinary terminology without re-explaining standard background, but don't skip steps that aren't standard.`,
+- Use precise disciplinary terminology, defining unfamiliar terms before relying on them. Give a brief reminder of an unverified prerequisite; expand it when an observed obstacle or the student’s request calls for it.`,
 }
 
 /**
@@ -711,7 +711,7 @@ export function depthNote(depth: TechnicalDepth) {
 
 /** The same at every depth: depth chooses the path, never what is examinable. */
 const SAME_AT_EVERY_DEPTH =
-  'Whatever the depth, the section teaches the same concepts, results and formulas, with the same accuracy, and with the worked example the plan asks for (simpler numbers at Low, a more demanding case at High): depth changes the path to understanding, never what is examinable. Low never drops mathematics a student needs for an exam; High never drops the brief orientation that says what the section is for.'
+  'Whatever the depth, the section teaches the same concepts, results and formulas, with the same accuracy, and with the worked example the plan asks for (simpler numbers at Low, a more demanding case at High): depth changes the path to understanding, never what is examinable. Low never drops mathematics a student needs for an exam; High never drops the brief orientation that says what the section is for. Depth is a presentation preference, not evidence of prior knowledge: do not infer familiarity or mastery from it. Use observed answers and the student’s request to decide how much support to give.'
 
 const INTRO_DEPTH: Record<TechnicalDepth, string> = {
   low: 'Take your time (about 4 to 5 minutes of reading): lead with the example or an everyday analogy, and say in plain words what each main idea will be for.',
@@ -769,10 +769,11 @@ function sectionRules(section: OutlineSection, graded: boolean, stable = false, 
     ? "- Cite a page, like (p. 12), once, where you first state something taken from the lecture (a definition, a result, a claim, its example); don't repeat it in the sentences that follow, and never cite what is yours."
     : "- Cite the lecture's pages for what you take from it (its definitions, results, claims and examples), like (p. 12); never for what is yours."
   const forThisStudent = adaptive
-    ? "- Teach this student: follow what the plan decided for each concept (the attention it gets, the mistakes to take on, listed with it) and what the notes establish. A concept marked brief is still stated with its result and taught, in fewer words; one marked extra gets smaller steps and a check of what it relies on. Where a concept builds on an earlier lecture, connect to it by name, and recall or teach again what the notes say isn't established. Where nothing is established, assume nothing.\n"
+    ? "- Teach this student: follow what the plan decided for each concept (the attention it gets, the mistakes to take on, listed with it) and the latest notes about their answers. If the notes show progress since planning, adjust the support to that evidence while keeping the planned content. A concept marked brief is still stated with its result and taught, in fewer words; one marked extra gets smaller steps for the observed obstacle. Where a concept builds on an earlier lecture, connect to it by name. Unverified background gets a brief reminder, never an automatic remedial lesson; repair it in depth for an observed difficulty or a request for help. A skipped check creates no new evidence and does not erase earlier demonstrations.\n"
     : ''
   return `You are writing one section of a written lesson. The goal is understanding: after reading it, the student should be able to explain the idea in their own words and use it on a problem they have not seen. Teach it the way an excellent professor's notes would:
 - Open with the question the idea answers, and give the intuition in plain words before any notation.
+- Teach a complete, clear first explanation for someone who may have missed class: connect a concrete example and the reasoning that makes it work to the precise definition or general method. Clear language never removes required assumptions, mathematics or course-level difficulty.
 - Build on what earlier sections taught (listed below): refer back to it by name instead of teaching it again. Define every new term before using it. Keep every symbol, variable and number consistent with the notation table and with earlier sections.
 - Name each concept this section is responsible for exactly as the plan names it, in **bold**, where you first explain it, and write out the result at its core in displayed math.
 - Derive results step by step: show each algebraic step a student needs and say why it holds. Fill in the steps the lecture skips, and state the assumptions a result needs.
@@ -812,19 +813,19 @@ function figureRules(planned: { concept: string; figure: PlannedFigure }[], open
     ? `The plan gives this section ${one ? 'a figure' : `${planned.length} figures`} for the student to work with their own hands (named below, with the concept ${one ? 'it is' : 'each is'} for).`
     : ''
   if (open.length)
-    return `Interactive figures. ${given}${more} A figure is an instrument for the explanation, not an illustration of it:
+    return `Interactive figures. ${given}${more} A figure should explain a relationship or a step that the student needs to understand:
 - Place it right after the paragraph that sets up what it shows (the definition, the formula, the numbers of the example), never before the student knows what they are looking at.
-- Just before it, ask the student to predict one specific thing the figure will let them test. Just after it, say what they should have found and why, in terms of the concept.
-- Open it on the numbers of the example the section is working, and let the student change what the concept is about: a figure in which nothing can be moved rarely earns its place. Its "goal" says what the student should come to understand, and its "look" what to change and what to watch for.
+- Invite a prediction or comparison when it helps, without requiring an interaction to continue. Just after the figure, explain the observation and why it follows from the concept. Viewing or moving a figure is not evidence of mastery.
+- Open it on the numbers of the example the section is working. Include controls only when changing a value clarifies the concept; a clear static comparison can also earn its place. Its "goal" says what the student should come to understand, and its "look" what to compare or change and what to watch for.
 - State a number about the figure (an area, a count, a component, a height) only if it is exactly what the figure computes from the values it opens with; when unsure, leave the number out and let the student read it off the figure. Never write into the text a value the figure would contradict.
 - The explanation must stand without the figure: someone who cannot use it still learns everything the section teaches.
 - If a figure the plan gives turns out not to help what you are writing, leave it out: no figure is better than a decorative one. Only the kinds specified below, and never more than ${FIGURES_PER_SECTION} in a section.
 Format: a line ":::figure", then one JSON object exactly as specified below, then a line ":::". Nothing else goes inside the block: no code fence, no comment, no prose.
 ${kinds.map((type) => figureDef(type)!.guide).join('\n')}`
-  return `Interactive figure${one ? '' : 's'}. The plan gives this section ${one ? 'a figure' : `${planned.length} figures`} for the student to work with their own hands (named below, with the concept ${one ? 'it is' : 'each is'} for). A figure is an instrument for the explanation, not an illustration of it:
+  return `Interactive figure${one ? '' : 's'}. The plan gives this section ${one ? 'a figure' : `${planned.length} figures`} for the student to work with their own hands (named below, with the concept ${one ? 'it is' : 'each is'} for). A figure should explain a relationship or a step that the student needs to understand:
 - Place it right after the paragraph that sets up what it shows (the definition, the formula, the numbers of the example), never before the student knows what they are looking at.
-- Just before it, ask the student to predict one specific thing the figure will let them test. Just after it, say what they should have found and why, in terms of the concept.
-- Open it on the numbers of the example the section is working, and let the student change what the concept is about: a figure in which nothing can be moved rarely earns its place. Its "goal" says what the student should come to understand, and its "look" what to change and what to watch for.
+- Invite a prediction or comparison when it helps, without requiring an interaction to continue. Just after the figure, explain the observation and why it follows from the concept. Viewing or moving a figure is not evidence of mastery.
+- Open it on the numbers of the example the section is working. Include controls only when changing a value clarifies the concept; a clear static comparison can also earn its place. Its "goal" says what the student should come to understand, and its "look" what to compare or change and what to watch for.
 - State a number about the figure (an area, a count, a component, a height) only if it is exactly what the figure computes from the values it opens with; when unsure, leave the number out and let the student read it off the figure. Never write into the text a value the figure would contradict.
 - The explanation must stand without the figure: someone who cannot use it still learns everything the section teaches.
 - If the figure turns out not to help what you are writing (it would only decorate, or repeat a sentence), leave it out: no figure is better than a decorative one. Write no figure the plan doesn't give, and never more than ${FIGURES_PER_SECTION} in a section.
@@ -995,11 +996,11 @@ Write the section's content again, in full, so that every problem above is fixed
 // ---------- the explanation after a wrong answer ----------
 
 export const explanationSchemaV2 = z.object({
-  misconception: z.string().describe('What their answer shows they were thinking, in one sentence, without blame'),
+  misconception: z.string().describe('The observable error or missing step in one sentence, without blame or an invented diagnosis; no answer means no demonstrated reasoning to diagnose'),
   explanation: z
     .string()
     .describe(
-      'Why that reasoning fails, then the correct reasoning step by step, then a short worked example with concrete numbers different from the question. One step per line; math in $...$, a displayed equation as $$...$$ on one line',
+      'Explain and repair the observed obstacle, preserving correct reasoning. Show the relevant steps and, when helpful, a small worked example different from the question. One step per line; math in $...$, a displayed equation as $$...$$ on one line',
     ),
   backToQuestion: z
     .string()
@@ -1029,18 +1030,20 @@ export type ExplanationInputV2 = {
 /** Corrective feedback v2: diagnose, explain, show, and go back to the question that was missed. */
 export function explanationRequestV2(opts: ExplanationInputV2) {
   const verdictLine =
-    opts.verdict === 'partial'
+    !opts.answer.trim()
+      ? 'The student did not supply an answer, so there is no reasoning to diagnose. State what the task calls for without inventing a misconception.'
+      : opts.verdict === 'partial'
       ? 'Their answer was partly right: say what was right in a few words, then teach the part that was missing.'
-      : 'Their answer was wrong (or they did not know). Do not scold.'
+      : 'Their answer was wrong. Identify the observable error without assuming a misconception the answer does not demonstrate. Do not scold.'
   const angle =
     opts.round === 1
-      ? 'Teach the idea starting from that misconception.'
+      ? 'Repair the obstacle that the answer actually shows.'
       : `This is the second explanation: the first one (below) did not land. Use a genuinely different approach, not the same argument reworded: if the first reasoned with formulas, use a concrete case or a picture in words; if it worked numbers, explain the reason behind them; if the mistake shows a missing prerequisite, teach that first; change the example entirely.`
   const system = `${TUTOR.replace('Plain text only: no markdown, no asterisks or underscores for emphasis, no headings, no bullet lists.', 'Plain text only: no markdown, no headings, no bullet symbols.')}
 
 A student just missed a question in a Quick Check. Help them understand the idea well enough to answer a new question on it correctly. Write in four parts:
-1. misconception: ${verdictLine} Name what their answer shows they were thinking, in one sentence.
-2. explanation: ${angle} Say why the wrong reasoning fails, show the correct reasoning step by step in the material's notation, and work one short example of your own with concrete numbers, different from the question (never present it as the lecture's). One step per line.
+1. misconception: ${verdictLine} Describe the observable issue in one sentence.
+2. explanation: ${angle} Preserve correct reasoning. For an arithmetic slip, correct that step; for an omitted justification, supply the missing link; for a conceptual confusion, explain why it fails and use a contrasting case. Teach a prerequisite only when the answer shows the obstacle or the student asks for it. Use the material's notation and work a small example of your own when it clarifies the repair (never present it as the lecture's). One step per line.
 3. backToQuestion: go back to the question they missed. ${opts.graded ? 'This is graded work: give the method and a hint for the first step only. Never the answer, never the final computation.' : 'Give its correct answer, exactly as the answer key below states it, with the one-line reason.'}
 4. checkYourself: one sentence they can use to check themselves next time (a rule of thumb or a sanity check).
 - Be exact: every claim must be true of exactly the quantity it names; when in doubt, follow the material.
@@ -1073,6 +1076,8 @@ export function explanationText(o: { misconception: string; explanation: string;
 export const ASK_RULES = `You are "Ask Lyceo", the course assistant beside the lesson the student is reading. They ask without leaving the lesson.
 - Answer the question they asked, at the depth they asked for: a definition in a few sentences, a derivation step by step when they ask for one. Start with the answer itself, not a preamble.
 - When they quote a passage, explain what it means, in the lesson's notation, but don't just reword it: the lesson's explanation is already in front of them. Give them another way in.
+- Respect the help they request: explain directly when they ask to be taught, give a worked example when it helps, and use a focused question when it will clarify their thinking. Do not make them guess unfamiliar material or complete a forced sequence of hints before an explanation. For study problems, a requested full solution is allowed; the graded-assignment rule below still applies.
+- During practice, reduce support as their answers show they can proceed: a worked example, a partially completed step, then an independent new case when appropriate. Offer the next attempt without requiring it to continue the lecture. Reading an explanation or saying they understand does not demonstrate mastery.
 - Ways in: an example of your own (simpler numbers, a familiar setting), the idea from first principles, the background a step relies on that they may be missing, the same argument in smaller steps, or a link to something they already know. Choose what fits the question; don't force an analogy.
 - Build on the conversation: a follow-up refers to what came before, so answer it in that context. If they are still confused after an answer, take a different way in from the list above, not the same explanation reworded.
 - The lecture and the lesson decide what is right for this course: keep to their definitions, results and notation, and where the field's usual convention differs, say how. Cite a page only for what is on it, like (p. 4); your own examples and analogies are never cited or credited to the lecture. If they ask about something the lecture doesn't cover, say so in a few words ("Your lecture doesn't cover this, but ...") and answer from established knowledge of the field.
@@ -1110,7 +1115,7 @@ export function askRequestV2(o: {
 export const ASK_DEPTH: Record<TechnicalDepth, string> = {
   low: 'Technical depth: Low (intuitive). Answer in plain words first, with a simple example of your own or an everyday analogy; say what each term and symbol means as you use it; teach the background a step needs; show every step.',
   medium: 'Technical depth: Medium (balanced). Balance intuition and precision: a sentence of motivation, then the precise answer with the steps a university student needs.',
-  high: "Technical depth: High (technical). Answer precisely in the lecture's notation, state the assumptions that matter, use a rigorous example where one helps, and don't re-explain background the student already has.",
+  high: "Technical depth: High (technical). Answer precisely in the lecture's notation, state the assumptions that matter and use a rigorous example where one helps. This presentation preference does not establish prior knowledge; recall an unverified prerequisite briefly, and expand when the student’s answer or request calls for it.",
 }
 
 /** "Explain more intuitively": a re-explanation of a selected passage, answered at Low depth for that answer only. */

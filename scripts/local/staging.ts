@@ -529,6 +529,8 @@ export type Expected = {
   functions: string[]
   /** The tables, columns and named constraints added by the migrations, each with the migration that brings it. */
   relations: { migration: string; schema: string; table: string; column?: string; constraint?: string }[]
+  /** Explicit policy revisions: replacing a function need not add any table or column. */
+  functionRevisions?: { migration: string; name: string; revision: string }[]
 }
 
 export function schemaObjectName(r: Expected['relations'][number]) {
@@ -555,6 +557,7 @@ const QUALIFIED = `${NAME}\\.${NAME}`
 export function expectedOnStaging(migrations: { name: string; text: string }[]): Expected {
   const functions = new Set<string>()
   const relations = new Map<string, Expected['relations'][number]>()
+  const revisions = new Map<string, NonNullable<Expected['functionRevisions']>[number]>()
   const forget = (schema: string, table: string, column?: string) => {
     for (const [at, r] of relations)
       if (r.schema === schema && r.table === table && (column === undefined || r.column === column))
@@ -591,9 +594,14 @@ export function expectedOnStaging(migrations: { name: string; text: string }[]):
       } else if ((m = /^revoke\s+[\s\S]*?\bon\s+function\s+([\s\S]+?)\s+from\s+([\s\S]+)$/i.exec(statement))) {
         if (new RegExp(`\\b${SERVER_ROLE}\\b`).test(m[2]))
           for (const f of m[1].matchAll(/\bprivate\.([a-z_][a-z0-9_]*)\s*\(/gi)) functions.delete(f[1])
-      } else if ((m = /^drop\s+function\s+(?:if\s+exists\s+)?private\.([a-z_][a-z0-9_]*)\b/i.exec(statement)))
+      } else if ((m = /^drop\s+function\s+(?:if\s+exists\s+)?private\.([a-z_][a-z0-9_]*)\b/i.exec(statement))) {
         functions.delete(m[1])
+        revisions.delete(m[1])
+      } else if ((m = /^comment\s+on\s+function\s+private\.([a-z_][a-z0-9_]*)\s*\([\s\S]*?\)\s+is\s+(?:'(lyceo:[a-z0-9_-]+)'|(null))$/i.exec(statement))) {
+        if (m[3]) revisions.delete(m[1])
+        else revisions.set(m[1], { migration: name, name: m[1], revision: m[2] })
+      }
     }
   }
-  return { functions: [...functions].sort(), relations: [...relations.values()] }
+  return { functions: [...functions].sort(), relations: [...relations.values()], functionRevisions: [...revisions.values()] }
 }

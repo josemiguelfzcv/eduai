@@ -184,7 +184,10 @@ describe('2. completing a Quick Check updates the evidence before anything furth
     assert.equal(seen.length, 0, 'a unit that is written asks for nothing')
 
     // The unit's Quick Check asks about what the unit taught, and about nothing else of the course.
-    assert.deepEqual(await unitCheckRequest(db, s.userId, COURSE_ID, course(tables), { materialId: TARGET.id, sectionId: 's3' }, NOW), { skillIds: [1, 2] })
+    const check = await unitCheckRequest(db, s.userId, COURSE_ID, course(tables), { materialId: TARGET.id, sectionId: 's3' }, NOW)
+    assert.ok('context' in check)
+    assert.deepEqual(check.skillIds, [1, 2])
+    assert.equal(check.context.content, tables.lesson_sections.find((s) => s.lesson_id === 107 && s.section_id === 's3')?.content)
     startCheck(tables, s.userId, { id: 900, skills: [1, 2] })
     // Its last answer is still being graded and kept when the student returns to the lesson and goes on.
     let keep!: () => void
@@ -263,7 +266,7 @@ describe('3. two students who answered differently are written different next un
     assert.notEqual(right.text, missed.text)
     assert.equal(right.body.model, missed.body.model)
 
-    assert.match(right.text, line(TRACE, "one right answer so far, not yet confirmed\\. Recall it in a sentence or two before relying on it: don't assume it is known\\."))
+    assert.match(right.text, line(TRACE, "one right answer so far, not yet confirmed\\. Recall it in a sentence or two before relying on it: don't assume it is known or missing\\."))
     assert.doesNotMatch(right.text, /descends into the wrong subtree|confirmed difficulty/)
     // Missed, explained, and missed again in the same Quick Check: an established difficulty, with its mistake.
     assert.match(

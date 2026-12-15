@@ -4,6 +4,7 @@ import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { as, createTestDb, makeUser, skipReason, type TestDb } from './harness'
 import type { MaterialStore } from '../../app/lib/server/materials'
+import { STUDY_ANSWER_MAX_CHARS } from '../../app/lib/answer-limits'
 
 let db: TestDb
 let a: string
@@ -132,6 +133,26 @@ describe('server modules against the staging schema', { skip: skipReason }, () =
     const est = m.budget.estimateClaudeUsd('claude-sonnet-4-6', 30_000, 8000)
     assert.ok(est >= (10_000 * 3 + 8000 * 15) / 1e6, `${est}`)
     assert.ok(m.budget.estimateTranscriptionUsd('whisper-1', 25 * 1024 * 1024) >= 0.6)
+  })
+
+  test('study records preserve the complete accepted answer and reject excess without truncation', async () => {
+    const session = await m.records.startSession(a, course, 'quick_check', [skill], 'v1')
+    await m.records.addItems(a, session, [{
+      id: 'long-answer', type: 'question', skillId: skill, difficulty: 2, facet: 'procedural',
+      prompt: 'Explain how you found the variance.', format: 'short_text',
+      key: { accepted: ['0.21'], rubric: [{ point: 'Explains the calculation' }], solution: '0.3 × 0.7' },
+    }])
+    const answer = 'My reasoning '.padEnd(STUDY_ANSWER_MAX_CHARS - 5, 'x') + ' 0.21'
+    const facts = { answer, verdict: 'correct' as const, grader: 'model' as const, graderVersion: 'grade-v2.1/test', doubleGraded: true }
+    await assert.rejects(m.records.recordAttempt(a, session, 'long-answer', { ...facts, answer: `${answer}x` }),
+      (err: { status: number }) => err.status === 400)
+    assert.equal((await m.records.itemForGrading(a, session, 'long-answer')).answered, false)
+    const event = await m.records.recordAttempt(a, session, 'long-answer', facts)
+    const [row] = await db.admin`select answer, grader_version, double_graded from public.session_events where id = ${event}`
+    assert.equal(row.answer, answer)
+    assert.equal(row.answer.length, STUDY_ANSWER_MAX_CHARS)
+    assert.equal(row.grader_version, facts.graderVersion)
+    assert.equal(row.double_graded, true)
   })
 
   test("study records: only the owner's session, and keys stay server-side", async () => {

@@ -202,7 +202,7 @@ describe('a unit’s Quick Check, taken inside the lesson', () => {
   test('a number and a few words each get the field that fits', () => {
     const number = end(opened(checkView({ given: [{ id: 'q1', answer: 'B', verdict: 'correct' }] })))
     assert.ok(number.includes('Question 2 of 2'))
-    assert.match(number, /<input type="text" inputMode="decimal" autoComplete="off" maxLength="200" aria-label="Your answer" placeholder="Your answer, as a number" class="lw-check-input lw-check-input-short" value=""\/>/)
+    assert.match(number, /<input type="text" inputMode="decimal" autoComplete="off" maxLength="4000" aria-label="Your answer" placeholder="Your answer, as a number" class="lw-check-input lw-check-input-short" value=""\/>/)
     const words = end(opened(checkView({ items: [{ ...Q1, format: 'short_text', choices: undefined }, Q2] })))
     assert.match(words, /<textarea rows="3" maxLength="4000" aria-label="Your answer" placeholder="Your answer, in a sentence or two" class="lw-check-input"><\/textarea>/)
     // While an answer is on its way nothing can be sent twice.

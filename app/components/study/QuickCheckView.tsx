@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { STUDY_ANSWER_MAX_CHARS } from '../../lib/answer-limits'
 import { renderBoardLine } from '../../lib/math'
 import { plainText } from '../../lib/text'
 import type { SessionSummary } from '../../lib/study'
@@ -243,6 +244,7 @@ function QuestionCard(p: QuickCheckProps & { step: Step; label: string; skill: s
         ) : item.format === 'short_text' ? (
           <textarea
             className="field min-h-32 text-[1.02rem]"
+            maxLength={STUDY_ANSWER_MAX_CHARS}
             aria-label="Your answer"
             placeholder="Answer in a sentence or two"
             value={p.answer}
@@ -257,6 +259,7 @@ function QuestionCard(p: QuickCheckProps & { step: Step; label: string; skill: s
             <span className="mb-2 block text-[0.92rem] text-ink-soft">Your answer</span>
             <input
               className="field max-w-[16rem] font-display text-[1.3rem]"
+              maxLength={STUDY_ANSWER_MAX_CHARS}
               inputMode={item.format === 'number' ? 'decimal' : 'text'}
               value={p.answer}
               onChange={(e) => p.setAnswer(e.target.value)}

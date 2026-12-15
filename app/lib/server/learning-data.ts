@@ -44,6 +44,22 @@ function must<T>(r: DbResult<T>): T {
   return r.data as T
 }
 
+// PostgREST also caps responses that have no explicit limit. Read every page, with a stable database order, rather
+// than letting an account's oldest answers hide its recent evidence. Advance by the number actually returned: a
+// deployment may impose a page cap smaller than the one requested here.
+const READ_PAGE_SIZE = 500
+const SKILL_FILTER_SIZE = 200
+
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<unknown>): Promise<T[]> {
+  const out: T[] = []
+  for (let from = 0; ; ) {
+    const rows = must((await page(from, from + READ_PAGE_SIZE - 1)) as DbResult<T[]>) ?? []
+    if (!rows.length) return out
+    out.push(...rows)
+    from += rows.length
+  }
+}
+
 import type { JoinedIdea } from '../views'
 export type { JoinedIdea }
 export type SkillRow = {
@@ -96,6 +112,8 @@ type EventRow = {
   created_at: string
   verdict: Verdict
   attempt_mode: 'independent' | 'assisted'
+  observed_assistance?: boolean | null
+  repeated_question?: boolean | null
   difficulty: number
   facet: Facet
   grader: string | null
@@ -114,7 +132,7 @@ const MATERIAL_COLUMNS = 'id, title, kind, academy_course_id, status, policy, fa
 const SESSION_COLUMNS =
   'id, academy_course_id, mode, status, items, active_seconds, started_at, last_active_at, ended_at, summary'
 const EVENT_COLUMNS =
-  'id, skill_id, study_session_id, item_id, created_at, verdict, attempt_mode, difficulty, facet, grader, double_graded, needs_review, hints_used, explained_before, teaching_round, error_tag, answer, solution:item->>solution'
+  'id, skill_id, study_session_id, item_id, created_at, verdict, attempt_mode, difficulty, facet, grader, double_graded, needs_review, hints_used, explained_before, teaching_round, error_tag, answer, solution:item->>solution, observed_assistance:item->exam->assisted, repeated_question:item->exam->repeated'
 
 function toAnswer(e: EventRow, skillId: number, tz: string | null): SessionAnswer {
   return {
@@ -125,6 +143,8 @@ function toAnswer(e: EventRow, skillId: number, tz: string | null): SessionAnswe
     day: localDay(e.created_at, tz),
     verdict: e.verdict,
     mode: e.attempt_mode,
+    ...(typeof e.observed_assistance === 'boolean' ? { assisted: e.observed_assistance } : {}),
+    ...(typeof e.repeated_question === 'boolean' ? { repeated: e.repeated_question } : {}),
     difficulty: e.difficulty,
     facet: e.facet,
     grader: e.grader,
@@ -144,7 +164,9 @@ function toAnswer(e: EventRow, skillId: number, tz: string | null): SessionAnswe
 /** The skill a skill's evidence counts for: itself, the skill it was merged into, or none if hidden. */
 function targetOf(skills: Map<number, SkillRow>, id: number): number | null {
   let s = skills.get(id)
-  for (let depth = 0; s && depth < 4; depth++) {
+  const visited = new Set<number>()
+  while (s && !visited.has(s.id)) {
+    visited.add(s.id)
     if (s.status === 'active') return s.id
     if (s.status !== 'merged' || s.merged_into === null) return null
     s = skills.get(s.merged_into)
@@ -164,40 +186,55 @@ export async function loadLearning(
   opts: { courseId?: number | null; tz: string | null; today: string; now?: Date; userId?: string },
 ) {
   const course = opts.courseId ?? null
-  let skillsQ = db.from('skills').select(SKILL_COLUMNS)
-  let materialsQ = db.from('materials').select(MATERIAL_COLUMNS)
-  let sessionsQ = db.from('study_sessions').select(SESSION_COLUMNS)
-  let sourcesQ = db.from('skill_sources').select('id, skill_id, material_id, lesson_id, locator, quote, origin')
-  let eventsQ = db.from('session_events').select(EVENT_COLUMNS)
-  if (course !== null) {
-    skillsQ = skillsQ.eq('academy_course_id', course)
-    materialsQ = materialsQ.eq('academy_course_id', course)
-    sessionsQ = sessionsQ.eq('academy_course_id', course)
+  const scoped = (table: string, columns: string) => {
+    let query = db.from(table).select(columns)
+    if (course !== null) query = query.eq('academy_course_id', course)
+    if (opts.userId) query = query.eq('user_id', opts.userId)
+    return query
   }
-  if (opts.userId) {
-    skillsQ = skillsQ.eq('user_id', opts.userId)
-    materialsQ = materialsQ.eq('user_id', opts.userId)
-    sessionsQ = sessionsQ.eq('user_id', opts.userId)
-    sourcesQ = sourcesQ.eq('user_id', opts.userId)
-    eventsQ = eventsQ.eq('user_id', opts.userId)
-  }
-  const [skillsRes, sourcesRes, materialsRes, sessionsRes, eventsRes] = await Promise.all([
-    skillsQ.order('created_at'),
-    sourcesQ.order('id'),
-    materialsQ.order('created_at', { ascending: false }),
-    sessionsQ.order('last_active_at', { ascending: false }).limit(30),
-    eventsQ.not('skill_id', 'is', null).order('created_at').limit(5000),
+  const [skillRows, materials, sessionsRes] = await Promise.all([
+    allRows<SkillRow>((from, to) => scoped('skills', SKILL_COLUMNS).order('id').range(from, to)),
+    allRows<MaterialRow>((from, to) => scoped('materials', MATERIAL_COLUMNS).order('id').range(from, to)),
+    // Only the recent session cards are bounded. Their answers, and all older skill evidence, are read below.
+    scoped('study_sessions', SESSION_COLUMNS).order('last_active_at', { ascending: false }).limit(30),
   ])
-  const skillRows = must(skillsRes as DbResult<SkillRow[]>)
+  skillRows.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)
+  materials.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
   const skills = new Map(skillRows.map((s) => [s.id, s]))
-  const sources = must(sourcesRes as DbResult<SourceRow[]>).filter((s) => skills.has(s.skill_id))
-  const materials = must(materialsRes as DbResult<MaterialRow[]>)
   const sessions = must(sessionsRes as DbResult<SessionRow[]>)
-  const events = must(eventsRes as DbResult<EventRow[]>)
+
+  // Filter at the database, before pagination. Include merged and hidden skills so that their historical answers
+  // remain available; targetOf decides which current skill receives them. Small id batches keep the query URL bounded.
+  const skillIds = [...skills.keys()]
+  const forSkills = async <T>(table: string, columns: string): Promise<T[]> => {
+    const out: T[] = []
+    for (let at = 0; at < skillIds.length; at += SKILL_FILTER_SIZE) {
+      const ids = skillIds.slice(at, at + SKILL_FILTER_SIZE)
+      const rows = await allRows<T>((from, to) => {
+        let query = db.from(table).select(columns).in('skill_id', ids)
+        if (opts.userId) query = query.eq('user_id', opts.userId)
+        return query.order('id').range(from, to)
+      })
+      for (const row of rows) out.push(row)
+    }
+    return out
+  }
+  const [sources, events] = await Promise.all([
+    forSkills<SourceRow>('skill_sources', 'id, skill_id, material_id, lesson_id, locator, quote, origin'),
+    forSkills<EventRow>('session_events', EVENT_COLUMNS),
+  ])
+  sources.sort((a, b) => a.id - b.id)
+  events.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)
 
   // Every answer stays in its session; for mastery it counts toward the skill it now belongs to (a merged skill's
   // answers count for the skill it was merged into; a hidden skill's, for none, since no active skill has its id).
   const answers: SessionAnswer[] = events.map((e) => toAnswer(e, targetOf(skills, e.skill_id) ?? e.skill_id, opts.tz))
+  const bySkill = new Map<number, SessionAnswer[]>()
+  for (const answer of answers) {
+    const own = bySkill.get(answer.skillId)
+    if (own) own.push(answer)
+    else bySkill.set(answer.skillId, [answer])
+  }
   const active = skillRows.filter((s) => s.status === 'active')
   const statesOn = (day: string) =>
     new Map<number, SkillState>(
@@ -205,7 +242,7 @@ export async function loadLearning(
         s.id,
         skillState(
           { id: s.id, facets: s.facets },
-          answers.filter((a) => a.skillId === s.id),
+          bySkill.get(s.id) ?? [],
           day,
         ),
       ]),

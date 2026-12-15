@@ -1,6 +1,5 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { answersInFlight, answersSettled, trackAnswer } from '../app/lib/answers-in-flight'
@@ -19,6 +18,7 @@ import {
 } from '../app/lib/lesson-loop'
 import { skillState } from '../app/lib/mastery'
 import { loopEnabled, unitChecks } from '../app/lib/server/lesson-loop'
+import type { UnitCheckContext } from '../app/lib/server/unit-check'
 import { planQuestions } from '../app/lib/study'
 import type { OutlineSection } from '../app/lib/written-lesson'
 
@@ -217,7 +217,6 @@ describe('answers on their way', () => {
 
 describe('the questions of a unit’s Quick Check', () => {
   process.env.ANTHROPIC_API_KEY ??= 'test-key'
-  const sha = (text: string) => createHash('sha256').update(text).digest('hex')
   const skills = new Map([
     [1, { id: 1, name: 'State and check the ordering property of a binary search tree', objective: null, excerpts: [{ materialId: 7, page: 5, text: 'In a binary search tree every key in the left subtree is smaller than the node, and every key in the right subtree is larger.', quote: null }] }],
     [2, { id: 2, name: 'Trace a search and count its comparisons', objective: 'Follow a search node by node', excerpts: [] }],
@@ -226,32 +225,52 @@ describe('the questions of a unit’s Quick Check', () => {
     { skillId: 1, difficulty: 1 as const, facet: 'conceptual' as const },
     { skillId: 2, difficulty: 2 as const, facet: 'procedural' as const },
   ]
+  const context: UnitCheckContext = {
+    materialId: 7, sectionId: 's3', title: 'Searching a binary search tree',
+    goal: 'Trace the next search step using the ordering rule', skillIds: [1, 2], pages: [5],
+    content: 'Compare the target with the current node. Search left for a smaller target and right for a larger one.',
+  }
 
-  test('any other Quick Check is asked for exactly as before this patch', async () => {
+  test('general checks retain their scope and choose formats for the objective rather than grading convenience', async () => {
     const { questionsRequest } = await import('../app/lib/server/learning')
-    // Hashes of what the code before LYCEO_LOOP sent for this input, taken from that code.
     const plain = questionsRequest({ plan, skills, graded: false })
-    assert.deepEqual([sha(plain.system), sha(plain.prompt), plain.maxOutputTokens], ['8f16a7ce7cc1038ec3ac1011883b055d1f55f58dc9270a46f104f13cb0d72f67', 'f587a545faf2cd4435deea54ccafb2f39aac77c27d38846a0e947f1c2b1c9cbc', 2200])
+    assert.equal(plain.maxOutputTokens, 2200)
+    assert.match(plain.system, /never for grading convenience/)
+    assert.match(plain.system, /Prefer a written explanation, reasoning step or application/)
+    assert.match(plain.system, /A choice alone cannot demonstrate a derivation or an explanation/)
+    assert.doesNotMatch(plain.prompt, /Saved unit:|unit-content/)
+    assert.match(plain.prompt, /Skill 1: State and check the ordering property/)
     const graded = questionsRequest({ plan, skills, graded: true })
-    assert.deepEqual([sha(graded.system), sha(graded.prompt)], ['d271446840ee1427ae387a9c9929d71f8135d9955daebaf67d944fe802e6bb2b', 'f587a545faf2cd4435deea54ccafb2f39aac77c27d38846a0e947f1c2b1c9cbc'])
+    assert.equal(graded.prompt, plain.prompt)
+    assert.match(graded.system, /never reproduce, solve or closely paraphrase its problems/)
     assert.deepEqual(questionsRequest({ plan, skills, graded: false, unit: false }), plain)
   })
 
-  test('a unit’s is asked to prefer questions whose answer can be checked exactly, and nothing else changes', async () => {
+  test('a unit check receives its saved teaching and objective, while requiring a fresh demonstration', async () => {
     const { questionsRequest, UNIT_CHECK_RULE } = await import('../app/lib/server/learning')
     const plain = questionsRequest({ plan, skills, graded: false })
-    const unit = questionsRequest({ plan, skills, graded: false, unit: true })
+    const unit = questionsRequest({ plan, skills, graded: false, unit: context })
     assert.equal(unit.system, `${plain.system}\n${UNIT_CHECK_RULE}`)
-    assert.deepEqual([unit.prompt, unit.maxOutputTokens], [plain.prompt, plain.maxOutputTokens])
-    assert.match(UNIT_CHECK_RULE, /use choice or number wherever the idea allows it, so that every answer can be checked exactly/)
+    assert.equal(unit.maxOutputTokens, plain.maxOutputTokens)
+    assert.ok(unit.prompt.includes(context.goal))
+    assert.ok(unit.prompt.includes(context.content))
+    assert.match(unit.prompt, /Material 7, section s3, pages 5/)
+    assert.match(UNIT_CHECK_RULE, /Prefer an open response/)
+    assert.match(UNIT_CHECK_RULE, /without requiring later material or copying the worked example/)
     assert.match(UNIT_CHECK_RULE, /ask only about what it taught/)
+  })
+
+  test('a planned question outside the server-resolved unit is rejected before generation', async () => {
+    const { questionsRequest } = await import('../app/lib/server/learning')
+    assert.throws(() => questionsRequest({ plan, skills, graded: false, unit: { ...context, skillIds: [1] } }), /outside the taught section/)
   })
 
   test('only a unit’s request names one, and the route asks for exactly the unit’s skills', () => {
     const route = read('app/api/sessions/route.ts')
     assert.match(route, /if \(unit\) chosen = unit\.skillIds\.map\(/)
     assert.match(route, /unit \? \{ min: UNIT_CHECK_MIN, max: UNIT_CHECK_MAX \}/)
-    assert.match(route, /\.\.\.\(unit \? \{ unit: true \} : \{\}\)/)
+    assert.match(route, /\.\.\.\(unit \? \{ unit: unit\.context \} : \{\}\)/)
+    assert.match(route, /sourcesForUnit\(learning\.sources, unit\.context\)/)
     // A request that names no unit takes the path it always took.
     assert.match(route, /body\.unit === undefined \|\| body\.unit === null\s+\? null/)
   })

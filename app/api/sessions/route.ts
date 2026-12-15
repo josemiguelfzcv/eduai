@@ -11,7 +11,7 @@ import {
 } from '../../lib/server/learning-data'
 import { addItems, finishSession, startSession, type NewItem } from '../../lib/server/records'
 import { clientClock } from '../../lib/server/sessions'
-import { unitCheckRequest } from '../../lib/server/unit-check'
+import { sourcesForUnit, unitCheckRequest } from '../../lib/server/unit-check'
 import { UNIT_CHECK_MAX, UNIT_CHECK_MIN } from '../../lib/lesson-loop'
 import { POLICY_VERSION, type SkillStateName } from '../../lib/mastery'
 import { plainText, toItem } from '../../lib/questions'
@@ -84,13 +84,14 @@ export async function POST(req: NextRequest) {
     const id = await startSession(user.id, courseId, mode, skillIds, POLICY_VERSION)
     try {
       const rows = skillIds.map((sid) => learning.skills.get(sid)!)
-      const contexts = await skillContexts(db, rows, learning.sources)
+      const sources = unit ? sourcesForUnit(learning.sources, unit.context) : learning.sources
+      const contexts = await skillContexts(db, rows, sources)
       const materialIds = new Set(
-        learning.sources.filter((s) => skillIds.includes(s.skill_id)).map((s) => s.material_id),
+        unit ? [unit.context.materialId] : sources.filter((s) => skillIds.includes(s.skill_id)).map((s) => s.material_id),
       )
       const graded = learning.materials.some((m) => materialIds.has(m.id) && m.policy === 'graded')
       const [written, explanations] = await Promise.all([
-        writeQuestions({ plan, skills: contexts, graded, userId: user.id, studySessionId: id, ...(unit ? { unit: true } : {}) }),
+        writeQuestions({ plan, skills: contexts, graded, userId: user.id, studySessionId: id, ...(unit ? { unit: unit.context } : {}) }),
         guided
           ? writeGuidedExplanations({
               skills: skillIds.map((sid) => contexts.get(sid)!),

@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { planToday } from '../app/lib/academy'
-import { localDay, skillState, type Evidence, type Facet } from '../app/lib/mastery'
+import { isProof, localDay, MASTERY_POLICY, skillState, type Evidence, type Facet } from '../app/lib/mastery'
 import { skillActions, type SkillInfo } from '../app/lib/next-step'
 import {
   buildSummary,
@@ -20,7 +20,7 @@ function ev(over: Partial<Evidence> & { day: string }): Evidence {
     skillId: 1,
     sessionId: 1,
     itemId: `q${seq}`,
-    at: `${over.day}T15:00:${String(seq % 60).padStart(2, '0')}Z`,
+    at: new Date(Date.parse(`${over.day}T15:00:00Z`) + seq * 1000).toISOString(),
     verdict: 'correct',
     mode: 'independent',
     difficulty: 2,
@@ -37,7 +37,7 @@ function ev(over: Partial<Evidence> & { day: string }): Evidence {
 }
 const skill = (facets: Facet[] = ['conceptual', 'procedural']) => ({ id: 1, facets })
 
-describe('mastery policy v1', () => {
+describe('the provisional mastery policy', () => {
   test('nothing is confirmed by a single answer', () => {
     const s = skillState(skill(), [ev({ day: '2026-11-22' })], '2026-11-22')
     assert.equal(s.state, 'learning')
@@ -93,6 +93,17 @@ describe('mastery policy v1', () => {
     assert.equal(s.proofs, 0)
     assert.equal(s.reason, 'Solved with a hint so far.')
     assert.equal(s.lastHelp, 'hint')
+  })
+
+  test('familiar questions are distinct from received help, and contradictory mode flags cannot manufacture proof', () => {
+    const familiar = ev({ day: '2026-11-22', mode: 'assisted', assisted: false, repeated: true })
+    const s = skillState(skill(), [familiar], '2026-11-22')
+    assert.equal(s.proofs, 0)
+    assert.equal(s.reason, 'Solved a familiar question so far.')
+    assert.equal(s.lastHelp, 'none')
+    assert.equal(isProof({ ...familiar, mode: 'independent' }), false)
+    assert.equal(isProof({ ...familiar, mode: 'independent', repeated: false, assisted: true }), false)
+    assert.equal(skillState(skill(), [{ ...familiar, repeated: false, assisted: true }], '2026-11-22').reason, 'Solved with help so far.')
   })
 
   test('a model grade counts only when two gradings agreed; uncertain grades count neither way', () => {
@@ -153,6 +164,59 @@ describe('mastery policy v1', () => {
     const reviewed = [...confirmed, ev({ day: '2026-11-09' })]
     assert.equal(skillState(skill(), reviewed, '2026-11-22').state, 'confirmed')
     assert.equal(skillState(skill(), reviewed, '2026-11-23').state, 'review')
+  })
+
+  test('help and partial work keep prior evidence and do not postpone independent review', () => {
+    const confirmed = [ev({ day: '2026-11-01' }), ev({ day: '2026-11-02' })]
+    for (const extra of [
+      ev({ day: '2026-11-08', mode: 'assisted', hintsUsed: 1 }),
+      ev({ day: '2026-11-08', mode: 'assisted', explainedBefore: true }),
+      ev({ day: '2026-11-08', verdict: 'partial' }),
+      ev({ day: '2026-11-08', verdict: 'unclear' }),
+      ev({ day: '2026-11-08', grader: 'model', doubleGraded: null }),
+    ]) {
+      const s = skillState(skill(), [...confirmed, extra], '2026-11-09')
+      assert.equal(s.state, 'review')
+      assert.equal(s.proofs, 2, 'previous independent successes are retained')
+      assert.equal(s.confirmedOn, '2026-11-02')
+      assert.equal(s.lastIndependentDay, '2026-11-02')
+      assert.equal(s.reviewDueOn, '2026-11-09')
+    }
+    const reviewed = [...confirmed, ev({ day: '2026-11-09' }), ev({ day: '2026-11-22', mode: 'assisted', hintsUsed: 1 })]
+    assert.equal(skillState(skill(), reviewed, '2026-11-23').reviewDueOn, '2026-11-23')
+    assert.equal(skillState(skill(), reviewed, '2026-11-23').state, 'review')
+  })
+
+  test('recorded help overrides an inconsistent independent flag', () => {
+    for (const help of [{ hintsUsed: 1 }, { explainedBefore: true }, { teachingRound: 1 }]) {
+      const e = ev({ day: '2026-11-08', mode: 'independent', ...help })
+      assert.equal(isProof(e), false)
+      const s = skillState(skill(), [e], '2026-11-08')
+      assert.equal(s.proofs, 0)
+      assert.equal(s.state, 'learning')
+      assert.doesNotMatch(s.reason, /on your own|independent/)
+    }
+  })
+
+  test('an unverified negative grade cannot overwrite established performance', () => {
+    const confirmed = [ev({ day: '2026-11-01' }), ev({ day: '2026-11-02' })]
+    const s = skillState(skill(), [...confirmed, ev({ day: '2026-11-03', verdict: 'incorrect', grader: 'model', doubleGraded: null })], '2026-11-03')
+    assert.equal(s.state, 'confirmed')
+    assert.equal(s.wrongOfLast3, 0)
+    assert.equal(s.assessment.pending, 1)
+    assert.equal(s.proofs, 2)
+  })
+
+  test('assessment provenance and provisional criteria are explicit, separate from the knowledge state', () => {
+    const s = skillState(skill(), [
+      ev({ day: '2026-11-01', grader: 'model', doubleGraded: true }),
+      ev({ day: '2026-11-02', grader: 'model', doubleGraded: true }),
+    ], '2026-11-02')
+    assert.equal(s.state, 'confirmed', 'the existing operational criterion still applies')
+    assert.deepEqual(s.assessment, { ruleChecked: 0, modelAgreement: 2, pending: 0, unclear: 0 })
+    assert.equal(s.policyStatus, 'provisional')
+    assert.equal(s.policyVersion, MASTERY_POLICY.version)
+    assert.deepEqual(MASTERY_POLICY.reviewIntervals, [7, 14, 28], 'no replacement schedule is invented')
   })
 
   test('local days follow the student’s time zone', () => {

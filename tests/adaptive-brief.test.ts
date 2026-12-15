@@ -62,7 +62,9 @@ describe('what the planner is told', () => {
 
   test('what the student chose is told as chosen, and the lesson’s depth as the lesson’s', async () => {
     const b = (await briefOf('S3')).brief
-    assert.match(b, /Their own choices: Major: Economics\. Draw examples from it where they fit naturally\. They learn best from something to look at/)
+    assert.match(b, /Their own choices: Major: Economics\. Draw examples from it where they fit naturally\. They prefer useful visuals/)
+    assert.match(b, /changeable preference, not evidence of ability or a fixed learning style/)
+    assert.doesNotMatch(b, /learn best|visual learner|think like a programmer/i)
     assert.match(b, /This lesson is written at technical depth Low \(intuitive\)/)
     assert.doesNotMatch((await briefOf('S0')).brief, /Their own choices/)
   })
@@ -113,7 +115,8 @@ describe('what a section is told', () => {
     assert.match(s2, /What this section builds on, from earlier lectures:\n- Run binary search on a sorted array and count its comparisons \(from "Binary search on sorted arrays", read\): confirmed difficulty .* Mistakes: "keeps the wrong half" \(twice, once after an explanation\); "off by one on the middle index" \(once\)\. Teach what this section needs of it again before relying on it\./)
     const s3 = await section('S2', 's3')
     assert.match(s3, /Describe a binary tree: nodes, children, depth and levels \(from "Binary trees and recursion", read\): confirmed by their answers\. A brief reminder is enough\./)
-    assert.match(await section('S7', 's3'), /\(from "Binary search on sorted arrays", read\): no answers yet\. Recall it in a sentence or two before relying on it: don't assume it is known\./)
+    assert.match(await section('S7', 's3'), /\(from "Binary search on sorted arrays", read\): no answers yet\. Recall it in a sentence or two before relying on it: don't assume it is known or missing\./)
+    assert.match(await section('S7', 's3'), /no automatic remedial lesson/)
   })
 
   test('how much support the evidence asks for replaces a fixed pace', async () => {

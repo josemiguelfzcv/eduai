@@ -16,6 +16,8 @@ import {
 } from '../../lib/exam-practice'
 import { Bar, clock, Icon, Modal, Ring, Laurel, Ornament, type ExamProps } from './ExamUI'
 
+const photoTypes = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif'
+
 export function Editor({
   text,
   change,
@@ -58,8 +60,9 @@ export function Editor({
     set(true)
     warn('')
     try {
-      const value =
-        file.name.endsWith('.txt') && file.size <= 24000 ? await file.text() : await photo(await photoData(file))
+      const isText = /\.txt$/i.test(file.name)
+      if (isText && file.size > 24000) throw new Error('Choose a text file under 24 KB.')
+      const value = isText ? await file.text() : await photo(await photoData(file))
       const next = [text, value].filter(Boolean).join('\n')
       if (next.length > 6000) throw new Error('Attachment exceeds the 6,000 character answer limit.')
       edit(next)
@@ -73,7 +76,7 @@ export function Editor({
   return (
     <fieldset className="ex-editor" disabled={disabled || loading}>
       {rich && (
-        <div className="ex-row toolbar">
+        <div className="ex-row toolbar ex-format-tools">
           {['B', 'I', 'U', '• List', '1. List'].map((label, i) => (
             <button
               type="button"
@@ -114,13 +117,13 @@ export function Editor({
         onChange={(e) => edit(e.target.value)}
         placeholder="Write your answer, show your work and explain your reasoning…"
       />
-      <div className="ex-row toolbar">
+      <div className="ex-row toolbar ex-answer-tools">
         <label>
           <Icon name="clip" /> Attach file
           <input
             className="ex-hidden"
             type="file"
-            accept=".txt,image/jpeg,image/png,image/webp"
+            accept={'.txt,' + photoTypes}
             onChange={(e) => {
               void read(e.target.files?.[0])
               e.target.value = ''
@@ -128,11 +131,11 @@ export function Editor({
           />
         </label>
         <label>
-          <Icon name="camera" /> Add photo
+          <Icon name="camera" /> Take photo
           <input
             className="ex-hidden"
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={photoTypes}
             capture="environment"
             onChange={(e) => {
               void read(e.target.files?.[0])
@@ -438,25 +441,38 @@ export function Focus({
     </section>
   )
 }
-// Downsize phone photos locally before sending one page for transcription.
-async function photoData(file: File): Promise<string> {
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
-    throw new Error('Choose a JPEG, PNG or WebP photo.')
+// Decode a phone photo locally and send a bounded JPEG, including HEIC/HEIF when
+// the browser can read it. No extra codec or original photo is sent to the server.
+export async function photoData(file: File): Promise<string> {
+  const type = file.type.toLowerCase()
+  const supportedType = ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif'].includes(type)
+  const fileExtension = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)
+  if (!supportedType && !((!type || type === 'application/octet-stream') && fileExtension))
+    throw new Error('Choose a JPEG, PNG, WebP or HEIC photo.')
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
     img.src = url
-    await img.decode()
-    const scale = Math.min(1, 2000 / Math.max(img.width, img.height))
+    try {
+      await img.decode()
+    } catch {
+      throw new Error('This browser could not read that photo. Choose a JPEG or PNG image, or take a new photo.')
+    }
+    const width = img.naturalWidth,
+      height = img.naturalHeight
+    if (!width || !height) throw new Error('This photo has no readable image. Choose another photo.')
+    const scale = Math.min(1, 2000 / Math.max(width, height))
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(img.width * scale)
-    canvas.height = Math.round(img.height * scale)
+    canvas.width = Math.max(1, Math.round(width * scale))
+    canvas.height = Math.max(1, Math.round(height * scale))
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Could not read this image.')
     ctx.fillStyle = 'white'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.85)
+    const encoded = canvas.toDataURL('image/jpeg', 0.85)
+    if (!encoded.startsWith('data:image/jpeg;')) throw new Error('Could not prepare this photo. Choose another image.')
+    return encoded
   } finally {
     URL.revokeObjectURL(url)
   }

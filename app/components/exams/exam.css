@@ -989,9 +989,6 @@
   }
 }
 @media (max-width: 760px) {
-  [data-student-workspace]:has(.ex) #app-sidebar {
-    display: none;
-  }
   .ex {
     padding: 10px;
   }
@@ -2007,5 +2004,200 @@ details[open] > .ex-summary:after {
   .ex-action::after {
     left: 76%;
     mask-image: linear-gradient(90deg, transparent, black 30%);
+  }
+}
+
+/* Phone and iPad input stays usable with touch, Split View and the on-screen keyboard.
+   The shell owns navigation visibility; exam screens never hide its mobile drawer. */
+@media (any-pointer: coarse), (max-width: 760px) {
+  .ex button,
+  .ex button.link,
+  .ex .filters button,
+  .ex .toolbar :is(button, label),
+  .ex .ex-controls button,
+  .ex label:has(input[type='checkbox'], input[type='radio']),
+  .ex summary,
+  .ex .btn-quiet {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+  .ex button {
+    min-width: 44px;
+  }
+  .ex .ex-roadmap :is(.ex-subject, .ex-step) {
+    min-height: max(44px, var(--row, 44px));
+  }
+  .ex input:not([type='radio'], [type='checkbox'], [type='file']),
+  .ex textarea,
+  .ex select,
+  .ex label.ex-search input[type='search'],
+  .ex .ex-source select {
+    font-size: 16px;
+    min-height: 44px;
+    scroll-margin-block: 24px;
+  }
+  .ex input[type='checkbox'],
+  .ex input[type='radio'] {
+    width: 20px;
+    height: 20px;
+  }
+  .ex .ex-close,
+  .ex .ex-entry-actions .ex-delete-trigger {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .ex .ex-source select {
+    width: 145px;
+  }
+  .ex-modal {
+    inset-block-start: calc(var(--lyceo-viewport-offset-top, 0px) + max(12px, env(safe-area-inset-top, 0px)));
+    inset-block-end: auto;
+    margin-block: 0;
+    max-height: calc(var(--lyceo-viewport-height, 100dvh) - max(12px, env(safe-area-inset-top, 0px)) - max(12px, env(safe-area-inset-bottom, 0px)));
+    max-width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 24px);
+    overscroll-behavior: contain;
+    scroll-padding-block: 16px;
+  }
+  .ex .ex-modal > h2:first-of-type {
+    padding-right: 48px;
+  }
+}
+
+@container (max-width: 700px) {
+  .ex .ex-split > section {
+    padding: 16px;
+  }
+  .ex .ex-lectures {
+    max-height: min(360px, 50dvh);
+    overscroll-behavior: contain;
+  }
+  .ex .ex-overview > header .ex-row button {
+    width: 44px;
+    min-height: 44px;
+  }
+  .ex .ex-editor textarea {
+    padding: 16px;
+    scroll-margin-block: 24px;
+  }
+  .ex .ex-format-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .ex .ex-format-tools button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .ex .ex-answer-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px;
+  }
+  .ex .ex-answer-tools :is(button, label) {
+    justify-content: center;
+    padding-inline: 6px;
+    font-size: 13px;
+    min-height: 44px;
+  }
+  .ex .ex-answer-tools > small {
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin: 0 6px 2px;
+  }
+  .ex .ex-mock > header:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .ex .ex-mock > header:first-child > div {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+  .ex .ex-mock > header:first-child .ex-time {
+    justify-self: end;
+    padding: 10px 12px;
+    font-size: 18px;
+  }
+  .ex .katex {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: middle;
+  }
+  .ex .katex-display {
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+  }
+}
+
+@container (max-width: 480px) {
+  .ex .ex-split > aside:has(button.ex-side) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px;
+  }
+  .ex .ex-split > aside button.ex-side {
+    flex-direction: column;
+    justify-content: center;
+    min-height: 58px;
+    font-size: 12px;
+    text-align: center;
+  }
+  .ex .ex-split > aside button.ex-side svg {
+    width: 18px;
+  }
+  .ex .ex-source {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 10px;
+  }
+  .ex .ex-source label {
+    font-size: 14px;
+    min-height: 44px;
+    line-height: 1.4;
+  }
+  .ex .ex-source select {
+    width: 100%;
+    padding-inline: 10px;
+    border: 1px solid var(--edge);
+  }
+  .ex .ex-source > small {
+    padding-left: 29px;
+  }
+  .ex .ex-action {
+    padding: 18px;
+  }
+  .ex-action::after {
+    display: none;
+  }
+  .ex .ex-action .ex-start {
+    width: 100%;
+  }
+  .ex .ex-prompt {
+    background: #fff9ef;
+    padding: 16px;
+  }
+  .ex .ex-prompt .ex-kicker {
+    max-width: none;
+    margin-bottom: 12px;
+  }
+  .ex .ex-controls button {
+    font-size: 13px;
+    min-height: 44px;
+  }
+  .ex :is(.ex-focus, .ex-mock, .ex-answer, .ex-results) footer .primary {
+    width: 100%;
+  }
+  .ex .ex-feedback h2 {
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 25px;
+  }
+  .ex .ex-library > header h1 {
+    font-size: 29px;
   }
 }

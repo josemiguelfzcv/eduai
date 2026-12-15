@@ -242,7 +242,7 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
   const unitCheck = loop && section && loop.checkable.includes(section.id) ? (loop.checks[section.id] ?? null) : undefined
 
   // Ask about a selected passage.
-  const [selection, setSelection] = useState<{ top: number; left: number; quote: string; sectionId: string } | null>(
+  const [selection, setSelection] = useState<{ top: number; left: number; above: boolean; quote: string; sectionId: string } | null>(
     null,
   )
   const rootRef = useRef<HTMLDivElement>(null)
@@ -260,10 +260,12 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
       sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement
     )?.closest<HTMLElement>('[data-section]')
     // Above the selection, or below it when it starts at the top of the view.
-    const above = rect.top - viewTop > 56
+    const above = rect.top - viewTop > (box.width < 384 ? 104 : 56)
+    const halfToolbar = Math.min(180, Math.max(0, (box.width - 24) / 2))
     setSelection({
-      top: (above ? rect.top - 46 : rect.bottom + 8) - box.top,
-      left: Math.min(Math.max(rect.left - box.left + rect.width / 2, 80), box.width - 80),
+      top: (above ? rect.top - 8 : rect.bottom + 8) - box.top,
+      left: Math.min(Math.max(rect.left - box.left + rect.width / 2, halfToolbar + 12), box.width - halfToolbar - 12),
+      above,
       quote: text.slice(0, 1500),
       sectionId: anchorEl?.dataset.section ?? current ?? 's1',
     })
@@ -289,9 +291,10 @@ export function LessonView({ view, setView, scrollRef, onAsk, onPractice, onChec
       over={
         selection && (
           <div
-            style={{ top: selection.top, left: selection.left }}
-            className="absolute z-10 flex -translate-x-1/2 items-center rounded-full bg-grove text-[14.5px] font-medium text-ivory shadow-lg"
+            style={{ top: selection.top, left: selection.left, transform: `translate(-50%, ${selection.above ? '-100%' : '0'})` }}
+            className="lw-selection-tools absolute z-10 flex items-center rounded-full bg-grove text-[14.5px] font-medium text-ivory shadow-lg"
             onMouseDown={(e) => e.preventDefault()}
+            onPointerUp={(e) => e.stopPropagation()}
           >
             <button
               type="button"

@@ -30,11 +30,33 @@
 .lw-column {
   max-width: var(--lw-wide);
   margin-inline: auto;
+  min-width: 0;
 }
 /* What sits in the text's own column: the lecture's title, a section's title, a notice, the buttons at the end. */
 .lw-measure {
   max-width: var(--lw-measure);
   margin-inline: auto;
+  min-width: 0;
+}
+.lw-sheet {
+  container: lesson / inline-size;
+}
+.lw-header-bar,
+.lw-header-actions {
+  flex-wrap: wrap;
+}
+.lw-header-actions {
+  max-width: 100%;
+  min-width: 0;
+}
+.lw-selection-tools {
+  width: max-content;
+  max-width: min(360px, calc(100% - 24px));
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.lw-selection-tools > button {
+  max-width: 100%;
 }
 .lw :is(.lw-title, .lw-h2, .lw-h3) {
   font-family: var(--font-sans);
@@ -46,6 +68,7 @@
   font-weight: 680;
   letter-spacing: -0.024em;
   line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 .lw-h2 {
   font-size: 22px;
@@ -262,6 +285,7 @@
   font-size: 16px;
   line-height: 1.7;
   color: var(--color-ws-ink);
+  overflow-wrap: anywhere;
 }
 .lw-h3 {
   font-size: 19px;
@@ -816,6 +840,13 @@ label.lw-choice:hover {
 .lw-answer > * + * {
   margin-top: 0.8em;
 }
+.lw-ask-panel > div,
+.lw-ask-panel .lw-answer {
+  min-width: 0;
+}
+.lw-ask-panel {
+  overflow-wrap: anywhere;
+}
 .lw-answer .lw-list > li + li {
   margin-top: 0.35em;
 }
@@ -850,6 +881,102 @@ label.lw-choice:hover {
 }
 .lw-note > * + * {
   margin-top: 8px;
+}
+
+/* A lesson keeps its reading scale on a narrow phone or iPad Split View. Controls
+   wrap at the width of the lesson itself, including beside an open Ask panel. */
+@container lesson (max-width: 620px) {
+  .lw-header-bar {
+    display: block;
+  }
+  .lw-header-actions {
+    margin-top: 12px;
+    margin-left: 0;
+    gap: 8px;
+  }
+  .lw-title {
+    font-size: clamp(26px, 5.5cqi, 31px);
+  }
+  .lw-notice {
+    padding: 20px;
+  }
+  .lw-selection-tools > span {
+    display: none;
+  }
+}
+
+/* Materials remain readable even in a course column narrower than the window. */
+.lw-materials {
+  container: materials / inline-size;
+}
+.lw-material-title,
+.lw-material-meta {
+  overflow-wrap: anywhere;
+}
+@container materials (max-width: 640px) {
+  .lw-material-row {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    grid-template-areas: 'status title edit' '. meta edit';
+    gap: 4px 10px;
+  }
+  .lw-material-row[data-numbered='true'] {
+    grid-template-columns: 20px 20px minmax(0, 1fr) auto;
+    grid-template-areas: 'status number title edit' '. . meta edit';
+  }
+  .lw-material-status {
+    grid-area: status;
+  }
+  .lw-material-number {
+    grid-area: number;
+  }
+  .lw-material-title {
+    grid-area: title;
+  }
+  .lw-material-meta {
+    grid-area: meta;
+  }
+  .lw-material-edit {
+    grid-area: edit;
+    align-self: start;
+  }
+}
+
+@media (max-width: 760px) {
+  .lw-sheet {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 1023px) {
+  .lw-ask-composer {
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (any-pointer: coarse) {
+  .lw-header-actions :is(button, .lw-round),
+  .lw .lw-ask,
+  .lw-check button,
+  .lw-selection-tools button,
+  .lw-ask-panel button,
+  .lw-depth-switch button,
+  .lw-materials button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .lw .lw-ask {
+    align-items: center;
+    justify-content: center;
+  }
+  .lw-material-title {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+  }
+  .lw-ask-panel textarea,
+  .lw-check-input,
+  .lw-materials :is(input, select) {
+    font-size: 16px;
+  }
 }
 
 /* ---------- movement ---------- */

@@ -377,7 +377,7 @@ export function MyAcademyBoard() {
           </div>
 
           <section aria-labelledby="your-courses" className="@container">
-            <div className="flex items-end justify-between gap-6">
+            <div className="academy-courses-heading flex items-end justify-between gap-6">
               <div>
                 <h2
                   id="your-courses"
@@ -440,15 +440,15 @@ export function MyAcademyBoard() {
                 ))}
               </ul>
             ) : (
-              <ul className="m-0 mt-4 list-none divide-y divide-[#ece2d1] rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] px-5 shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)]">
+              <ul className="academy-course-list m-0 mt-4 list-none divide-y divide-[#ece2d1] rounded-[18px] border border-[#eee3d2] bg-[#fdf8f0] px-5 shadow-[0_4px_18px_-10px_rgba(95,65,25,0.22)]">
                 {reading.map((r) => (
                   <li key={r.course.id}>
                     <Link
                       href={`/courses/${r.course.id}`}
-                      className="flex items-center gap-4 py-3.5 text-ink no-underline"
+                      className="academy-course-list-link flex items-center gap-4 py-3.5 text-ink no-underline"
                     >
                       <CourseGlyph course={r.course} size={42} tone="subject" />
-                      <span className="w-[32%] min-w-0">
+                      <span className="academy-course-list-title w-[32%] min-w-0">
                         <span className="block truncate text-[1.06rem] font-semibold">{courseTitle(r.course)}</span>
                         {r.course.code && (
                           <span className="block truncate text-[0.88rem] leading-[1.35] text-[#4b4a43]">
@@ -456,7 +456,7 @@ export function MyAcademyBoard() {
                           </span>
                         )}
                       </span>
-                      <CourseReading reading={r} className="flex-1" />
+                      <CourseReading reading={r} className="academy-course-list-progress flex-1" />
                       <ChevronRightIcon size={18} />
                     </Link>
                   </li>

@@ -31,7 +31,7 @@ export function LessonSheet({
   children: React.ReactNode
 }) {
   return (
-    <div ref={rootRef} className="lw relative px-8 pb-16 pt-5" onMouseUp={onSelect} onKeyUp={onSelect}>
+    <div ref={rootRef} className="lw lw-sheet relative px-8 pb-16 pt-5" onPointerUp={onSelect} onKeyUp={onSelect}>
       <div className="lw-column">{children}</div>
       {over}
     </div>
@@ -57,9 +57,9 @@ export function LessonHeader({
 }) {
   return (
     <header className="lw-measure">
-      <div className="flex min-h-[34px] items-center gap-3">
+      <div className="lw-header-bar flex min-h-[34px] items-center gap-3">
         <div className="min-w-0 flex-1">{trail ?? <Breadcrumbs />}</div>
-        {actions && <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>}
+        {actions && <div className="lw-header-actions ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>}
       </div>
       <p className="lw-kicker mt-4">{kicker}</p>
       <h1 className="lw-title mt-1.5">{title}</h1>

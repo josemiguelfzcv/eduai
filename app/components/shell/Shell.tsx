@@ -2,10 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GlobalSidebar, SidebarRail } from './Sidebar'
+import { MobileNavigation } from './MobileNavigation'
 import { TopBar } from './TopBar'
 import { useMedia, usePreference, usePreferenceNumber, within } from './store'
+import './shell.css'
 
-// The application shell, the same on every page inside Lyceo (desktop web):
+// The application shell, the same on every page inside Lyceo. On a narrow screen the same course navigation opens
+// from the header in a drawer, leaving the page its full width; the desktop keeps the sidebar below.
 //
 //   ┌ Lyceo ──────────────┬──────────────────────────── search · Ask Lyceo · bell · you ┬──────────────────────┐
 //   │ My Academy          │ breadcrumbs (inside a course)                              │ Ask Lyceo (optional) │
@@ -75,6 +78,8 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
   const [aside, setAside] = useState<React.ReactNode | null>(null)
   const [tone, setTone] = useState<Tone>('classic')
   const [animate, setAnimate] = useState(false)
+  const [navigation, setNavigation] = useState(false)
+  const closeNavigation = useCallback(() => setNavigation(false), [])
   // Wide desktops keep Ask Lyceo beside the page; narrower laptop screens open it over the page.
   const wide = useMedia('(min-width: 1280px)')
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -103,12 +108,44 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
   const openAside = useCallback(() => (wide ? setAsk('open') : setOverlay(true)), [wide, setAsk])
   const closeAside = useCallback(() => (wide ? setAsk('closed') : setOverlay(false)), [wide, setAsk])
   const asideVisible = !!aside && (wide ? ask === 'open' : overlay)
+  const asideRef = useRef<HTMLDivElement | null>(null)
+  // An overlaid conversation is a dialog. Keep the lesson mounted (and its draft/scroll position intact), but
+  // make it inert until the conversation closes. On desktop the side-by-side panel remains ordinary navigation.
   useEffect(() => {
-    if (!overlay || wide) return
-    const escape = (e: KeyboardEvent) => e.key === 'Escape' && setOverlay(false)
-    window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
-  }, [overlay, wide])
+    if (!asideVisible || wide) return
+    const panel = asideRef.current
+    if (!panel) return
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const controls = () => [...panel.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,[tabindex]')]
+      .filter((el) => el.tabIndex >= 0 && !el.hasAttribute('disabled') && el.getClientRects().length > 0)
+    if (!panel.contains(document.activeElement))
+      (panel.querySelector<HTMLElement>('[aria-label="Close Ask Lyceo"]') ?? controls()[0] ?? panel).focus({ preventScroll: true })
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeAside()
+      } else if (event.key === 'Tab') {
+        const list = controls()
+        const first = list[0]
+        const last = list.at(-1)
+        if (!first) {
+          event.preventDefault()
+          panel.focus()
+        } else if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+          event.preventDefault()
+          last?.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
+    }
+    panel.addEventListener('keydown', keydown)
+    return () => {
+      panel.removeEventListener('keydown', keydown)
+      if (previous?.isConnected) previous.focus({ preventScroll: true })
+    }
+  }, [asideVisible, wide, closeAside])
   const shell = useMemo<Shell>(
     () => ({ scrollRef, holdScene, setAside, openAside, closeAside, asideVisible, setTone }),
     [holdScene, openAside, closeAside, asideVisible],
@@ -123,7 +160,7 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
       <div
         data-student-workspace=""
         data-tone={tone}
-        className={`relative flex h-dvh min-w-[1024px] flex-col overflow-hidden text-ink ${
+        className={`lyceo-shell relative flex h-dvh min-w-0 flex-col overflow-hidden text-ink ${
           tone === 'workspace' ? 'bg-ws-page' : 'bg-[#f8f1e6]'
         }`}
       >
@@ -134,14 +171,17 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
           scrolled={scrolled}
           tone={tone}
           ask={aside ? { visible: asideVisible, toggle: () => (asideVisible ? closeAside() : openAside()) } : null}
+          navigation={{ open: navigation, toggle: () => setNavigation((value) => !value), close: closeNavigation }}
+          blocked={asideVisible && !wide}
         />
 
         <div className="relative flex min-h-0 flex-1">
           <nav
             id="app-sidebar"
             aria-label="Lyceo"
+            inert={asideVisible && !wide}
             style={{ width: open ? SIDEBAR_OPEN : SIDEBAR_RAIL }}
-            className={`relative z-30 shrink-0 overflow-hidden rounded-r-[30px] bg-[linear-gradient(180deg,#1a4428,#133a22_55%,#0f3320)] text-ivory shadow-[10px_0_34px_-24px_rgba(20,40,20,0.75)] transition-[width] ${motion}`}
+            className={`lyceo-desktop-navigation relative z-30 shrink-0 overflow-hidden rounded-r-[30px] bg-[linear-gradient(180deg,#1a4428,#133a22_55%,#0f3320)] text-ivory shadow-[10px_0_34px_-24px_rgba(20,40,20,0.75)] transition-[width] ${motion}`}
           >
             {open ? (
               <GlobalSidebar onCollapse={() => setSidebar('rail')} />
@@ -150,12 +190,13 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
             )}
           </nav>
 
-          <main className="relative flex min-w-0 flex-1">
+          <main className="relative flex min-h-0 min-w-0 flex-1">
             <div
               ref={scrollRef}
               id="lesson-scroll"
-              style={{ paddingTop: HEADER, scrollPaddingTop: HEADER }}
-              className="min-w-0 flex-1 overflow-y-auto overscroll-contain"
+              style={{ paddingTop: 'var(--lyceo-header-height, 54px)', scrollPaddingTop: 'var(--lyceo-header-height, 54px)' }}
+              className="lyceo-page-scroll min-w-0 flex-1 overflow-y-auto overscroll-contain"
+              inert={asideVisible && !wide}
             >
               <div aria-hidden="true" className="pointer-events-none relative h-0">
                 <span ref={top} className="absolute left-0 h-[6px] w-px" style={{ top: -HEADER }} />
@@ -172,7 +213,7 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
                 onClick={closeAside}
               />
             )}
-            {aside && asideVisible && (
+            {aside && asideVisible && wide && (
               <AsideEdge
                 width={asideWidth}
                 onDrag={setDragged}
@@ -185,15 +226,20 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
             {aside && (
               <div
                 id="ask-lyceo"
+                ref={asideRef}
+                role={!wide && asideVisible ? 'dialog' : undefined}
+                aria-modal={!wide && asideVisible ? true : undefined}
+                aria-label={!wide && asideVisible ? 'Ask Lyceo' : undefined}
+                tabIndex={!wide && asideVisible ? -1 : undefined}
                 // The width changes in one step (see the top of this file); only the panel's own fade is eased.
                 style={{ width: asideVisible ? asideWidth : 0 }}
-                className={`shrink-0 overflow-hidden ${wide ? 'relative' : 'absolute inset-y-0 right-0 z-30'} ${
+                className={`lyceo-ask-panel shrink-0 overflow-hidden ${wide ? 'relative' : 'absolute inset-y-0 right-0 z-30'} ${
                   asideVisible ? '' : 'pointer-events-none'
                 }`}
                 aria-hidden={!asideVisible}
                 inert={!asideVisible}
               >
-                <div className="h-full pb-3 pr-3" style={{ width: asideWidth, paddingTop: HEADER }}>
+                <div className="lyceo-ask-inset h-full pb-3 pr-3" style={{ width: asideWidth, paddingTop: 'var(--lyceo-header-height, 54px)' }}>
                   <div
                     className={`h-full overflow-hidden rounded-[20px] border border-ws-rule bg-ws-panel ${
                       animate ? 'transition-opacity duration-200 motion-reduce:transition-none' : ''
@@ -210,6 +256,8 @@ export function AcademyShell({ children }: { children: React.ReactNode }) {
             )}
           </main>
         </div>
+        {/* Keep an open drawer mounted across rotation, including any Add Course draft inside it. */}
+        {navigation && <MobileNavigation onClose={closeNavigation} />}
       </div>
     </ShellContext.Provider>
   )

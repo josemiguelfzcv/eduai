@@ -147,7 +147,7 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
   }
 
   return (
-    <section aria-labelledby="ask-title" className="lw flex h-full flex-col">
+    <section aria-labelledby="ask-title" className="lw lw-ask-panel flex h-full min-w-0 flex-col">
       <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-ws-rule pl-4 pr-2">
         <span className="text-grove">
           <ChatIcon size={18} />
@@ -211,7 +211,7 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
         )}
       </div>
 
-      <div className="shrink-0 px-3 pb-3 pt-2">
+      <div className="lw-ask-composer shrink-0 px-3 pb-3 pt-2">
         {context && (
           <div className="mb-2 flex items-start gap-2 rounded-xl bg-[#eef0ea] px-3 py-2 text-[13px] leading-snug text-grove">
             <span className="line-clamp-2 min-w-0 flex-1">
@@ -253,13 +253,14 @@ export function AskPanel({ lectureId, initial, context, setContext, titles, read
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 send()
               }
             }}
             placeholder="Ask a question…"
             aria-label="Your question"
+            enterKeyHint="send"
             className="max-h-[140px] min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[14.5px] leading-[1.4] text-ws-ink outline-none placeholder:text-ws-soft"
           />
           <button

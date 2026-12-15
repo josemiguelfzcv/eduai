@@ -35,6 +35,12 @@ The installed web app may need its own initial sign-in even if Safari is already
 
 The code is prepared as a review branch. Publishing source code and passing CI do not, by themselves, create a functioning mobile deployment.
 
+The repository's Vercel integration has created an HTTPS preview for `feat/mobile-ipad-v1`:
+
+https://eduai-git-feat-mobile-ipad-v1-josemiguelfzcvs-projects.vercel.app/install
+
+This uses the project's existing Preview configuration. The installation page, manifest, service worker, offline page, and Apple touch icon returned HTTP 200 during verification. Account sign-in and a real study session on a device remain to be checked. The review is tracked in https://github.com/josemiguelfzcv/eduai/pull/5.
+
 Use a preview or staging deployment with the same reviewed backend configuration as the current learning environment. The HTTPS origin must be allowed by Supabase's authentication redirect configuration and by the materials bucket's upload CORS policy. Keep preview configuration separate from production. Follow the repository's existing staging/environment checks; do not copy local secrets into source files or documentation.
 
 The mobile change itself adds no database migration. Its parent pedagogical-engine branch includes the existing learning-evidence and exam-deletion migrations. Those must already be applied to whichever staging database hosts that branch. A successful frontend build cannot establish that a remote database has these migrations.
@@ -58,6 +64,8 @@ New service workers use normal activation rather than forcing an update over an 
 ## Validation
 
 Automated checks cover the app manifest and actual PNG output, plus service-worker privacy boundaries and offline navigation behavior. Photo-input tests cover local conversion handoff, size bounds, unsupported-image feedback, and cleanup; they do not emulate Safari's native HEIC codec.
+
+Implementation checks passed: full typecheck and ESLint, all 257 UI regression tests, all five manifest/icon/service-worker tests, and the production build. Vercel also built the preview successfully.
 
 The existing UI regression suite covers course navigation, My Academy, lessons, exam evidence, and deletion. Exact-markup assertions were updated where responsive class hooks were added; their semantic checks remain intact.
 

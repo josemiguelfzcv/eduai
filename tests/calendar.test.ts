@@ -126,8 +126,10 @@ describe('the stored token and the OAuth state', () => {
     assert.throws(() => unseal('someone-else', sealed, key))
     assert.throws(() => unseal(user, sealed, randomBytes(32)))
     const [v, iv, tag, body] = sealed.split('.')
-    const flipped = body.slice(0, -2) + (body.slice(-2) === 'AA' ? 'AB' : 'AA')
-    assert.throws(() => unseal(user, [v, iv, tag, flipped].join('.'), key))
+    // Mutate the ciphertext bytes: base64url tails such as AA and AB can decode identically.
+    const flipped = Buffer.from(body, 'base64url')
+    flipped[flipped.length - 1] ^= 1
+    assert.throws(() => unseal(user, [v, iv, tag, flipped.toString('base64url')].join('.'), key))
   })
 
   test('the state is accepted once signed, current and with the browser’s nonce', () => {
